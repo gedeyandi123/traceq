@@ -646,6 +646,7 @@
       "expand": "Rincian"
     },
     "submit": "Ajukan protokol",
+    "downloadPdf": "Unduh PDF Protokol Disetujui",
     "copy": {
       "title": "Salinan beku yang diajukan",
       "note": "Isi protokol saat diajukan. Keputusan yang dicatat sesudahnya tidak mengubah salinan ini.",

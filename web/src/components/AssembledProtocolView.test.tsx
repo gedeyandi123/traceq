@@ -532,11 +532,21 @@ test("an approved Protocol shows the neutral approval note and no controls", asy
   expect(screen.queryByText(/status yang dicatat/i)).toBeNull();
   expect(screen.getByTestId("copy-hash").textContent).toBe("a".repeat(64));
   expect(screen.queryByRole("button", { name: /Setujui|Kembalikan/ })).toBeNull();
+  const pdfLink = screen.getByRole("link", { name: "Unduh PDF Protokol Disetujui" });
+  expect(pdfLink.getAttribute("href")).toBe(`/api/protocols/${approved.id}/pdf`);
 
   await user.click(screen.getByRole("tab", { name: "Riwayat & Salinan" }));
   expect(
     await screen.findByText("Disetujui oleh Dewi Anggraini Lestari, 19/11/2026 18.00 WIB"),
   ).toBeDefined();
+});
+
+test("protocol PDF download link is absent when protocol is draft, submitted, or withdrawn", () => {
+  for (const proto of [protocolView(), submitted, withdrawn]) {
+    const { unmount } = renderPage(proto, reader);
+    expect(screen.queryByRole("link", { name: "Unduh PDF Protokol Disetujui" })).toBeNull();
+    unmount();
+  }
 });
 
 test("a returned Protocol reads live again and lists its earlier copy with the reason", async () => {
