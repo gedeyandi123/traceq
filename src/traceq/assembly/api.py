@@ -13,12 +13,13 @@ No ``from __future__ import annotations``: FastAPI reads the annotations naming 
 per-application dependency (``principal``), a local name, at definition time.
 """
 
+import re
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
@@ -58,6 +59,15 @@ from traceq.db.ranges import BIGINT_MAX, INTEGER_MAX
 from traceq.identity import Principal, reauthentication_required
 from traceq.proposals import decisions
 from traceq.proposals.api import Proposal, actor_of, proposal_view
+from traceq.reports import (
+    ProtocolPdfDraftSource,
+    ProtocolPdfMissedNumber,
+    ProtocolPdfRow,
+    ProtocolPdfSignatureClaim,
+    ProtocolPdfSnapshot,
+    format_acceptance,
+    render_protocol_pdf,
+)
 from traceq.runs.api import DRAFTS_FILE, find_run
 from traceq.runs.schemas import (
     Cite,
@@ -1201,5 +1211,217 @@ step 6). With its Audit Trail entry. Needs the approving role.""",
             raise HTTPException(422, str(e)) from e
         except lifecycle.Conflict as e:
             raise HTTPException(409, str(e)) from e
+
+    def _pdf_signature_claim(
+        sig: audit.ElectronicSignature | None,
+    ) -> ProtocolPdfSignatureClaim | None:
+        if sig is None:
+            return None
+        if sig.record_type not in ("protocol_submission", "protocol_approval"):
+            return None
+        if sig.signature_meaning not in ("prepared", "approved"):
+            return None
+        return ProtocolPdfSignatureClaim(
+            record_type=sig.record_type,
+            signature_meaning=sig.signature_meaning,
+            content_hash=sig.content_hash,
+            hash_scheme_version=sig.hash_scheme_version,
+            signer_subject=sig.signer_subject,
+            signer_issuer=sig.signer_issuer,
+            signer_name=sig.signer_name,
+            auth_time=sig.auth_time,
+            signed_at=sig.at,
+            is_demo=sig.is_demo,
+            label=audit.signature_label(sig),
+        )
+
+    def _build_protocol_pdf_snapshot(
+        proto: lifecycle.AssembledProtocol,
+        sub: submission.Submission,
+        sub_event: lifecycle.Event | None,
+        app_event: lifecycle.Event,
+        sigs: dict[int, audit.ElectronicSignature],
+    ) -> ProtocolPdfSnapshot:
+        copy = sub.copy
+        detail_by_req = (
+            {d.requirement: d for d in copy.row_details} if isinstance(copy, ProtocolCopyV2) else {}
+        )
+        source_labels: dict[RowSource, str] = {
+            "draft": "Draf",
+            "traceq_drafted": "Rancangan TraceQ",
+            "traceq_written": "Ditulis orang",
+        }
+        rows_out: list[ProtocolPdfRow] = []
+        for r in copy.rows:
+            if r.kind == "vendor_reference":
+                rows_out.append(
+                    ProtocolPdfRow(
+                        requirement=r.requirement,
+                        text=r.text,
+                        kind="vendor_reference",
+                        source_label="Referensi Vendor",
+                        stage_label="Referensi Vendor",
+                        witness_required=False,
+                        evidence=tuple(
+                            f"{e.doc} rev {e.rev}, langkah {e.step}" for e in r.evidence
+                        ),
+                    )
+                )
+                continue
+            step = r.test_step
+            detail = detail_by_req.get(r.requirement)
+            if detail is not None and detail.source is not None:
+                row_source_label = source_labels[detail.source]
+            elif step is not None and (
+                step.origin == "accepted_draft" or step.proposal_id is not None
+            ):
+                row_source_label = "Rancangan TraceQ"
+            else:
+                row_source_label = "Ditulis orang"
+            stage = step.stage if step is not None else None
+            stage_label = stage if stage in ("IQ", "OQ") else "IQ/OQ (Belum Dipisah)"
+            rows_out.append(
+                ProtocolPdfRow(
+                    requirement=r.requirement,
+                    text=r.text,
+                    kind="test_step",
+                    source_label=row_source_label,
+                    stage_label=stage_label,
+                    witness_required=step.witness_required if step is not None else False,
+                    description=step.description if step is not None else None,
+                    method=step.method if step is not None else None,
+                    instrument=step.instrument if step is not None else None,
+                    acceptance_text=(
+                        format_acceptance(step.acceptance) if step is not None else None
+                    ),
+                )
+            )
+
+        missed_out: list[ProtocolPdfMissedNumber] = []
+        for u in copy.urs or ():
+            for m in u.missed:
+                disp_label = (
+                    "Bukan persyaratan"
+                    if m.disposition.kind == "not_a_requirement"
+                    else "Persyaratan yang tidak diuji protokol ini"
+                )
+                missed_out.append(
+                    ProtocolPdfMissedNumber(
+                        doc=u.doc,
+                        rev=u.rev,
+                        number=m.number,
+                        page=m.page,
+                        disposition_kind=disp_label,
+                        justification=m.disposition.justification,
+                        decided_by=m.disposition.author.name,
+                    )
+                )
+
+        draft_source: ProtocolPdfDraftSource | None = None
+        if isinstance(copy, ProtocolCopyV2):
+            mapped_steps: list[str] = []
+            dropped_steps: list[str] = []
+            for ds in copy.draft_steps:
+                if ds.requirement is None:
+                    if ds.not_read:
+                        dropped_steps.append(
+                            f"{ds.step}: dibuang pemeriksaan kutipan ({ds.not_read})"
+                        )
+                    else:
+                        dropped_steps.append(f"{ds.step}: ditolak (tanpa persyaratan)")
+                elif ds.mappings:
+                    latest_map = ds.mappings[-1]
+                    mapped_steps.append(
+                        f"{ds.step} → {ds.requirement} (dipetakan oleh {latest_map.author.name})"
+                    )
+            draft_source = ProtocolPdfDraftSource(
+                doc=copy.source.doc,
+                rev=copy.source.rev,
+                sha256=copy.source.sha256,
+                run_id=copy.source.run_id,
+                mapped_steps=tuple(mapped_steps),
+                dropped_steps=tuple(dropped_steps),
+            )
+
+        sub_sig = None if sub_event is None else sigs.get(sub_event.id)
+        app_sig = sigs.get(app_event.id)
+        return ProtocolPdfSnapshot(
+            equipment=copy.equipment,
+            run_id=copy.run_id,
+            protocol_id=proto.id,
+            status_label="Disetujui",
+            approved_at=app_event.at,
+            submitted_at=sub.at,
+            submission_hash=sub.hash,
+            preparer_name=copy.preparer.name,
+            preparer_subject=copy.preparer.subject,
+            preparer_issuer=copy.preparer.issuer,
+            approver_name=app_event.actor.name,
+            approver_subject=app_event.actor.subject,
+            approver_issuer=app_event.actor.issuer,
+            approval_note=audit.signature_label(app_sig),
+            prepared_signature=_pdf_signature_claim(sub_sig),
+            approved_signature=_pdf_signature_claim(app_sig),
+            draft_source=draft_source,
+            rows=tuple(rows_out),
+            missed_numbers=tuple(missed_out),
+        )
+
+    @router.get(
+        "/protocols/{protocol_id}/pdf",
+        operation_id="getProtocolPdf",
+        response_class=Response,
+        responses={200: {"content": {"application/pdf": {}}}},
+    )
+    def get_protocol_pdf(
+        protocol_id: ProtocolId,
+        request: Request,
+        who: Annotated[Principal, Depends(principal)],
+    ) -> Response:
+        """Deterministically renders and downloads the Approved Protocol PDF (ADR 0012).
+        Refused (409) unless the Protocol is Approved. Open to any signed-in role."""
+        with transaction(database()) as session:
+            proto = lifecycle.get(session, protocol_id)
+            if proto is None:
+                raise HTTPException(404, f"no Protocol {protocol_id}")
+            if proto.status != "approved":
+                raise HTTPException(
+                    409,
+                    f"Protocol {protocol_id} is {proto.status}: only an Approved Protocol can be"
+                    " exported as PDF",
+                )
+            subs = submission.submissions_of(session, protocol_id)
+            if not subs:
+                raise HTTPException(409, f"Protocol {protocol_id} has no frozen submission")
+            latest_sub = subs[-1]
+            etag = f'"{latest_sub.hash}"'
+            if_none_match = request.headers.get("if-none-match")
+            if if_none_match:
+                tags = [tag.strip() for tag in if_none_match.split(",")]
+                if etag in tags or latest_sub.hash in tags:
+                    return Response(
+                        status_code=304,
+                        headers={"ETag": etag, "Cache-Control": "private, max-age=300"},
+                    )
+            app_event = next((e for e in reversed(proto.events) if e.event == "approved"), None)
+            if app_event is None:
+                raise HTTPException(409, f"Protocol {protocol_id} has no approval event")
+            sub_event = next((e for e in proto.events if e.id == latest_sub.event_id), None)
+            sigs = audit.signatures_by_protocol_events(session, [e.id for e in proto.events])
+            snapshot = _build_protocol_pdf_snapshot(proto, latest_sub, sub_event, app_event, sigs)
+
+        pdf_bytes = render_protocol_pdf(snapshot)
+        safe_equipment = re.sub(r"[^A-Za-z0-9._-]+", "-", snapshot.equipment).strip("-") or "eq"
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="protocol-{safe_equipment}-{proto.id}.pdf"'
+                ),
+                "Cache-Control": "private, max-age=300",
+                "ETag": etag,
+            },
+        )
 
     return router

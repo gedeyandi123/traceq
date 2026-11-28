@@ -27,14 +27,24 @@ from traceq.execution.completion import (
     _format_blockers,
     compute_blockers,
 )
-from traceq.execution.reports import compute_conclusion, compute_counts
-from traceq.execution.results import NumberResultValue, PresentResultValue
+from traceq.execution.reports import _build_substance, compute_conclusion, compute_counts
+from traceq.execution.results import NumberResultValue, OneOfResultValue, PresentResultValue
 from traceq.proposals.keys import digest
 from traceq.reports import (
     QUALIFICATION_APPROVAL_NOTE,
+    QUALIFICATION_TEMPLATE_VERSION,
+    QUALIFICATION_TEMPLATE_VERSION_V1,
+    QUALIFICATION_TEMPLATE_VERSION_V2,
+    QUALIFICATION_TEMPLATE_VERSIONS,
     QualificationReportDeviation,
+    QualificationReportDeviationV3,
     QualificationReportRow,
+    QualificationReportRowV3,
     QualificationReportSnapshot,
+    QualificationReportSnapshotV1,
+    QualificationReportSnapshotV2,
+    parse_qualification_snapshot,
+    qualification_snapshot_hash,
     render_qualification_pdf,
 )
 from traceq.runs.schemas import Cite, EvidenceStep
@@ -412,6 +422,83 @@ def test_qualification_pdf_is_deterministic() -> None:
         next_requalification_date=None,
         counts=compute_counts(copy),
         rows=(
+            QualificationReportRowV3(
+                requirement="R-01",
+                text="Requirement R-01",
+                kind="test_step",
+                stage_label="IQ",
+                witness_required=False,
+                latest_verdict="pass",
+                attempt_count=1,
+                witness_names=(),
+                acceptance_text="2–8 C",
+                observed_text="5 C",
+                instruments=("CAL-1 (kal. 2026-06-01)",),
+                evidence=("LOG-1",),
+            ),
+        ),
+        deviations=(
+            QualificationReportDeviationV3(
+                deviation_number=1,
+                requirement="R-01",
+                cause="manual",
+                deviation_class="minor",
+                status="closed",
+                description="Note",
+                investigation_root_cause="Sensor drift",
+                investigation_impact="Tidak ada dampak produk",
+                capa="Kalibrasi ulang sensor",
+            ),
+        ),
+    )
+    pdf1 = render_qualification_pdf(snap)
+    pdf2 = render_qualification_pdf(snap)
+    assert pdf1.startswith(b"%PDF-")
+    assert pdf1 == pdf2
+
+    import io
+
+    import pypdfium2 as pdfium
+
+    doc = pdfium.PdfDocument(io.BytesIO(pdf1))
+    text = " ".join(
+        " ".join(doc[i].get_textpage().get_text_bounded() for i in range(len(doc))).split()
+    )
+    assert "Lulus" in text
+    assert "2–8 C" in text
+    assert "5 C" in text
+    assert "CAL-1 (kal. 2026-06-01)" in text
+    assert "LOG-1" in text
+    assert "Sensor drift" in text
+    assert "Tidak ada dampak produk" in text
+    assert "Kalibrasi ulang sensor" in text
+
+
+def test_qualification_v1_v2_v3_parsing_and_hash_compatibility() -> None:
+    assert QUALIFICATION_TEMPLATE_VERSION_V1 == "1.0.0"
+    assert QUALIFICATION_TEMPLATE_VERSION_V2 == "2.0.0"
+    assert QUALIFICATION_TEMPLATE_VERSION == "3.0.0"
+    assert QUALIFICATION_TEMPLATE_VERSIONS == ("1.0.0", "2.0.0", "3.0.0")
+
+    copy = _exec_copy((_exec_row("R-01", stage="IQ", verdict="pass"),))
+    v2 = QualificationReportSnapshotV2(
+        generated_at=_T0,
+        equipment="TP-201",
+        run_id="run-1",
+        protocol_id=5,
+        execution_id=10,
+        revision_number=1,
+        protocol_submission_hash="b" * 64,
+        execution_copy_hash="d" * 64,
+        completed_at=_T0,
+        completer_name="Budi",
+        approver_name="Dewi",
+        approver_subject="dewi",
+        approver_issuer="https://issuer.local",
+        approval_note=QUALIFICATION_APPROVAL_NOTE,
+        technical_conclusion="qualified",
+        counts=compute_counts(copy),
+        rows=(
             QualificationReportRow(
                 requirement="R-01",
                 text="Requirement R-01",
@@ -434,10 +521,136 @@ def test_qualification_pdf_is_deterministic() -> None:
             ),
         ),
     )
-    pdf1 = render_qualification_pdf(snap)
-    pdf2 = render_qualification_pdf(snap)
-    assert pdf1.startswith(b"%PDF-")
-    assert pdf1 == pdf2
+    v2_raw = v2.model_dump(mode="json")
+    parsed_v2 = parse_qualification_snapshot(v2_raw, QUALIFICATION_TEMPLATE_VERSION_V2)
+    assert type(parsed_v2) is QualificationReportSnapshotV2
+    assert qualification_snapshot_hash(parsed_v2) == qualification_snapshot_hash(v2)
+
+    v1_raw = {k: v for k, v in v2_raw.items() if k != "electronic_signature"}
+    parsed_v1 = parse_qualification_snapshot(v1_raw, QUALIFICATION_TEMPLATE_VERSION_V1)
+    assert type(parsed_v1) is QualificationReportSnapshotV1
+
+
+def test_build_substance_populates_v3_row_and_deviation_details() -> None:
+    from traceq.execution.completion import Completion, FrozenDeviationInvestigation
+
+    r_pass = _exec_row("R-01", stage="IQ", verdict="pass")
+    r_np = FrozenExecutionRow(
+        requirement="R-02",
+        text="Requirement R-02",
+        source=Cite(doc="URS-1", rev=0, page=1, quote="Req R-02"),
+        kind="test_step",
+        evidence=(),
+        test_step=FrozenExecutionTestStep(
+            origin="written",
+            description="Check mode",
+            method="Inspect",
+            instrument=None,
+            acceptance=Present(type="present"),
+            stage="OQ",
+            witness_required=False,
+        ),
+        attempts=(
+            FrozenAttempt(
+                id=2,
+                attempt_number=1,
+                performer=_PERFORMER,
+                recorded_at=_T0,
+                versions=(
+                    FrozenAttemptVersion(
+                        id=2,
+                        version=1,
+                        outcome_kind="not_performable",
+                        not_performable_reason="Utility shutdown",
+                        value=None,
+                        observation=None,
+                        instruments=(),
+                        no_calibrated_instrument_reason="Gauge under calibration",
+                        evidence_references=("DOC-2",),
+                        verdict="fail",
+                        version_hash="e" * 64,
+                        performer=_PERFORMER,
+                        recorded_at=_T0,
+                        reason_for_change=None,
+                        witness_confirmations=(),
+                    ),
+                ),
+            ),
+        ),
+    )
+    r_oneof = FrozenExecutionRow(
+        requirement="R-03",
+        text="Requirement R-03",
+        source=Cite(doc="URS-1", rev=0, page=1, quote="Req R-03"),
+        kind="test_step",
+        evidence=(),
+        test_step=FrozenExecutionTestStep(
+            origin="written",
+            description="Check display",
+            method="Inspect",
+            instrument=None,
+            acceptance=OneOfResultValue(type="one_of", value="OK")  # type: ignore[arg-type]
+            if False
+            else Present(type="present"),
+            stage="OQ",
+            witness_required=False,
+        ),
+        attempts=(),
+    )
+    dev = FrozenDeviation(
+        id=1,
+        deviation_number=1,
+        description="Utility off",
+        deviation_class="major",
+        requirement="R-02",
+        attempt_id=2,
+        cause="no_calibrated_instrument",
+        status="closed",
+        opener=_PERFORMER,
+        opened_at=_T0,
+        investigations=(
+            FrozenDeviationInvestigation(
+                id=1,
+                at=_T0,
+                version=1,
+                investigation="Power outage during OQ",
+                deviation_class="major",
+                capa="Install UPS backup",
+                reason_for_change=None,
+                actor=_PERFORMER,
+            ),
+        ),
+        events=(),
+    )
+    copy = _exec_copy((r_pass, r_np, r_oneof), deviations=(dev,))
+    comp = Completion(
+        id=1,
+        at=_T0,
+        execution_id=10,
+        event_id=9,
+        copy=copy,
+        copy_hash="f" * 64,
+    )
+    _counts, rows, devs, _payload = _build_substance(
+        comp=comp,
+        revision_number=1,
+        conclusion="not_qualified",
+        conclusion_note=None,
+        next_requalification_date=None,
+    )
+    assert rows[0].acceptance_text == "2–8 C"
+    assert rows[0].observed_text == "5 C"
+    assert rows[0].instruments == ("CAL-1 (kal. 2026-06-01)",)
+    assert rows[0].evidence == ("LOG-1",)
+
+    assert rows[1].acceptance_text == "Harus ada"
+    assert rows[1].observed_text is not None
+    assert "Tidak dapat dilaksanakan: Utility shutdown" in rows[1].observed_text
+    assert "Tanpa instrumen terkalibrasi: Gauge under calibration" in rows[1].observed_text
+    assert rows[1].evidence == ("DOC-2",)
+
+    assert devs[0].investigation_root_cause == "Power outage during OQ"
+    assert devs[0].capa == "Install UPS backup"
 
 
 def test_demo_seed_needs_witness_checks_voided() -> None:

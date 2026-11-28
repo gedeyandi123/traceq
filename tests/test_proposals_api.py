@@ -53,6 +53,7 @@ PROTOCOL_ROUTES = {
     ("put", "/protocols/{protocol_id}/rows/{requirement}/attributes"),
     ("put", "/protocols/{protocol_id}/draft-steps/{step}/mapping"),
     ("post", "/protocols/{protocol_id}/findings/{proposal_id}/reason"),
+    ("get", "/protocols/{protocol_id}/pdf"),
 }
 EXECUTION_ROUTES = {
     ("post", "/protocols/{protocol_id}/execution"),

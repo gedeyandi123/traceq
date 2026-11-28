@@ -1294,6 +1294,49 @@
         }
       }
     },
+    "/protocols/{protocol_id}/pdf": {
+      "get": {
+        "summary": "Get Protocol Pdf",
+        "description": "Deterministically renders and downloads the Approved Protocol PDF (ADR 0012).\nRefused (409) unless the Protocol is Approved. Open to any signed-in role.",
+        "operationId": "getProtocolPdf",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "protocol_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Protocol Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/protocols/{protocol_id}/execution": {
       "post": {
         "summary": "Start Execution",

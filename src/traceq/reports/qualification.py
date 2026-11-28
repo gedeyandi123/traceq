@@ -6,19 +6,24 @@ import hashlib
 import json
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import typst
 from pydantic import BaseModel, ConfigDict
 
+from traceq.reports.pre_review import typesettable
+
 QUALIFICATION_TEMPLATE_VERSION_V1 = "1.0.0"
-QUALIFICATION_TEMPLATE_VERSION = "2.0.0"
+QUALIFICATION_TEMPLATE_VERSION_V2 = "2.0.0"
+QUALIFICATION_TEMPLATE_VERSION = "3.0.0"
 QUALIFICATION_APPROVAL_NOTE = "a recorded status, not an Electronic Signature"
 _TEMPLATE_V1_PATH = Path(__file__).parent / "qualification_report_v1.typ"
 _TEMPLATE_V2_PATH = Path(__file__).parent / "qualification_report_v2.typ"
+_TEMPLATE_V3_PATH = Path(__file__).parent / "qualification_report_v3.typ"
 _TEMPLATE_PATHS = {
     QUALIFICATION_TEMPLATE_VERSION_V1: _TEMPLATE_V1_PATH,
-    QUALIFICATION_TEMPLATE_VERSION: _TEMPLATE_V2_PATH,
+    QUALIFICATION_TEMPLATE_VERSION_V2: _TEMPLATE_V2_PATH,
+    QUALIFICATION_TEMPLATE_VERSION: _TEMPLATE_V3_PATH,
 }
 QUALIFICATION_TEMPLATE_VERSIONS: tuple[str, ...] = tuple(_TEMPLATE_PATHS)
 
@@ -55,6 +60,15 @@ class QualificationReportRow(_Frozen):
     witness_names: tuple[str, ...] = ()
 
 
+class QualificationReportRowV3(QualificationReportRow):
+    """Enriched row for Qualification Report v3.0.0."""
+
+    acceptance_text: str | None = None
+    observed_text: str | None = None
+    instruments: tuple[str, ...] = ()
+    evidence: tuple[str, ...] = ()
+
+
 class QualificationReportDeviation(_Frozen):
     deviation_number: int
     requirement: str | None = None
@@ -64,8 +78,16 @@ class QualificationReportDeviation(_Frozen):
     description: str
 
 
+class QualificationReportDeviationV3(QualificationReportDeviation):
+    """Enriched deviation for Qualification Report v3.0.0."""
+
+    investigation_root_cause: str | None = None
+    investigation_impact: str | None = None
+    capa: str | None = None
+
+
 class SignatureSnapshotClaim(_Frozen):
-    """Electronic Signature claims embedded in a v2 Qualification Report snapshot (no jti)."""
+    """Electronic Signature claims embedded in a v2/v3 Qualification Report snapshot (no jti)."""
 
     record_type: Literal["qualification_report"]
     signature_meaning: Literal["approved"]
@@ -103,7 +125,9 @@ class QualificationReportSnapshotV1(_Frozen):
     deviations: tuple[QualificationReportDeviation, ...] = ()
 
 
-class QualificationReportSnapshot(_Frozen):
+class QualificationReportSnapshotV2(_Frozen):
+    """Frozen v2.0.0 snapshot schema so stored v2 exports remain byte-reproducible."""
+
     generated_at: datetime
     equipment: str
     run_id: str
@@ -127,13 +151,52 @@ class QualificationReportSnapshot(_Frozen):
     electronic_signature: SignatureSnapshotClaim | None = None
 
 
+class QualificationReportSnapshot(_Frozen):
+    """Current v3.0.0 Qualification Report snapshot schema."""
+
+    generated_at: datetime
+    equipment: str
+    run_id: str
+    protocol_id: int
+    execution_id: int
+    revision_number: int
+    protocol_submission_hash: str
+    execution_copy_hash: str
+    completed_at: datetime
+    completer_name: str
+    approver_name: str
+    approver_subject: str
+    approver_issuer: str
+    approval_note: str
+    technical_conclusion: TechnicalConclusion
+    conclusion_note: str | None = None
+    next_requalification_date: date | None = None
+    counts: QualificationCounts
+    rows: tuple[QualificationReportRowV3, ...] = ()
+    deviations: tuple[QualificationReportDeviationV3, ...] = ()
+    electronic_signature: SignatureSnapshotClaim | None = None
+
+
+type AnyQualificationSnapshot = (
+    QualificationReportSnapshot | QualificationReportSnapshotV2 | QualificationReportSnapshotV1
+)
+
+
+def _scrub(value: Any) -> Any:
+    if isinstance(value, str):
+        return typesettable(value)
+    if isinstance(value, dict):
+        return {k: _scrub(v) for k, v in cast(dict[str, Any], value).items()}
+    if isinstance(value, list | tuple):
+        return [_scrub(v) for v in cast(list[Any], value)]
+    return value
+
+
 def _canonical_json(data: Any) -> str:
     return json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
-def qualification_snapshot_hash(
-    snapshot: QualificationReportSnapshot | QualificationReportSnapshotV1,
-) -> str:
+def qualification_snapshot_hash(snapshot: AnyQualificationSnapshot) -> str:
     """Returns the SHA-256 hex digest of the canonical JSON of ``snapshot``."""
     raw = _canonical_json(snapshot.model_dump(mode="json")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
@@ -141,22 +204,27 @@ def qualification_snapshot_hash(
 
 def parse_qualification_snapshot(
     data: Any, template_version: str = QUALIFICATION_TEMPLATE_VERSION
-) -> QualificationReportSnapshot | QualificationReportSnapshotV1:
+) -> AnyQualificationSnapshot:
     """Deserialize a stored Qualification Report snapshot according to ``template_version``."""
     if template_version == QUALIFICATION_TEMPLATE_VERSION_V1:
         return QualificationReportSnapshotV1.model_validate(data)
-    return QualificationReportSnapshot.model_validate(data)
+    if template_version == QUALIFICATION_TEMPLATE_VERSION_V2:
+        return QualificationReportSnapshotV2.model_validate(data)
+    if template_version == QUALIFICATION_TEMPLATE_VERSION:
+        return QualificationReportSnapshot.model_validate(data)
+    raise ValueError(f"unsupported qualification report template_version: {template_version!r}")
 
 
 def render_qualification_pdf(
-    snapshot: QualificationReportSnapshot | QualificationReportSnapshotV1,
+    snapshot: AnyQualificationSnapshot,
     *,
     template_version: str | None = None,
 ) -> bytes:
     """Compiles the Indonesian Qualification Report PDF deterministically from ``snapshot``.
 
-    Dispatches to v1 or v2 template according to ``template_version`` (defaults to v1 for
-    ``QualificationReportSnapshotV1``, otherwise ``QUALIFICATION_TEMPLATE_VERSION``).
+    Dispatches to v1, v2, or v3 template according to ``template_version`` (defaults to v1 for
+    ``QualificationReportSnapshotV1``, v2 for ``QualificationReportSnapshotV2``, otherwise
+    ``QUALIFICATION_TEMPLATE_VERSION``).
     Uses Typst built-in fonts only (``ignore_system_fonts=True``) and pins ``timestamp`` to
     ``snapshot.generated_at`` so re-rendering the same snapshot yields byte-identical PDFs.
     Raises ``RuntimeError`` if Typst emits any compiler warning.
@@ -164,14 +232,21 @@ def render_qualification_pdf(
     version = template_version or (
         QUALIFICATION_TEMPLATE_VERSION_V1
         if isinstance(snapshot, QualificationReportSnapshotV1)
+        else QUALIFICATION_TEMPLATE_VERSION_V2
+        if isinstance(snapshot, QualificationReportSnapshotV2)
         else QUALIFICATION_TEMPLATE_VERSION
     )
     template_path = _TEMPLATE_PATHS.get(version)
     if template_path is None:
         raise ValueError(f"unsupported qualification report template_version: {version!r}")
-    payload = _canonical_json(snapshot.model_dump(mode="json"))
+    raw_json = snapshot.model_dump(mode="json")
+    payload = _canonical_json(
+        _scrub(raw_json) if version == QUALIFICATION_TEMPLATE_VERSION else raw_json
+    )
     ts = snapshot.generated_at
-    ts = ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts.astimezone(UTC)
+    ts = (ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts.astimezone(UTC)).replace(
+        microsecond=0
+    )
     pdf_bytes, warnings = typst.compile_with_warnings(
         template_path,
         ignore_system_fonts=True,

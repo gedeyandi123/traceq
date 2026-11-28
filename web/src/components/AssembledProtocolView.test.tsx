@@ -369,7 +369,7 @@ test("the known limits are always shown", () => {
   expect(limits.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
     "Satu langkah uji per persyaratan.",
     "IQ dan OQ digabung dalam satu protokol.",
-    "Tidak ada protokol cetak atau ekspor.",
+    "Protokol berstatus Draft atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
     "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007).",
     "Protokol ini telah disetujui. Versi baru setelah persetujuan belum tersedia.",
   ]);
@@ -532,11 +532,21 @@ test("an approved Protocol shows the neutral approval note and no controls", asy
   expect(screen.queryByText(/status yang dicatat/i)).toBeNull();
   expect(screen.getByTestId("copy-hash").textContent).toBe("a".repeat(64));
   expect(screen.queryByRole("button", { name: /Setujui|Kembalikan/ })).toBeNull();
+  const pdfLink = screen.getByRole("link", { name: "Unduh PDF Protokol Disetujui" });
+  expect(pdfLink.getAttribute("href")).toBe(`/api/protocols/${approved.id}/pdf`);
 
   await user.click(screen.getByRole("tab", { name: "Riwayat & Salinan" }));
   expect(
     await screen.findByText("Disetujui oleh Dewi Anggraini Lestari, 19/11/2026 18.00 WIB"),
   ).toBeDefined();
+});
+
+test("protocol PDF download link is absent when protocol is draft, submitted, or withdrawn", () => {
+  for (const proto of [protocolView(), submitted, withdrawn]) {
+    const { unmount } = renderPage(proto, reader);
+    expect(screen.queryByRole("link", { name: "Unduh PDF Protokol Disetujui" })).toBeNull();
+    unmount();
+  }
 });
 
 test("a returned Protocol reads live again and lists its earlier copy with the reason", async () => {
