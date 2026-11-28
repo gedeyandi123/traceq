@@ -563,7 +563,7 @@
     "limits": {
       "oneStep": "Satu langkah uji per persyaratan.",
       "combined": "IQ dan OQ digabung dalam satu protokol.",
-      "noPrint": "Tidak ada protokol cetak atau ekspor.",
+      "noPrint": "Protokol berstatus Draft atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
       "notSignature": "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007).",
       "noNewVersion": "Protokol ini telah disetujui. Versi baru setelah persetujuan belum tersedia."
     },

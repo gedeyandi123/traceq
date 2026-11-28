@@ -369,7 +369,7 @@ test("the known limits are always shown", () => {
   expect(limits.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
     "Satu langkah uji per persyaratan.",
     "IQ dan OQ digabung dalam satu protokol.",
-    "Tidak ada protokol cetak atau ekspor.",
+    "Protokol berstatus Draft atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
     "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007).",
     "Protokol ini telah disetujui. Versi baru setelah persetujuan belum tersedia.",
   ]);
