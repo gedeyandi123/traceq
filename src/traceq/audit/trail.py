@@ -15,6 +15,7 @@ from sqlalchemy import (
     Table,
     Text,
     insert,
+    or_,
     select,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -114,3 +115,48 @@ def entries(session: Session) -> list[Entry]:
     """Every entry, oldest first."""
     rows = session.execute(select(_TABLE).order_by(_TABLE.c.id)).mappings()
     return [_entry(m) for m in rows]
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def query(
+    session: Session,
+    *,
+    limit: int = 50,
+    before_id: int | None = None,
+    actor: str | None = None,
+    action: str | None = None,
+    record_type: str | None = None,
+    record_id: str | None = None,
+    from_at: datetime | None = None,
+    to_at: datetime | None = None,
+) -> tuple[list[Entry], bool]:
+    """Read-only keyset-paginated audit trail query, newest first."""
+    stmt = select(_TABLE)
+    if before_id is not None:
+        stmt = stmt.where(_TABLE.c.id < before_id)
+    if actor is not None and (clean_actor := actor.strip()):
+        pattern = f"%{_escape_like(clean_actor)}%"
+        stmt = stmt.where(
+            or_(
+                _TABLE.c.subject.ilike(pattern, escape="\\"),
+                _TABLE.c.name.ilike(pattern, escape="\\"),
+            )
+        )
+    if action is not None and (clean_action := action.strip()):
+        stmt = stmt.where(_TABLE.c.action == clean_action)
+    if record_type is not None and (clean_type := record_type.strip()):
+        stmt = stmt.where(_TABLE.c.record_type == clean_type)
+    if record_id is not None and (clean_id := record_id.strip()):
+        stmt = stmt.where(_TABLE.c.record_id == clean_id)
+    if from_at is not None:
+        stmt = stmt.where(_TABLE.c.at >= from_at)
+    if to_at is not None:
+        stmt = stmt.where(_TABLE.c.at <= to_at)
+
+    stmt = stmt.order_by(_TABLE.c.id.desc()).limit(limit + 1)
+    rows = [_entry(m) for m in session.execute(stmt).mappings()]
+    has_more = len(rows) > limit
+    return (rows[:limit], has_more)

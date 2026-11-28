@@ -53,6 +53,7 @@ PROTOCOL_ROUTES = {
     ("put", "/protocols/{protocol_id}/rows/{requirement}/attributes"),
     ("put", "/protocols/{protocol_id}/draft-steps/{step}/mapping"),
     ("post", "/protocols/{protocol_id}/findings/{proposal_id}/reason"),
+    ("get", "/protocols/{protocol_id}/pdf"),
 }
 EXECUTION_ROUTES = {
     ("post", "/protocols/{protocol_id}/execution"),
@@ -85,6 +86,9 @@ UPLOAD_ROUTES = {
     ("post", "/equipment/{equipment}/drafts"),
     ("get", "/uploads/{job_id}"),
 }
+AUDIT_ROUTES = {
+    ("get", "/audit"),
+}
 DATABASE_ROUTES = (
     DECISION_ROUTES
     | PROTOCOL_ROUTES
@@ -92,6 +96,7 @@ DATABASE_ROUTES = (
     | ROUNDS_ROUTES
     | REGISTRY_ROUTES
     | UPLOAD_ROUTES
+    | AUDIT_ROUTES
 )
 
 type Edit = Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], None]

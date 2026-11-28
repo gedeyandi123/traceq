@@ -15,25 +15,34 @@ from traceq import audit
 from traceq.assembly import lifecycle as assembly_lifecycle
 from traceq.assembly.submission import Author
 from traceq.execution import completion, lifecycle
-from traceq.execution.completion import Completion, ExecutionCopy
+from traceq.execution.completion import (
+    Completion,
+    ExecutionCopy,
+    FrozenAttemptVersion,
+    FrozenExecutionRow,
+)
+from traceq.execution.results import NumberResultValue, OneOfResultValue, PresentResultValue
 from traceq.proposals.keys import digest
 from traceq.reports import (
     QUALIFICATION_TEMPLATE_VERSION,
     QUALIFICATION_TEMPLATE_VERSIONS,
     TYPST_VERSION,
     QualificationCounts,
-    QualificationReportDeviation,
-    QualificationReportRow,
+    QualificationReportDeviationV3,
+    QualificationReportRowV3,
     QualificationReportSnapshot,
+    QualificationReportSnapshotV1,
     SignatureSnapshotClaim,
     TechnicalConclusion,
     check_rendered_pdf,
     check_template_supported,
+    format_acceptance,
     parse_qualification_snapshot,
     qualification_snapshot_hash,
     render_qualification_pdf,
 )
 from traceq.rounds.store import REPORT_EXPORTS
+from traceq.traceability.values import ExclusiveRange, Number, Range, ToleranceBand
 
 
 class Refused(ValueError):
@@ -190,26 +199,24 @@ def check_sod(copy: ExecutionCopy, actor: audit.Actor) -> None:
 
 
 def _export_of(m: RowMapping) -> QualificationExport:
-    snap = QualificationReportSnapshot.model_validate(m["snapshot_json"])
     stored = parse_qualification_snapshot(m["snapshot_json"], str(m["template_version"]))
+    sig = None if isinstance(stored, QualificationReportSnapshotV1) else stored.electronic_signature
     return QualificationExport(
         id=int(m["id"]),
         execution_id=int(m["execution_id"]),
-        revision_number=snap.revision_number,
+        revision_number=stored.revision_number,
         at=m["at"],
         actor=audit.actor_of_row(m),
-        technical_conclusion=snap.technical_conclusion,
-        conclusion_note=snap.conclusion_note,
-        next_requalification_date=snap.next_requalification_date,
-        approval_note=snap.approval_note,
+        technical_conclusion=stored.technical_conclusion,
+        conclusion_note=stored.conclusion_note,
+        next_requalification_date=stored.next_requalification_date,
+        approval_note=stored.approval_note,
         snapshot_hash=str(m["snapshot_hash"]),
         pdf_sha256=str(m["pdf_sha256"]),
         template_version=str(m["template_version"]),
         typst_version=str(m["typst_version"]),
         recomputed_snapshot_hash=qualification_snapshot_hash(stored),
-        claimed_content_hash=(
-            None if snap.electronic_signature is None else snap.electronic_signature.content_hash
-        ),
+        claimed_content_hash=None if sig is None else sig.content_hash,
     )
 
 
@@ -268,6 +275,35 @@ def _stage_label(kind: str, stage: str | None) -> str:
     return "IQ/OQ (Belum Dipisah)"
 
 
+def _fmt_num(x: float) -> str:
+    return str(int(x)) if float(x).is_integer() else str(x)
+
+
+def _format_observed(r: FrozenExecutionRow, ver: FrozenAttemptVersion) -> str:
+    if ver.outcome_kind == "not_performable":
+        base = f"Tidak dapat dilaksanakan: {ver.not_performable_reason or '-'}"
+    else:
+        v = ver.value
+        if isinstance(v, NumberResultValue):
+            ac = r.test_step.acceptance if r.test_step is not None else None
+            unit = (
+                ac.unit if isinstance(ac, Range | ExclusiveRange | ToleranceBand | Number) else ""
+            )
+            base = f"{_fmt_num(v.value)} {unit}" if unit else _fmt_num(v.value)
+        elif isinstance(v, OneOfResultValue):
+            base = f"Bukan salah satu dari daftar: {v.value}" if v.not_one_of else v.value
+        elif isinstance(v, PresentResultValue):
+            base = "Ada (Present)" if v.value else "Tidak ada (Absent)"
+        else:
+            base = "-"
+    if ver.no_calibrated_instrument_reason:
+        no_inst = f"Tanpa instrumen terkalibrasi: {ver.no_calibrated_instrument_reason}"
+        base = f"{base}; {no_inst}" if base and base != "-" else no_inst
+    if ver.observation:
+        base = f"{base} ({ver.observation})"
+    return base
+
+
 def _build_substance(
     *,
     comp: Completion,
@@ -277,26 +313,40 @@ def _build_substance(
     next_requalification_date: date | None,
 ) -> tuple[
     QualificationCounts,
-    tuple[QualificationReportRow, ...],
-    tuple[QualificationReportDeviation, ...],
+    tuple[QualificationReportRowV3, ...],
+    tuple[QualificationReportDeviationV3, ...],
     dict[str, Any],
 ]:
     copy = comp.copy
     counts = compute_counts(copy)
-    rows: list[QualificationReportRow] = []
+    rows: list[QualificationReportRowV3] = []
     for r in copy.rows:
         stage = r.test_step.stage if r.test_step is not None else None
         witness_required = r.test_step.witness_required if r.test_step is not None else False
+        acceptance_text = (
+            format_acceptance(r.test_step.acceptance)
+            if r.kind == "test_step" and r.test_step is not None
+            else None
+        )
         latest_verdict: str | None = None
         witness_names: tuple[str, ...] = ()
+        observed_text: str | None = None
+        instruments: tuple[str, ...] = ()
+        evidence: tuple[str, ...] = ()
         if r.attempts and r.attempts[-1].versions:
             latest_ver = r.attempts[-1].versions[-1]
             latest_verdict = latest_ver.verdict
             witness_names = tuple(
                 w.witness.name for w in latest_ver.witness_confirmations if not w.voided
             )
+            observed_text = _format_observed(r, latest_ver)
+            instruments = tuple(
+                f"{inst.identifier} (kal. {inst.calibration_due_date.isoformat()})"
+                for inst in latest_ver.instruments
+            )
+            evidence = tuple(latest_ver.evidence_references)
         rows.append(
-            QualificationReportRow(
+            QualificationReportRowV3(
                 requirement=r.requirement,
                 text=r.text,
                 kind=r.kind,
@@ -305,19 +355,29 @@ def _build_substance(
                 latest_verdict=latest_verdict,
                 attempt_count=len(r.attempts),
                 witness_names=witness_names,
+                acceptance_text=acceptance_text,
+                observed_text=observed_text,
+                instruments=instruments,
+                evidence=evidence,
             )
         )
-    devs = tuple(
-        QualificationReportDeviation(
-            deviation_number=d.deviation_number,
-            requirement=d.requirement,
-            cause=d.cause,
-            deviation_class=d.deviation_class,
-            status=d.status,
-            description=d.description,
+    devs_list: list[QualificationReportDeviationV3] = []
+    for d in copy.deviations:
+        latest_inv = d.investigations[-1] if d.investigations else None
+        devs_list.append(
+            QualificationReportDeviationV3(
+                deviation_number=d.deviation_number,
+                requirement=d.requirement,
+                cause=d.cause,
+                deviation_class=d.deviation_class,
+                status=d.status,
+                description=d.description,
+                investigation_root_cause=None if latest_inv is None else latest_inv.investigation,
+                investigation_impact=None,
+                capa=None if latest_inv is None else latest_inv.capa,
+            )
         )
-        for d in copy.deviations
-    )
+    devs = tuple(devs_list)
     rows_tuple = tuple(rows)
     payload: dict[str, Any] = {
         "equipment": copy.equipment,
@@ -351,8 +411,8 @@ def _build_snapshot(
     conclusion_note: str | None,
     next_requalification_date: date | None,
     counts: QualificationCounts,
-    rows: tuple[QualificationReportRow, ...],
-    devs: tuple[QualificationReportDeviation, ...],
+    rows: tuple[QualificationReportRowV3, ...],
+    devs: tuple[QualificationReportDeviationV3, ...],
     approval_note: str,
     electronic_signature: SignatureSnapshotClaim | None,
 ) -> QualificationReportSnapshot:

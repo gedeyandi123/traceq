@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, CheckCircle2, History as HistoryIcon, Info } from "lucide-react";
+import { AlertTriangle, ArrowRight, Download, History as HistoryIcon, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
@@ -299,18 +299,28 @@ export function ProtocolStatusPanel({
 
       {protocol.status === "approved" && (
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-pass-edge bg-pass-soft px-3 py-2 text-xs text-pass">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-info-edge bg-info-soft px-3 py-2 text-xs text-info">
             <div className="flex items-start gap-2">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t("limits.noNewVersion")}</span>
             </div>
-            <Link
-              href={`/runs/${encodeURIComponent(runId)}/execution`}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-accent no-underline hover:text-accent-hover hover:underline"
-            >
-              <span>{t("toExecution")}</span>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <a
+                href={`/api/protocols/${protocol.id}/pdf`}
+                download
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-accent no-underline hover:bg-sunken"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{t("downloadPdf")}</span>
+              </a>
+              <Link
+                href={`/runs/${encodeURIComponent(runId)}/execution`}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-accent no-underline hover:text-accent-hover hover:underline"
+              >
+                <span>{t("toExecution")}</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
           <SignatureBadge signature={latestApprovedEvent?.electronic_signature} />
         </div>

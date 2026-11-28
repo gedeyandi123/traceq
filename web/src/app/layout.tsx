@@ -33,6 +33,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     runs: allMessages.runs,
     signin: allMessages.signin,
     upload: allMessages.upload,
+    audit: allMessages.audit,
   };
   return (
     <html lang={LOCALE} className={inter.variable}>

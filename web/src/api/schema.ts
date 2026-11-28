@@ -537,6 +537,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/protocols/{protocol_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Protocol Pdf
+         * @description Deterministically renders and downloads the Approved Protocol PDF (ADR 0012).
+         *     Refused (409) unless the Protocol is Approved. Open to any signed-in role.
+         */
+        get: operations["getProtocolPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/protocols/{protocol_id}/execution": {
         parameters: {
             query?: never;
@@ -997,6 +1018,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit Trail
+         * @description Read-only, keyset-paginated listing of the append-only audit trail.
+         */
+        get: operations["listAuditTrail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1146,6 +1187,45 @@ export interface components {
             retest_deviation_id?: number | null;
             /** Retest Reason */
             retest_reason?: string | null;
+        };
+        /** AuditActorView */
+        AuditActorView: {
+            /** Subject */
+            subject: string;
+            /** Issuer */
+            issuer: string;
+            /** Name */
+            name: string;
+        };
+        /** AuditEntryView */
+        AuditEntryView: {
+            /** Id */
+            id: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            actor: components["schemas"]["AuditActorView"];
+            /** Action */
+            action: string;
+            /** Record Type */
+            record_type: string;
+            /** Record Id */
+            record_id: string;
+            old_value: components["schemas"]["JsonValue"];
+            new_value: components["schemas"]["JsonValue"];
+            /** Reason */
+            reason: string | null;
+        };
+        /** AuditTrailPage */
+        AuditTrailPage: {
+            /** Items */
+            items: components["schemas"]["AuditEntryView"][];
+            /** Has More */
+            has_more: boolean;
+            /** Next Before Id */
+            next_before_id: number | null;
         };
         /**
          * Author
@@ -2649,6 +2729,9 @@ export interface components {
             /** Reason For Change */
             reason_for_change?: string | null;
         };
+        JsonValue: {
+            [key: string]: unknown;
+        } | unknown[] | string | number | boolean | null;
         /** @enum {string} */
         Kind: "coverage" | "check" | "ai" | "draft" | "test_step" | "draft_step" | "draft_criterion";
         /**
@@ -4887,6 +4970,37 @@ export interface operations {
             };
         };
     };
+    getProtocolPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                protocol_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     startExecution: {
         parameters: {
             query?: never;
@@ -5633,6 +5747,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UploadJobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listAuditTrail: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before_id?: number | null;
+                actor?: string | null;
+                action?: string | null;
+                record_type?: string | null;
+                record_id?: string | null;
+                from_at?: string | null;
+                to_at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditTrailPage"];
                 };
             };
             /** @description Validation Error */

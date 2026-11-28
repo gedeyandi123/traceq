@@ -1,0 +1,126 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+
+import type { AuditTrailPage } from "@/api/client";
+
+import messages from "../../messages/id.json";
+import { AuditView, type AuditViewState } from "./AuditView";
+
+function renderAuditView(state: AuditViewState) {
+  return render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <AuditView state={state} />
+    </NextIntlClientProvider>,
+  );
+}
+
+const samplePage: AuditTrailPage = {
+  items: [
+    {
+      id: 42,
+      at: "2026-11-16T09:30:00Z",
+      actor: {
+        subject: "demo-0001",
+        issuer: "http://127.0.0.1:9000",
+        name: "Ayu Kartika Sari",
+      },
+      action: "decision recorded",
+      record_type: "proposal",
+      record_id: "p-101",
+      old_value: { class: "covered" },
+      new_value: { class: "gap" },
+      reason: "nilai di luar batas spesifikasi",
+    },
+    {
+      id: 41,
+      at: "2026-11-16T08:00:00Z",
+      actor: {
+        subject: "demo-0002",
+        issuer: "http://127.0.0.1:9000",
+        name: "Dewi Anggraini Lestari",
+      },
+      action: "run imported",
+      record_type: "run",
+      record_id: "r-201",
+      old_value: null,
+      new_value: { proposals: 12 },
+      reason: null,
+    },
+  ],
+  has_more: true,
+  next_before_id: 41,
+};
+
+test("renders localized signed-out alert with link to /signin", () => {
+  renderAuditView({ kind: "unauthorized" });
+
+  expect(screen.getByText(/Anda belum masuk/)).toBeDefined();
+  const signInLink = screen.getByRole("link", { name: "Masuk (identitas demo)" });
+  expect(signInLink.getAttribute("href")).toBe("/signin?next=/audit");
+});
+
+test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and opens JSON detail drawer", () => {
+  renderAuditView({
+    kind: "ok",
+    page: samplePage,
+    filters: { actor: "Ayu", record_type: "proposal" },
+  });
+
+  // ADR 0007 honest info banner
+  expect(screen.getByText("Perlindungan append-only basis data (ADR 0007)")).toBeDefined();
+  expect(screen.getByText(/Rantai hash dan verifikasi eksternal Tahap 3 belum dibangun/)).toBeDefined();
+
+  // Filter bar preserves active values
+  const form = screen.getByRole("form", { name: "Filter audit trail" });
+  expect(form.getAttribute("method")).toBe("get");
+  expect(form.getAttribute("action")).toBe("/audit");
+  const actorInput = screen.getByLabelText("Pelaku (nama / subject)") as HTMLInputElement;
+  expect(actorInput.value).toBe("Ayu");
+  expect(screen.getByRole("button", { name: "Terapkan" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "Atur ulang filter" }).getAttribute("href")).toBe("/audit");
+
+  // Rows render with WIB timestamp (2026-11-16T09:30:00Z -> 16/11/2026 16.30 WIB)
+  expect(screen.getByText("16/11/2026 16.30 WIB")).toBeDefined();
+  expect(screen.getByText("Ayu Kartika Sari")).toBeDefined();
+  expect(screen.getByText("demo-0001")).toBeDefined();
+  expect(screen.getByText("decision recorded")).toBeDefined();
+  expect(screen.getByText("p-101")).toBeDefined();
+  expect(screen.getByText("nilai di luar batas spesifikasi")).toBeDefined();
+
+  // Keyset pagination link preserves filters + before_id
+  const olderLink = screen.getByRole("link", { name: "Muat lebih lama" });
+  expect(olderLink.getAttribute("href")).toBe("/audit?actor=Ayu&record_type=proposal&before_id=41");
+
+  // Open detail drawer for entry #42
+  const detailButtons = screen.getAllByRole("button", { name: "Detail JSON" });
+  fireEvent.click(detailButtons[0]!);
+
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByText("Detail Entri Audit #42")).toBeDefined();
+  expect(within(dialog).getByText("http://127.0.0.1:9000")).toBeDefined();
+  expect(within(dialog).getByText(/"class": "covered"/)).toBeDefined();
+  expect(within(dialog).getByText(/"class": "gap"/)).toBeDefined();
+});
+
+test("renders back-to-newest pagination link when before_id is active and empty state when no items", () => {
+  const { unmount } = renderAuditView({
+    kind: "ok",
+    page: { items: [samplePage.items[1]!], has_more: false, next_before_id: null },
+    filters: { action: "run imported" },
+    activeBeforeId: 42,
+  });
+
+  const backLink = screen.getByRole("link", { name: "Kembali ke halaman awal" });
+  expect(backLink.getAttribute("href")).toBe("/audit?action=run+imported");
+  expect(screen.queryByRole("link", { name: "Muat lebih lama" })).toBeNull();
+  unmount();
+
+  renderAuditView({
+    kind: "ok",
+    page: { items: [], has_more: false, next_before_id: null },
+    filters: {},
+  });
+
+  expect(screen.getByText("Tidak ada entri audit")).toBeDefined();
+  expect(screen.getByText("Belum ada entri audit yang cocok dengan filter aktif.")).toBeDefined();
+});

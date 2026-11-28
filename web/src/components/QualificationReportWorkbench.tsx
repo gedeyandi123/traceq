@@ -153,7 +153,7 @@ export function QualificationReportWorkbench({
   const witnessRows = testStepRows.filter((r) => r.test_step?.witness_required);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Technical conclusion & frozen execution summary */}
       <section className="rounded-lg border border-border bg-surface p-4 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -369,7 +369,7 @@ export function QualificationReportWorkbench({
       </section>
 
       {/* Immutable Export History */}
-      <section className="space-y-3">
+      <section className="min-w-0 space-y-3">
         <SectionHeading
           id="report-exports-heading"
           title={t("exportsTitle")}
@@ -378,7 +378,7 @@ export function QualificationReportWorkbench({
         {report.exports.length === 0 ? (
           <EmptyState title={t("exportsEmptyTitle")}>{t("exportsEmpty")}</EmptyState>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
+          <div className="max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
@@ -474,13 +474,13 @@ export function QualificationReportWorkbench({
 
       {/* Test Steps & Retest Lineage */}
       {testStepRows.length > 0 && (
-        <section className="space-y-3">
+        <section className="min-w-0 space-y-3">
           <SectionHeading
             id="report-steps-heading"
             title={t("stepsTitle")}
             count={testStepRows.length}
           />
-          <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
+          <div className="max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
@@ -569,8 +569,8 @@ export function QualificationReportWorkbench({
       )}
 
       {/* Deviations & Witnessing Summary */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className="space-y-3 rounded-lg border border-border bg-surface p-4 shadow-xs">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
+        <section className="min-w-0 space-y-3 rounded-lg border border-border bg-surface p-4 shadow-xs">
           <SectionHeading
             id="report-deviations-heading"
             title={t("deviationsTitle")}
@@ -605,7 +605,7 @@ export function QualificationReportWorkbench({
           )}
         </section>
 
-        <section className="space-y-3 rounded-lg border border-border bg-surface p-4 shadow-xs">
+        <section className="min-w-0 space-y-3 rounded-lg border border-border bg-surface p-4 shadow-xs">
           <SectionHeading
             id="report-witnessing-heading"
             title={t("witnessingTitle")}
