@@ -86,6 +86,9 @@ UPLOAD_ROUTES = {
     ("post", "/equipment/{equipment}/drafts"),
     ("get", "/uploads/{job_id}"),
 }
+AUDIT_ROUTES = {
+    ("get", "/audit"),
+}
 DATABASE_ROUTES = (
     DECISION_ROUTES
     | PROTOCOL_ROUTES
@@ -93,6 +96,7 @@ DATABASE_ROUTES = (
     | ROUNDS_ROUTES
     | REGISTRY_ROUTES
     | UPLOAD_ROUTES
+    | AUDIT_ROUTES
 )
 
 type Edit = Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], None]

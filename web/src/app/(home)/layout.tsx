@@ -40,6 +40,12 @@ export default async function HomeLayout({ children }: { children: ReactNode }) 
               >
                 {nav("equipment")}
               </Link>
+              <Link
+                href="/audit"
+                className="rounded-md px-2.5 py-1 text-xs font-semibold text-ink-muted no-underline transition-colors hover:bg-sunken hover:text-ink"
+              >
+                {nav("audit")}
+              </Link>
             </nav>
           </div>
           <SessionBar />

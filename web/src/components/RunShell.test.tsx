@@ -81,6 +81,7 @@ test("renders unnumbered workflow & audit links, omitting Draf protokol when rev
     "/runs/r7%20TP%2F201/report",
     "/runs/r7%20TP%2F201/left-out",
     "/runs/r7%20TP%2F201/eval",
+    "/audit",
   ]);
   expect(links[0]?.getAttribute("aria-current")).toBe("page");
   expect(within(nav).getByRole("link", { name: /Matriks & triase/i }).textContent).toContain("5");

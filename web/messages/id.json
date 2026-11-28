@@ -82,7 +82,8 @@
   "homeNav": {
     "ariaLabel": "Navigasi utama",
     "runs": "Daftar Run",
-    "equipment": "Daftar Equipment"
+    "equipment": "Daftar Equipment",
+    "audit": "Audit Trail"
   },
   "runHeader": {
     "back": "Semua run",
@@ -103,6 +104,7 @@
     "toExecution": "Buka Eksekusi & Deviasi",
     "toReport": "Buka Laporan Kualifikasi",
     "equipmentRegistry": "Daftar Equipment",
+    "auditTrail": "Audit Trail",
     "report": "Laporan Kualifikasi",
     "loading": "Memuat layar run...",
     "errorTitle": "Gagal memuat layar run",
@@ -1375,5 +1377,62 @@
     "confirmButton": "Konfirmasi & Tandatangani",
     "demoConfirmHint": "Mode Demo: konfirmasi ini mencetak token demo sekali pakai untuk identitas aktif.",
     "oidcConfirmHint": "Klik tombol di bawah untuk mengonfirmasi tanda tangan elektronik Anda secara eksplisit."
+  },
+  "audit": {
+    "title": "Audit Trail",
+    "lead": "Catatan jejak audit baca-saja (append-only) atas perubahan rekaman kualifikasi di basis data.",
+    "when": "{date} {time} {tz}",
+    "signedOutBanner": "Anda belum masuk. Masuk dengan persona demo untuk melihat Audit Trail.",
+    "unavailableTitle": "Audit Trail tidak dapat dimuat",
+    "unavailable": "API tidak dapat dihubungi atau sesi tidak valid.",
+    "invalidFilterTitle": "Filter tidak valid",
+    "invalidFilter": "Rentang waktu atau parameter filter tidak valid. Pastikan tanggal awal tidak melewati tanggal akhir.",
+    "adrNoticeTitle": "Perlindungan append-only basis data (ADR 0007)",
+    "adrNotice": "Tabel audit_trail dilindungi oleh trigger append-only pada basis data dan waktu dicatat dari jam basis data. Rantai hash dan verifikasi eksternal Tahap 3 belum dibangun.",
+    "filters": {
+      "ariaLabel": "Filter audit trail",
+      "actor": "Pelaku (nama / subject)",
+      "actorPlaceholder": "mis. Ayu atau demo-0001",
+      "action": "Aksi",
+      "actionPlaceholder": "mis. decision recorded",
+      "recordType": "Jenis rekaman",
+      "recordTypePlaceholder": "mis. protocol",
+      "recordId": "ID rekaman",
+      "recordIdPlaceholder": "mis. 42",
+      "fromAt": "Dari tanggal",
+      "toAt": "Sampai tanggal",
+      "apply": "Terapkan",
+      "reset": "Atur ulang filter"
+    },
+    "emptyTitle": "Tidak ada entri audit",
+    "empty": "Belum ada entri audit yang cocok dengan filter aktif.",
+    "columns": {
+      "when": "Waktu",
+      "actor": "Pelaku",
+      "action": "Aksi",
+      "target": "Sasaran",
+      "change": "Perubahan",
+      "reason": "Alasan perubahan"
+    },
+    "noValue": "—",
+    "noReason": "—",
+    "viewDetail": "Detail JSON",
+    "detailTitle": "Detail Entri Audit #{id}",
+    "detailFields": {
+      "when": "Waktu",
+      "actor": "Pelaku",
+      "subject": "Subject",
+      "issuer": "Issuer",
+      "action": "Aksi",
+      "target": "Sasaran",
+      "reason": "Alasan perubahan",
+      "oldValue": "Nilai lama (old_value)",
+      "newValue": "Nilai baru (new_value)"
+    },
+    "pagination": {
+      "showing": "Menampilkan {count} entri",
+      "loadOlder": "Muat lebih lama",
+      "backToNewest": "Kembali ke halaman awal"
+    }
   }
 }
