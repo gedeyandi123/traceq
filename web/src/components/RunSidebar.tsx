@@ -11,6 +11,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PlayCircle,
+  ScrollText,
   Table2,
   X,
 } from "lucide-react";
@@ -34,7 +35,8 @@ export type RunNavKey =
   | "execution"
   | "report"
   | "leftOut"
-  | "eval";
+  | "eval"
+  | "audit";
 
 export type RunSidebarBadges = {
   matrix?: number;
@@ -140,6 +142,7 @@ function SidebarNavList({
   const auditItems: NavItem[] = [
     { key: "leftOut", href: `${base}/left-out`, label: t("leftOut"), icon: ArchiveX },
     { key: "eval", href: `${base}/eval`, label: t("eval"), icon: BarChart3 },
+    { key: "audit", href: "/audit", label: t("auditTrail"), icon: ScrollText },
   ];
 
   const renderLink = (item: NavItem) => {

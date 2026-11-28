@@ -4,6 +4,7 @@ Append-only. The application can add an entry and read entries; Postgres refuses
 else (``traceq.db`` migrations). The time is the database clock, never the application's.
 """
 
+from traceq.audit.api import create_router
 from traceq.audit.signatures import (
     DEMO_SIGNATURE_LABEL,
     ELECTRONIC_SIGNATURE_LABEL,
@@ -25,7 +26,7 @@ from traceq.audit.signatures import (
     verified_against,
     verify_signature,
 )
-from traceq.audit.trail import Actor, Entry, JsonValue, actor_of_row, append, entries
+from traceq.audit.trail import Actor, Entry, JsonValue, actor_of_row, append, entries, query
 
 __all__ = [
     "DEMO_SIGNATURE_LABEL",
@@ -42,7 +43,9 @@ __all__ = [
     "SignatureReplayConflict",
     "actor_of_row",
     "append",
+    "create_router",
     "entries",
+    "query",
     "record_signature",
     "require_signing_claims",
     "signature_label",

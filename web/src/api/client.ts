@@ -78,9 +78,48 @@ export type ElectronicSignatureView = components["schemas"]["ElectronicSignature
 export type SignatureMeaning = components["schemas"]["SignatureMeaning"];
 export type DraftUploads = components["schemas"]["DraftUploads"];
 export type UploadJobView = components["schemas"]["UploadJobView"];
+export type AuditTrailPage = components["schemas"]["AuditTrailPage"];
+export type AuditEntryView = components["schemas"]["AuditEntryView"];
+export type AuditActorView = components["schemas"]["AuditActorView"];
 
 /** The typed client over the generated OpenAPI schema (ADR 0003). */
 export const api = createClient<paths>({ baseUrl: API_URL, cache: "no-store" });
+
+export type AuditTrailQuery = {
+  limit?: number;
+  before_id?: number;
+  actor?: string;
+  action?: string;
+  record_type?: string;
+  record_id?: string;
+  from_at?: string;
+  to_at?: string;
+};
+
+export type AuditTrailFetchResult =
+  | { kind: "ok"; data: AuditTrailPage }
+  | { kind: "unauthorized" }
+  | { kind: "invalid" }
+  | { kind: "unavailable" };
+
+/** Read-only paginated audit trail fetcher (`GET /audit`), handling 401/422/unavailable. */
+export async function fetchAuditTrail(
+  query: AuditTrailQuery = {},
+  headers: Record<string, string> = {},
+): Promise<AuditTrailFetchResult> {
+  try {
+    const res = await api.GET("/audit", {
+      params: { query },
+      headers,
+    });
+    if (res.data) return { kind: "ok", data: res.data };
+    if (res.response.status === 401) return { kind: "unauthorized" };
+    if (res.response.status === 422) return { kind: "invalid" };
+    return { kind: "unavailable" };
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
 
 export type EvalSummary = evalComponents["schemas"]["EvalSummary"];
 export type Rate = evalComponents["schemas"]["Rate"];

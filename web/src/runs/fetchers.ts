@@ -2,6 +2,9 @@ import { cache } from "react";
 
 import {
   api,
+  fetchAuditTrail,
+  type AuditTrailFetchResult,
+  type AuditTrailQuery,
   type DecisionCounts,
   type DraftUploads,
   type EquipmentSummary,
@@ -179,3 +182,12 @@ export const fetchEquipmentList = cache(async (): Promise<EquipmentListFetchResu
     return { kind: "unavailable" };
   }
 });
+
+/** Server-authenticated fetch for the read-only Audit Trail (`GET /audit`). */
+export async function fetchAuditTrailServer(
+  query: AuditTrailQuery = {},
+): Promise<AuditTrailFetchResult> {
+  const session = await currentSession();
+  if (session === null) return { kind: "unauthorized" };
+  return fetchAuditTrail(query, await bearerHeaders());
+}

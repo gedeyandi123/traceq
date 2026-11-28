@@ -27,6 +27,7 @@ from sqlalchemy import URL, make_url
 
 from traceq.assembly import written
 from traceq.assembly.api import create_router as assembly_router
+from traceq.audit.api import create_router as audit_router
 from traceq.db import engine
 from traceq.execution.api import create_router as execution_router
 from traceq.identity import IdentitySettings, Verifier
@@ -171,6 +172,7 @@ def create_app(
     app.include_router(rounds_router(runs, db, principal))
     app.include_router(registry_router(runs, db, principal))
     app.include_router(uploads_router(db, principal, uploads))
+    app.include_router(audit_router(db), dependencies=[Depends(principal)])
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error_handler(
