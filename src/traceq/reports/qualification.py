@@ -82,7 +82,6 @@ class QualificationReportDeviationV3(QualificationReportDeviation):
     """Enriched deviation for Qualification Report v3.0.0."""
 
     investigation_root_cause: str | None = None
-    investigation_impact: str | None = None
     capa: str | None = None
 
 
@@ -190,6 +189,16 @@ def _scrub(value: Any) -> Any:
     if isinstance(value, list | tuple):
         return [_scrub(v) for v in cast(list[Any], value)]
     return value
+
+
+def typesettable_qualification_snapshot(
+    snapshot: QualificationReportSnapshot,
+) -> QualificationReportSnapshot:
+    """The v3 snapshot with every text typesettable. Built before it is hashed and stored, so the
+    hash covers the text the PDF prints. v1 and v2 snapshots are stored as they were and render
+    unscrubbed (their frozen templates and hashes are unchanged); a v3 snapshot stored without
+    this is scrubbed only when rendered."""
+    return QualificationReportSnapshot.model_validate(_scrub(snapshot.model_dump(mode="python")))
 
 
 def _canonical_json(data: Any) -> str:

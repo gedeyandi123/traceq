@@ -188,7 +188,7 @@ def test_qualification_report_v3_enriched_pdf_and_v1_v2_backcompat(
         f"/executions/{eid}/qualification-reports",
         headers=persona_token(demo_issuer, "dewi"),
         json={
-            "conclusion_note": "Memenuhi syarat setelah CAPA.",
+            "conclusion_note": "Memenuhi syarat​ setelah CAPA.",
             "expected_revision_number": 1,
             "expected_execution_copy_hash": copy_hash,
         },
@@ -196,6 +196,9 @@ def test_qualification_report_v3_enriched_pdf_and_v1_v2_backcompat(
     assert rep_res.status_code == 201, rep_res.text
     exp = rep_res.json()["latest_export"]
     assert exp["template_version"] == QUALIFICATION_TEMPLATE_VERSION == "3.0.0"
+    # The hash covers the text the PDF prints: the zero-width character typed into the note is
+    # gone from the stored snapshot, not only from the page.
+    assert exp["conclusion_note"] == "Memenuhi syarat setelah CAPA."
 
     pdf_res = client.get(
         f"/executions/{eid}/qualification-reports/{exp['id']}/pdf",

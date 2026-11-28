@@ -64,12 +64,14 @@
     #if data.prepared_signature != none [
       \ #h(10pt) Label: #data.prepared_signature.label
       \ #h(10pt) Hash Konten Terikat: #raw(data.prepared_signature.content_hash) | Auth Time (UTC): #raw(data.prepared_signature.auth_time) | Waktu Tanda Tangan (UTC): #raw(data.prepared_signature.signed_at)
+      \ #h(10pt) Verifikasi Hash: #if data.prepared_signature.hash_verified == true [Hash cocok — terikat pada isi Protokol ini] else if data.prepared_signature.hash_verified == false [*Hash tidak cocok — tanda tangan ini TIDAK terikat pada isi Protokol ini*]
     ] \
     2. *Penyetuju (`approved`):* #data.approver_name (#raw(data.approver_subject)) — #data.approver_issuer
     #if data.approved_signature != none [
       \ #h(10pt) Label: #data.approved_signature.label
       \ #h(10pt) Penandatangan: #data.approved_signature.signer_name (#raw(data.approved_signature.signer_subject)) — #data.approved_signature.signer_issuer
       \ #h(10pt) Hash Konten Terikat: #raw(data.approved_signature.content_hash) | Auth Time (UTC): #raw(data.approved_signature.auth_time) | Waktu Tanda Tangan (UTC): #raw(data.approved_signature.signed_at)
+      \ #h(10pt) Verifikasi Hash: #if data.approved_signature.hash_verified == true [Hash cocok — terikat pada isi Protokol ini] else if data.approved_signature.hash_verified == false [*Hash tidak cocok — tanda tangan ini TIDAK terikat pada isi Protokol ini*]
     ] else [
       \ #h(10pt) Status Persetujuan: #data.approval_note
     ]

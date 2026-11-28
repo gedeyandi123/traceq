@@ -85,7 +85,6 @@
       "status": "open",
       "description": "Alarm tertunda 3 detik.",
       "investigation_root_cause": "Sensor pintu perlu kalibrasi ulang.",
-      "investigation_impact": "Tidak berdampak pada mutu produk.",
       "capa": "Kalibrasi sensor pintu sebelum OQ ulang."
     }
   ],

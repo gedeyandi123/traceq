@@ -40,6 +40,56 @@ function shortZoneName(at: Date, timeZone: string): string {
   return parts.find((p) => p.type === "timeZoneName")?.value ?? timeZone;
 }
 
+/** The display timezone: the explicit one, else `NEXT_PUBLIC_TRACEQ_TIMEZONE`, else WIB; an
+ * invalid name falls back to WIB so a bad setting never breaks a screen. */
+function resolveTimeZone(explicit?: string): string {
+  const configured = explicit || process.env.NEXT_PUBLIC_TRACEQ_TIMEZONE?.trim();
+  if (configured) {
+    try {
+      formattersFor(configured);
+      return configured;
+    } catch {
+      // fall through to the default
+    }
+  }
+  return DEFAULT_TIME_ZONE;
+}
+
+/** The zone's UTC offset in minutes at an instant ("GMT+05:30" -> 330). */
+function offsetMinutes(at: Date, timeZone: string): number {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
+    .formatToParts(at)
+    .find((p) => p.type === "timeZoneName")?.value;
+  const match = /^GMT(?:([+-])(\d{2}):(\d{2}))?$/.exec(name ?? "");
+  if (!match) return 0;
+  if (!match[1]) return 0;
+  const minutes = Number(match[2]) * 60 + Number(match[3]);
+  return match[1] === "-" ? -minutes : minutes;
+}
+
+function formatOffset(minutes: number): string {
+  const sign = minutes < 0 ? "-" : "+";
+  const abs = Math.abs(minutes);
+  const hh = String(Math.floor(abs / 60)).padStart(2, "0");
+  const mm = String(abs % 60).padStart(2, "0");
+  return `${sign}${hh}:${mm}`;
+}
+
+/** The first or last instant of a `YYYY-MM-DD` calendar day in the display timezone, as an
+ * ISO-8601 string with that day's offset (so `/audit` date filters agree with the timestamps
+ * `formatWhen` shows, whatever `NEXT_PUBLIC_TRACEQ_TIMEZONE` is). */
+export function dayBoundary(date: string, edge: "start" | "end"): string {
+  const timeZone = resolveTimeZone();
+  const [year, month, day] = date.split("-").map(Number);
+  const wall = edge === "start" ? "00:00:00" : "23:59:59.999999";
+  const [hh, mi, ss] = (edge === "start" ? [0, 0, 0] : [23, 59, 59]) as [number, number, number];
+  const wallUtc = Date.UTC(year!, month! - 1, day!, hh, mi, ss);
+  // The offset depends on the instant, which depends on the offset: settle it in two steps.
+  const first = offsetMinutes(new Date(wallUtc), timeZone);
+  const offset = offsetMinutes(new Date(wallUtc - first * 60_000), timeZone);
+  return `${date}T${wall}${formatOffset(offset)}`;
+}
+
 /** Options to override the configured display timezone and its short label (primarily for tests). */
 export type FormatWhenOptions = {
   timeZone?: string;
@@ -56,16 +106,8 @@ export function formatWhen(t: When, iso: string, options?: FormatWhenOptions): s
   if (Number.isNaN(at.getTime())) return iso;
 
   const explicitTz = options?.timeZone?.trim();
-  const envTz = process.env.NEXT_PUBLIC_TRACEQ_TIMEZONE?.trim();
-  let timeZone = explicitTz || envTz || DEFAULT_TIME_ZONE;
-
-  let formatters: Formatters;
-  try {
-    formatters = formattersFor(timeZone);
-  } catch {
-    timeZone = DEFAULT_TIME_ZONE;
-    formatters = formattersFor(timeZone);
-  }
+  const timeZone = resolveTimeZone(explicitTz);
+  const formatters = formattersFor(timeZone);
 
   const explicitLabel = options?.tzLabel?.trim();
   const envLabel = process.env.NEXT_PUBLIC_TRACEQ_TZ_LABEL?.trim();
