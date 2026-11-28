@@ -40,6 +40,7 @@ from traceq.reports import (
     parse_qualification_snapshot,
     qualification_snapshot_hash,
     render_qualification_pdf,
+    typesettable_payload,
     typesettable_qualification_snapshot,
 )
 from traceq.rounds.store import REPORT_EXPORTS
@@ -398,7 +399,9 @@ def _build_substance(
         "rows": [r.model_dump(mode="json") for r in rows_tuple],
         "deviations": [d.model_dump(mode="json") for d in devs],
     }
-    return counts, rows_tuple, devs, payload
+    # v3 signs the typesettable text (what the PDF prints), so zero-width and bidi characters
+    # cannot change the signed hash. v1/v2 exports were signed unscrubbed and are unchanged.
+    return counts, rows_tuple, devs, typesettable_payload(payload)
 
 
 def _build_snapshot(

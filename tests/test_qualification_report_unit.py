@@ -652,6 +652,35 @@ def test_build_substance_populates_v3_row_and_deviation_details() -> None:
     assert devs[0].capa == "Install UPS backup"
 
 
+def test_v3_content_hash_covers_the_typesettable_text_not_the_hostile_input() -> None:
+    from traceq.execution.completion import Completion
+
+    def payload_of(text: str, note: str) -> dict[str, object]:
+        row = _exec_row("R-01", stage="IQ").model_copy(update={"text": text})
+        comp = Completion(
+            id=1,
+            at=_T0,
+            execution_id=10,
+            event_id=9,
+            copy=_exec_copy((row,)),
+            copy_hash="f" * 64,
+        )
+        return _build_substance(
+            comp=comp,
+            revision_number=1,
+            conclusion="qualified",
+            conclusion_note=note,
+            next_requalification_date=None,
+        )[3]
+
+    clean = payload_of("Suhu stabil", "Memenuhi syarat selesai")
+    # Zero-width space / joiner, bidi override and isolate: none of them can be printed.
+    hostile = payload_of("Su\u200bhu\u200d stabil\u202e", "Memenuhi\u2066 syarat\u200b selesai")
+
+    assert hostile == clean
+    assert digest(hostile) == digest(clean)
+
+
 def test_demo_seed_needs_witness_checks_voided() -> None:
     import sys
     from pathlib import Path

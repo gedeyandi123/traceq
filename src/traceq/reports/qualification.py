@@ -191,6 +191,13 @@ def _scrub(value: Any) -> Any:
     return value
 
 
+def typesettable_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """``payload`` with every text typesettable, as ``typesettable_qualification_snapshot`` does
+    the snapshot. The v3 signed ``content_hash`` is the digest of this, so what is signed is what
+    the PDF prints."""
+    return cast(dict[str, Any], _scrub(payload))
+
+
 def typesettable_qualification_snapshot(
     snapshot: QualificationReportSnapshot,
 ) -> QualificationReportSnapshot:
