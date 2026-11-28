@@ -60,6 +60,8 @@ from traceq.identity import Principal, reauthentication_required
 from traceq.proposals import decisions
 from traceq.proposals.api import Proposal, actor_of, proposal_view
 from traceq.reports import (
+    PROTOCOL_PDF_TEMPLATE_VERSION,
+    TYPST_VERSION,
     ProtocolPdfDraftSource,
     ProtocolPdfMissedNumber,
     ProtocolPdfRow,
@@ -1213,7 +1215,7 @@ step 6). With its Audit Trail entry. Needs the approving role.""",
             raise HTTPException(409, str(e)) from e
 
     def _pdf_signature_claim(
-        sig: audit.ElectronicSignature | None,
+        sig: audit.ElectronicSignature | None, expected_hash: str
     ) -> ProtocolPdfSignatureClaim | None:
         if sig is None:
             return None
@@ -1233,6 +1235,7 @@ step 6). With its Audit Trail entry. Needs the approving role.""",
             signed_at=sig.at,
             is_demo=sig.is_demo,
             label=audit.signature_label(sig),
+            hash_verified=audit.verified_against(sig, expected_hash),
         )
 
     def _build_protocol_pdf_snapshot(
@@ -1360,8 +1363,8 @@ step 6). With its Audit Trail entry. Needs the approving role.""",
             approver_subject=app_event.actor.subject,
             approver_issuer=app_event.actor.issuer,
             approval_note=audit.signature_label(app_sig),
-            prepared_signature=_pdf_signature_claim(sub_sig),
-            approved_signature=_pdf_signature_claim(app_sig),
+            prepared_signature=_pdf_signature_claim(sub_sig, sub.hash),
+            approved_signature=_pdf_signature_claim(app_sig, sub.hash),
             draft_source=draft_source,
             rows=tuple(rows_out),
             missed_numbers=tuple(missed_out),
@@ -1394,11 +1397,13 @@ step 6). With its Audit Trail entry. Needs the approving role.""",
             if not subs:
                 raise HTTPException(409, f"Protocol {protocol_id} has no frozen submission")
             latest_sub = subs[-1]
-            etag = f'"{latest_sub.hash}"'
+            # The PDF is a function of the frozen submission, the template and Typst: the tag
+            # names all three, so fixing the template is never hidden by a 304.
+            etag = f'"{latest_sub.hash}.t{PROTOCOL_PDF_TEMPLATE_VERSION}.typst{TYPST_VERSION}"'
             if_none_match = request.headers.get("if-none-match")
             if if_none_match:
                 tags = [tag.strip() for tag in if_none_match.split(",")]
-                if etag in tags or latest_sub.hash in tags:
+                if etag in tags:
                     return Response(
                         status_code=304,
                         headers={"ETag": etag, "Cache-Control": "private, max-age=300"},

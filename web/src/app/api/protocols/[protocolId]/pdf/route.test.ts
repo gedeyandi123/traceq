@@ -21,7 +21,7 @@ describe("GET /api/protocols/[protocolId]/pdf", () => {
     },
   );
 
-  it("forwards bearer headers and streams PDF with no-store cache headers", async () => {
+  it("forwards bearer headers and streams the PDF", async () => {
     const fetchMock = vi.fn(async () => {
       return new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
         status: 200,
@@ -50,7 +50,73 @@ describe("GET /api/protocols/[protocolId]/pdf", () => {
     expect(res.headers.get("content-disposition")).toBe(
       'attachment; filename="protocol-TP-201-7.pdf"',
     );
-    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("forwards If-None-Match and copies etag and upstream cache-control", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+        status: 200,
+        headers: {
+          "content-type": "application/pdf",
+          etag: '"abc.t1.1.0.typst0.15.2"',
+          "cache-control": "private, max-age=300",
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await GET(
+      new Request("http://localhost/api/protocols/7/pdf", {
+        headers: { "if-none-match": '"old"' },
+      }),
+      { params: Promise.resolve({ protocolId: "7" }) },
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/protocols\/7\/pdf$/),
+      expect.objectContaining({
+        headers: { authorization: "Bearer test-token", "if-none-match": '"old"' },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("etag")).toBe('"abc.t1.1.0.typst0.15.2"');
+    expect(res.headers.get("cache-control")).toBe("private, max-age=300");
+  });
+
+  it("passes a 304 through with its etag and without a body", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(null, {
+            status: 304,
+            headers: { etag: '"abc"', "cache-control": "private, max-age=300" },
+          }),
+      ),
+    );
+
+    const res = await GET(
+      new Request("http://localhost/api/protocols/7/pdf", {
+        headers: { "if-none-match": '"abc"' },
+      }),
+      { params: Promise.resolve({ protocolId: "7" }) },
+    );
+
+    expect(res.status).toBe(304);
+    expect(res.headers.get("etag")).toBe('"abc"');
+    expect(res.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(await res.text()).toBe("");
+  });
+
+  it("falls back to private no-cache when upstream sends no cache-control", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(new Uint8Array([0x25]), { status: 200 })),
+    );
+    const res = await GET(new Request("http://localhost/api/protocols/7/pdf"), {
+      params: Promise.resolve({ protocolId: "7" }),
+    });
+    expect(res.headers.get("cache-control")).toBe("private, no-cache");
   });
 
   it.each([401, 403, 404, 409])("preserves upstream %i status on failure", async (status) => {

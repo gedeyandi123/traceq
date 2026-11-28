@@ -20,7 +20,7 @@ from traceq.traceability.values import (
     ToleranceBand,
 )
 
-PROTOCOL_PDF_TEMPLATE_VERSION = "1.0.0"
+PROTOCOL_PDF_TEMPLATE_VERSION = "1.1.0"
 _TEMPLATE_PATH = Path(__file__).parent / "protocol_v1.typ"
 
 type AcceptanceCriterion = Range | ExclusiveRange | ToleranceBand | Number | OneOf | Present
@@ -44,6 +44,9 @@ class ProtocolPdfSignatureClaim(_Frozen):
     signed_at: datetime
     is_demo: bool
     label: str
+    hash_verified: bool | None = None
+    """``True``: ``content_hash`` equals the frozen submission hash. ``False``: it does not (the
+    signature is bound to other content). ``None``: not checked. Same meaning as the web view."""
 
 
 class ProtocolPdfDraftSource(_Frozen):

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 import { AuditView, type AuditFilters } from "@/components/AuditView";
+import { dayBoundary } from "@/components/formatWhen";
 import { fetchAuditTrailServer } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
@@ -27,12 +28,12 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 function toApiFromAt(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
-  return DATE_ONLY.test(raw) ? `${raw}T00:00:00+07:00` : raw;
+  return DATE_ONLY.test(raw) ? dayBoundary(raw, "start") : raw;
 }
 
 function toApiToAt(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
-  return DATE_ONLY.test(raw) ? `${raw}T23:59:59.999999+07:00` : raw;
+  return DATE_ONLY.test(raw) ? dayBoundary(raw, "end") : raw;
 }
 
 /** Read-only Audit Trail (`/audit`, Issue #458). */

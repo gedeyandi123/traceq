@@ -187,7 +187,6 @@
 ] else [
   #for d in data.deviations {
     let rc = d.at("investigation_root_cause", default: none)
-    let imp = d.at("investigation_impact", default: none)
     let capa = d.at("capa", default: none)
     block(
       width: 100%,
@@ -204,13 +203,8 @@
         | *Kelas:* #class_label(d.deviation_class)
         | *Status:* #dev_status_label(d.status)
         \ *Deskripsi:* #d.description
-        #if rc != none and imp != none [
+        #if rc != none [
           \ *Akar Masalah:* #rc
-          \ *Dampak:* #imp
-        ] else if rc != none [
-          \ *Investigasi (Akar Masalah & Dampak):* #rc
-        ] else if imp != none [
-          \ *Dampak:* #imp
         ]
         \ *CAPA:* #if capa != none { capa } else { "-" }
       ]

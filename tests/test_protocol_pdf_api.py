@@ -10,6 +10,7 @@ import pypdfium2 as pdfium
 import pytest
 from conftest import Databases, DemoIssuer
 from fastapi.testclient import TestClient
+from sqlalchemy import text as sql
 from test_draft_to_protocol_api import (
     DRAFT,
     R002,
@@ -34,6 +35,8 @@ from test_protocol_submission_api import make_ready, submit
 from test_test_step_proposals import add_drafted_run
 
 from traceq.audit import DEMO_SIGNATURE_LABEL
+from traceq.db import engine
+from traceq.reports import PROTOCOL_PDF_TEMPLATE_VERSION, TYPST_VERSION
 
 
 @pytest.fixture
@@ -74,6 +77,7 @@ def _pdf_text(pdf_bytes: bytes) -> str:
 @pytest.mark.db
 def test_protocol_pdf_auth_and_status_gates_and_v1_download(
     client: TestClient,
+    fresh_database: Databases,
     demo_issuer: DemoIssuer,
     decider: dict[str, str],
     reader: dict[str, str],
@@ -133,7 +137,12 @@ def test_protocol_pdf_auth_and_status_gates_and_v1_download(
         == f'attachment; filename="protocol-TP-201-{pid2}.pdf"'
     )
     assert pdf_res.headers["cache-control"] == "private, max-age=300"
-    assert pdf_res.headers["etag"] == f'"{sub_hash}"'
+    etag = pdf_res.headers["etag"]
+    # The tag names the template and Typst, not only the submission: a template fix must not be
+    # hidden by a 304.
+    assert sub_hash in etag
+    assert PROTOCOL_PDF_TEMPLATE_VERSION in etag
+    assert TYPST_VERSION in etag
     assert pdf_res.content.startswith(b"%PDF-")
 
     # Deterministic on second download & supports If-None-Match -> 304
@@ -143,9 +152,17 @@ def test_protocol_pdf_auth_and_status_gates_and_v1_download(
 
     not_modified = client.get(
         f"/protocols/{pid2}/pdf",
-        headers={**reader, "If-None-Match": f'"{sub_hash}"'},
+        headers={**reader, "If-None-Match": etag},
     )
     assert not_modified.status_code == 304
+    assert not_modified.headers["etag"] == etag
+
+    # A tag from before a template change (the bare submission hash) does not match.
+    stale = client.get(
+        f"/protocols/{pid2}/pdf",
+        headers={**reader, "If-None-Match": f'"{sub_hash}"'},
+    )
+    assert stale.status_code == 200
 
     text = _pdf_text(pdf_res.content)
     assert "Disetujui" in text
@@ -157,6 +174,24 @@ def test_protocol_pdf_auth_and_status_gates_and_v1_download(
     assert "Disusun oleh" in text
     assert "Ditinjau oleh" in text
     assert "Disetujui oleh" in text
+    assert text.count("Hash cocok") == 2
+    assert "Hash tidak cocok" not in text
+
+    # A signature whose bound hash differs from the frozen submission must not print as valid
+    # (the JSON view already says verified=false).
+    with engine(fresh_database.owner).begin() as c:
+        c.execute(sql("ALTER TABLE electronic_signatures DISABLE TRIGGER USER"))
+        c.execute(
+            sql(
+                "UPDATE electronic_signatures SET content_hash = :h"
+                " WHERE signature_meaning = 'prepared'"
+            ),
+            {"h": "f" * 64},
+        )
+        c.execute(sql("ALTER TABLE electronic_signatures ENABLE TRIGGER USER"))
+    tampered = _pdf_text(client.get(f"/protocols/{pid2}/pdf", headers=reader).content)
+    assert tampered.count("Hash tidak cocok") == 1
+    assert tampered.count("Hash cocok") == 1
 
 
 @pytest.mark.db

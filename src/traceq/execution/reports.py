@@ -40,6 +40,7 @@ from traceq.reports import (
     parse_qualification_snapshot,
     qualification_snapshot_hash,
     render_qualification_pdf,
+    typesettable_qualification_snapshot,
 )
 from traceq.rounds.store import REPORT_EXPORTS
 from traceq.traceability.values import ExclusiveRange, Number, Range, ToleranceBand
@@ -373,7 +374,6 @@ def _build_substance(
                 status=d.status,
                 description=d.description,
                 investigation_root_cause=None if latest_inv is None else latest_inv.investigation,
-                investigation_impact=None,
                 capa=None if latest_inv is None else latest_inv.capa,
             )
         )
@@ -529,19 +529,21 @@ def approve_qualification_report(
         label=approval_note,
     )
 
-    snapshot = _build_snapshot(
-        generated_at=db_now,
-        comp=comp,
-        actor=actor,
-        revision_number=revision_number,
-        conclusion=conclusion,
-        conclusion_note=clean_note,
-        next_requalification_date=next_requalification_date,
-        counts=counts,
-        rows=rows,
-        devs=devs,
-        approval_note=approval_note,
-        electronic_signature=sig_claim,
+    snapshot = typesettable_qualification_snapshot(
+        _build_snapshot(
+            generated_at=db_now,
+            comp=comp,
+            actor=actor,
+            revision_number=revision_number,
+            conclusion=conclusion,
+            conclusion_note=clean_note,
+            next_requalification_date=next_requalification_date,
+            counts=counts,
+            rows=rows,
+            devs=devs,
+            approval_note=approval_note,
+            electronic_signature=sig_claim,
+        )
     )
     pdf_bytes = render_qualification_pdf(snapshot, template_version=QUALIFICATION_TEMPLATE_VERSION)
     snap_hash = qualification_snapshot_hash(snapshot)

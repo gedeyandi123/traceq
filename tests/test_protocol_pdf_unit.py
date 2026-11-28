@@ -147,7 +147,7 @@ def _sample_v1_snapshot() -> ProtocolPdfSnapshot:
 
 
 def test_render_protocol_pdf_v1_and_v2_are_deterministic_and_complete() -> None:
-    assert PROTOCOL_PDF_TEMPLATE_VERSION == "1.0.0"
+    assert PROTOCOL_PDF_TEMPLATE_VERSION == "1.1.0"
 
     v1_snap = _sample_v1_snapshot()
     pdf1_a = render_protocol_pdf(v1_snap)
@@ -219,3 +219,31 @@ def test_render_protocol_pdf_v1_and_v2_are_deterministic_and_complete() -> None:
     assert "Ditulis orang" in text_v2
     assert "OQ-40" in text_v2
     assert "OQ-50" in text_v2
+
+
+def test_pdf_prints_whether_each_signature_hash_matches_the_submission() -> None:
+    base = _sample_v1_snapshot()
+    prepared_claim = base.prepared_signature
+    approved_claim = base.approved_signature
+    assert prepared_claim is not None
+    assert approved_claim is not None
+
+    def with_flags(prepared: bool | None, approved: bool | None) -> ProtocolPdfSnapshot:
+        return base.model_copy(
+            update={
+                "prepared_signature": prepared_claim.model_copy(update={"hash_verified": prepared}),
+                "approved_signature": approved_claim.model_copy(update={"hash_verified": approved}),
+            }
+        )
+
+    ok = _pdf_text(render_protocol_pdf(with_flags(True, True)))
+    assert ok.count("Hash cocok") == 2
+    assert "Hash tidak cocok" not in ok
+
+    bad = _pdf_text(render_protocol_pdf(with_flags(False, True)))
+    assert bad.count("Hash tidak cocok") == 1
+    assert bad.count("Hash cocok") == 1
+
+    unchecked = _pdf_text(render_protocol_pdf(with_flags(None, None)))
+    assert "Hash cocok" not in unchecked
+    assert "Hash tidak cocok" not in unchecked

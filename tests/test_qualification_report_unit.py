@@ -46,6 +46,7 @@ from traceq.reports import (
     parse_qualification_snapshot,
     qualification_snapshot_hash,
     render_qualification_pdf,
+    typesettable_qualification_snapshot,
 )
 from traceq.runs.schemas import Cite, EvidenceStep
 from traceq.traceability.values import Present, Range
@@ -446,7 +447,6 @@ def test_qualification_pdf_is_deterministic() -> None:
                 status="closed",
                 description="Note",
                 investigation_root_cause="Sensor drift",
-                investigation_impact="Tidak ada dampak produk",
                 capa="Kalibrasi ulang sensor",
             ),
         ),
@@ -470,7 +470,6 @@ def test_qualification_pdf_is_deterministic() -> None:
     assert "CAL-1 (kal. 2026-06-01)" in text
     assert "LOG-1" in text
     assert "Sensor drift" in text
-    assert "Tidak ada dampak produk" in text
     assert "Kalibrasi ulang sensor" in text
 
 
@@ -667,3 +666,24 @@ def test_demo_seed_needs_witness_checks_voided() -> None:
     assert demo_seed._needs_witness({"witness_confirmations": []}) is True
     assert demo_seed._needs_witness({"witness_confirmations": [{"voided": True}]}) is True
     assert demo_seed._needs_witness({"witness_confirmations": [{"voided": False}]}) is False
+
+
+def test_v3_snapshot_is_scrubbed_before_it_is_hashed() -> None:
+    import json
+    from pathlib import Path
+
+    fixture = Path(__file__).parent / "fixtures" / "reports" / "qualification_v3.json"
+    base = QualificationReportSnapshot.model_validate(json.loads(fixture.read_text("utf-8")))
+    hostile = base.model_copy(
+        update={"conclusion_note": "Memenuhi​ syarat ‮ selesai", "run_id": "run​-1"}
+    )
+
+    scrubbed = typesettable_qualification_snapshot(hostile)
+    assert scrubbed.conclusion_note == "Memenuhi syarat  selesai"
+    assert scrubbed.run_id == "run-1"
+    # The same PDF can no longer sit under two different hashes.
+    assert qualification_snapshot_hash(scrubbed) == qualification_snapshot_hash(
+        typesettable_qualification_snapshot(scrubbed)
+    )
+    assert render_qualification_pdf(scrubbed) == render_qualification_pdf(hostile)
+    assert qualification_snapshot_hash(scrubbed) != qualification_snapshot_hash(hostile)
