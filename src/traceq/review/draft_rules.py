@@ -188,7 +188,7 @@ def requirement_not_tested(reading: DraftReading) -> list[DraftFinding]:
 
 # --- ac_outside_documented_capability ---------------------------------------------------------
 
-_NUMBERING = re.compile(r"^\d+(?:\.\d+)*[.)]?\s+")
+_NUMBERING = re.compile(r"^(?:\d+(?:\.\d+)+[.)]?|\d+[.)])\s+")
 _UTILITY_WORD = re.compile(r"utilities|utility|utilitas", re.IGNORECASE)
 _MAX_HEADING_WORDS = 5
 _TABLE_HEADER_WORDS = frozenset(
@@ -202,6 +202,14 @@ _TABLE_HEADER_WORDS = frozenset(
 no heading."""
 _ACCURACY = re.compile(r"accuracy|akurasi", re.IGNORECASE)
 _MAXIMUM = re.compile(r"maximum|maksimum|maksimal|\bmax\b|\bmaks\b", re.IGNORECASE)
+_TEXT_ROW_VALUES = frozenset(
+    {
+        "required", "optional", "included", "excluded", "available", "unavailable",
+        "yes", "no", "none", "n/a", "na", "standard", "ya", "tidak", "ada",
+        "diperlukan", "tersedia",
+    }
+)  # fmt: skip
+"""Single-word text values (English and Indonesian) that end or continue a Datasheet table row."""
 
 Capability = Literal["maximum", "span", "accuracy"]
 
@@ -264,17 +272,23 @@ def _tighter(ac: Number | Limit, floor: float) -> bool:
     return ac.max < floor or (ac.max == floor and ac.max_exclusive)
 
 
-def _heading(line: str, running: frozenset[str] = frozenset()) -> bool | None:
+def _heading(
+    line: str,
+    running: frozenset[str] = frozenset(),
+    fact_names: frozenset[str] = frozenset(),
+    next_line: str = "",
+) -> bool | None:
     """``None`` for a normalised page line that is no heading; else whether it is a Utilities
     heading. A heading is a short line (at most ``_MAX_HEADING_WORDS`` words, without its
     numbering and a trailing colon) that starts with a letter, holds no digit and does not end
     a sentence: a row prints its value, and a sentence runs longer or ends with a stop. A
     Utilities heading has ``utilities``, ``utility`` or ``utilitas`` as its first or last word
     (``Site utilities``, ``Utilities and services``, ``5. Utilitas dan lingkungan:``); a line
-    that only mentions utilities is not one. Two lines that have the shape of a heading are
-    not headings: a table's column-header line (every word in ``_TABLE_HEADER_WORDS``:
-    ``Parameter Value Unit``) and, when not a Utilities heading, a running page header (a line
-    that opens two or more pages, ``running``)."""
+    that only mentions utilities is not one. Lines that have the shape of a heading are not
+    headings: a table's column-header line (every word in ``_TABLE_HEADER_WORDS``:
+    ``Parameter Value Unit``), a running page header (a line that opens two or more pages,
+    ``running``), a line matching a quoted Datasheet fact name (``fact_names``), a text-valued
+    row ending in ``_TEXT_ROW_VALUES``, or a label whose ``next_line`` is a value continuation."""
     text = _NUMBERING.sub("", line).rstrip(":").strip()
     words = text.split()
     if not words or len(words) > _MAX_HEADING_WORDS or not text[0].isalpha():
@@ -284,10 +298,34 @@ def _heading(line: str, running: frozenset[str] = frozenset()) -> bool | None:
     if all(w.rstrip(".:").casefold() in _TABLE_HEADER_WORDS for w in words):
         return None
     utilities = any(_UTILITY_WORD.fullmatch(w) for w in (words[0], words[-1]))
-    return None if line in running and not utilities else utilities
+    if line in running and not utilities:
+        return None
+    if not utilities:
+        folded = line.casefold()
+        if any(folded == fn or folded.startswith(fn + " ") for fn in fact_names):
+            return None
+        if (
+            len(words) >= 2
+            and not line.rstrip().endswith(":")
+            and not _NUMBERING.match(line)
+            and words[-1].rstrip(".:").casefold() in _TEXT_ROW_VALUES
+        ):
+            return None
+        if next_line and (
+            next_line[0].isdigit()
+            or next_line[0] in "<>≤≥±"
+            or next_line.casefold() in _TEXT_ROW_VALUES
+        ):
+            return None
+    return utilities
 
 
-def _under_utilities(sheet: Datasheet, page: int, name: str) -> bool:
+def _under_utilities(
+    sheet: Datasheet,
+    page: int,
+    name: str,
+    fact_names: Mapping[int, frozenset[str]] | None = None,
+) -> bool:
     """Whether the row ``name`` of ``page`` sits in a Utilities section, by the page text. A
     section runs from a Utilities heading to the next heading of any kind (``_heading``),
     across pages, so a row under another heading is not left out. The line that holds the row's
@@ -302,11 +340,12 @@ def _under_utilities(sheet: Datasheet, page: int, name: str) -> bool:
     for n, text in enumerate(sheet.pages[:page], 1):
         flat = ""
         marks: list[tuple[int, int, bool]] = []  # (start, end, is Utilities) in ``flat``
-        for line in (normalise(x) for x in text.splitlines()):
-            if not line:
-                continue
+        lines = [ln for ln in (normalise(x) for x in text.splitlines()) if ln]
+        page_facts = (fact_names or {}).get(n, frozenset())
+        for idx, line in enumerate(lines):
+            next_line = lines[idx + 1] if idx + 1 < len(lines) else ""
             start = len(flat) + 1 if flat else 0
-            utilities = _heading(line, running)
+            utilities = _heading(line, running, page_facts, next_line)
             if utilities is not None:
                 marks.append((start, start + len(line), utilities))
             flat = f"{flat} {line}" if flat else line
@@ -337,7 +376,11 @@ class _Stated:
     value: PrintedValue
 
 
-def _stated(c: Comparison, sheets: dict[tuple[str, int], Datasheet]) -> list[_Stated]:
+def _stated(
+    c: Comparison,
+    sheets: dict[tuple[str, int], Datasheet],
+    fact_names: Mapping[tuple[str, int], Mapping[int, frozenset[str]]] | None = None,
+) -> list[_Stated]:
     """The Datasheet rows the requirement is linked to whose name the page holds, outside
     Utilities, with the value read from the printed text."""
     out: list[_Stated] = []
@@ -345,13 +388,14 @@ def _stated(c: Comparison, sheets: dict[tuple[str, int], Datasheet]) -> list[_St
         sheet = sheets.get((comparator.doc, comparator.rev))
         if comparator.kind != "design" or sheet is None:
             continue
+        sheet_facts = (fact_names or {}).get((sheet.doc, sheet.rev))
         for fact in comparator.facts:
             page = fact.citation.page
             if not 1 <= page <= len(sheet.pages) or not normalise(fact.name):
                 continue
             if normalise(fact.name) not in normalise(sheet.pages[page - 1]):
                 continue  # the name is the model's: it must be on the page its citation names
-            if _under_utilities(sheet, page, fact.name):
+            if _under_utilities(sheet, page, fact.name, sheet_facts):
                 continue
             value = read_printed(fact.printed, sheet.language)
             if isinstance(value, Ambiguous) or value is None or isinstance(value, Text):
@@ -388,6 +432,21 @@ def ac_outside_documented_capability(
     next heading) is excluded by the page text. A step whose header names another requirement
     than the table lists is not judged."""
     sheets = {(d.doc, d.rev): d for d in datasheets}
+    raw_facts: dict[tuple[str, int], dict[int, set[str]]] = {}
+    for r in rows:
+        for c in r.traced:
+            for comparator in c.comparators:
+                if comparator.kind != "design":
+                    continue
+                by_page = raw_facts.setdefault((comparator.doc, comparator.rev), {})
+                for fact in comparator.facts:
+                    folded = normalise(fact.name).casefold()
+                    if folded:
+                        by_page.setdefault(fact.citation.page, set()).add(folded)
+    fact_names = {
+        key: {page: frozenset(names) for page, names in by_page.items()}
+        for key, by_page in raw_facts.items()
+    }
     out: list[DraftFinding] = []
     for r in rows:
         ac = r.step.value
@@ -397,7 +456,7 @@ def ac_outside_documented_capability(
             continue
         seen: set[tuple[str, int, str]] = set()
         for c in r.traced:
-            for s in _stated(c, sheets):
+            for s in _stated(c, sheets, fact_names):
                 key = (s.sheet.doc, s.sheet.rev, s.name)
                 kind, top = _kind(s.name, s.value), _bound(s.value)
                 if key in seen or kind is None or not comparable(_as_number(s.value), ac):
