@@ -106,9 +106,11 @@ def create_app(
     ``identity``: the trusted issuer; ``database``: the database, connected as the
     application role. Both or neither. ``uploads``: where drafts may be uploaded (needs the
     database); ``run_worker``: also run the one upload worker in this process. With a database
-    and no ``uploads``, the start of the app fails every ``queued`` upload and releases its
+    and no ``uploads``, the start of the app fails the ``queued`` uploads that have waited over
+    ``store.REAP_AFTER`` (ten minutes), while no worker holds the worker lock, and releases their
     reservation: nothing here would ever run them, and each holds back the signature of the
-    Protocols of its Equipment (ticket #428).
+    Protocols of its Equipment (ticket #428). Do not run such a server beside one with uploads
+    on a single database.
     ``review_package``: released Review Package directory for serving its Protocol Draft."""
     if (identity is None) != (database is None):
         raise ValueError("configure both a trusted issuer and a database, or neither")
@@ -134,7 +136,8 @@ def create_app(
             yield
             return
         stop = threading.Event()
-        worker = Worker(db, package_runner(uploads, runs), uploads.blobs, runs)
+        runner = package_runner(uploads, runs)
+        worker = Worker(db, runner, uploads.blobs, runs, idle=runner.wait_idle)
         thread = threading.Thread(
             target=worker.loop, args=(stop,), name="upload-worker", daemon=True
         )

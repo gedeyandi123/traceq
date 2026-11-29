@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -19,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from traceq.ai import LLM, LLMError, MissingRecording
+from traceq.ai import LLM, Budget, LLMError, MissingRecording, PriceTable, Recorder
 from traceq.ai.port import Prompt, Request, Response
 from traceq.audit import Actor
 from traceq.uploads import UploadSettings, package_runner
@@ -80,6 +81,7 @@ def job_started(ago: float) -> Job:
         started_at=datetime.now(UTC) - timedelta(seconds=ago),
         finished_at=None,
         actor=Actor(subject="s", issuer="i", name="Ayu"),
+        elapsed_seconds=ago,  # what the database counted since ``started_at``
     )
 
 
@@ -256,3 +258,105 @@ def test_a_run_that_hangs_after_a_batch_went_out_reports_it_sent(
         release.set()
     assert isinstance(failed.value.cause, TimeoutError)
     assert failed.value.batch_sent is True
+
+
+def test_the_deadline_is_counted_on_the_databases_clock_not_this_servers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``started_at`` is stamped by the database; this server's clock may be hours off. Only the
+    seconds the database counted (``elapsed_seconds``) enter the sum."""
+    fake_run(
+        monkeypatch,
+        lambda _l: SimpleNamespace(metadata={"run_id": "r-2", "live_cost_usd": 0.0}),
+    )
+    go = package_runner(settings_of(tmp_path, FakeLive(), deadline=30.0), tmp_path / "runs")
+    skewed = replace(
+        job_started(0), started_at=datetime.now(UTC) - timedelta(hours=5), elapsed_seconds=1.0
+    )
+    assert go(skewed, pdf_file(tmp_path)).run_id == "r-2"  # not "passed its deadline"
+    over = replace(job_started(0), started_at=datetime.now(UTC), elapsed_seconds=31.0)
+    with pytest.raises(RunFailed) as failed:
+        go(over, pdf_file(tmp_path))
+    assert isinstance(failed.value.cause, TimeoutError)
+
+
+def test_a_timed_out_run_stays_alive_until_the_runner_says_it_is_idle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    release = threading.Event()
+    fake_run(monkeypatch, lambda _l: release.wait(10))
+    go = package_runner(settings_of(tmp_path, FakeLive(), deadline=30.0), tmp_path / "runs")
+    assert go.wait_idle(0.0) is True  # nothing abandoned yet
+    with pytest.raises(RunFailed):
+        go(job_started(29.8), pdf_file(tmp_path))
+    try:
+        assert go.wait_idle(0.05) is False  # the abandoned run is still alive
+    finally:
+        release.set()
+    assert go.wait_idle(5.0) is True
+    assert go.wait_idle(0.0) is True
+
+
+def test_a_send_is_marked_before_the_job_is_given_up_on_or_refused_after(
+    tmp_path: Path,
+) -> None:
+    """``stop`` and the check that lets a batch out share one lock with the read of
+    ``batch_sent``: once ``stop`` returned, a batch that goes out is one already marked."""
+    for _ in range(200):
+        live = FakeLive()
+        meter = runner_module._Metered(live, PriceTable.load())
+        go = threading.Event()
+
+        def hammer(meter: runner_module._Metered = meter, go: threading.Event = go) -> None:
+            go.wait()
+            for _ in range(50):
+                try:
+                    meter.complete([REQUEST])
+                except LLMError:
+                    return
+
+        threads = [threading.Thread(target=hammer) for _ in range(3)]
+        for t in threads:
+            t.start()
+        go.set()
+        meter.stop()
+        marked = meter.batch_sent
+        sent_at_stop = live.sent
+        for t in threads:
+            t.join()
+        assert marked or live.sent == 0, "a batch went out that the job was not charged for"
+        assert sent_at_stop <= live.sent
+        with pytest.raises(LLMError):
+            meter.complete([REQUEST])
+
+
+def test_the_meters_cost_is_what_the_recorder_logs_as_live_cost(tmp_path: Path) -> None:
+    """A failed job that sent nothing is charged ``meter.cost_usd``; a succeeded one, the run's
+    ``live_cost_usd`` (the Recorder's ``Budget``). Fed the same answers, they are equal."""
+    prices = PriceTable.load()
+
+    class Varied:
+        model = "claude-haiku-5-5"
+
+        def __init__(self) -> None:
+            self.batches = 0
+
+        def complete(self, requests: Any) -> list[Response]:
+            self.batches += 1
+            return [
+                Response("{}", self.model, 1_000 * (i + self.batches) + 7, 313 * (i + 1))
+                for i, _ in enumerate(requests)
+            ]
+
+    meter = runner_module._Metered(Varied(), prices)
+    budget = Budget(10.0, prices)
+    recorder = Recorder(tmp_path / "rec", "claude-haiku-5-5", "v1", live=meter, budget=budget)
+    for batch in range(3):
+        recorder.complete(
+            [
+                Request(Prompt("p", "system", {}, 100), f"user {batch} {i}", "b" * 64)
+                for i in range(batch + 1)
+            ]
+        )
+    assert budget.spent_usd > 0
+    assert meter.cost_usd == budget.spent_usd
