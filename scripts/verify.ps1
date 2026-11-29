@@ -40,6 +40,20 @@ function Invoke-PythonTool {
     }
 }
 
+function Split-PathArgs {
+    param([string[]]$Paths)
+    return @(
+        $Paths |
+            ForEach-Object { $_ -split "," } |
+            ForEach-Object { $_.Trim() } |
+            Where-Object { $_ -ne "" }
+    )
+}
+
+$TestPath = Split-PathArgs $TestPath
+$DbPath = Split-PathArgs $DbPath
+
+if ($MyInvocation.InvocationName -ne ".") {
 Push-Location $RepoRoot
 $PrevVirtualEnv = $env:VIRTUAL_ENV
 $PrevPath = $env:PATH
@@ -148,4 +162,5 @@ finally {
     $env:VIRTUAL_ENV = $PrevVirtualEnv
     $env:PATH = $PrevPath
     Pop-Location
+}
 }
