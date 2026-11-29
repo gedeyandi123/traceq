@@ -97,6 +97,7 @@ def create_app(
     *,
     identity: IdentitySettings | None = None,
     database: URL | str | None = None,
+    worker_database: URL | str | None = None,
     uploads: UploadSettings | None = None,
     run_worker: bool = False,
     review_package: Path | None = None,
@@ -105,7 +106,8 @@ def create_app(
     released corpus the runs read, for opening a cited page (none: no document route).
     ``identity``: the trusted issuer; ``database``: the database, connected as the
     application role. Both or neither. ``uploads``: where drafts may be uploaded (needs the
-    database); ``run_worker``: also run the one upload worker in this process. With a database
+    database); ``run_worker``: also run the one upload worker in this process (needs
+    ``worker_database``, connected as the worker role). With a database
     and no ``uploads``, the start of the app fails the ``queued`` uploads that have waited over
     ``store.REAP_AFTER`` (ten minutes), while no worker holds the worker lock, and releases their
     reservation: nothing here would ever run them, and each holds back the signature of the
@@ -118,6 +120,8 @@ def create_app(
         raise ValueError("uploads need the trusted issuer and the database")
     if run_worker and uploads is None:
         raise ValueError("a worker needs the upload settings")
+    if run_worker and worker_database is None:
+        raise ValueError("a worker needs worker_database")
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
@@ -132,12 +136,12 @@ def create_app(
                     )
             except Exception:  # a database that is away must not stop the server from starting
                 log.exception("could not fail the queued uploads at start")
-        if not run_worker or uploads is None or db is None:
+        if not run_worker or uploads is None or db is None or worker_db is None:
             yield
             return
         stop = threading.Event()
         runner = subprocess_runner(uploads, runs)
-        worker = Worker(db, runner, uploads.blobs, runs, idle=runner.wait_idle)
+        worker = Worker(worker_db, runner, uploads.blobs, runs, idle=runner.wait_idle)
         thread = threading.Thread(
             target=worker.loop, args=(stop,), name="upload-worker", daemon=True
         )
@@ -157,6 +161,7 @@ def create_app(
     )
     verifier = None if identity is None else Verifier(identity)
     db = None if database is None else engine(make_url(database))
+    worker_db = None if worker_database is None else engine(make_url(worker_database))
     principal = authenticate(verifier)
     fresh_auth = require_fresh_auth(verifier)
 

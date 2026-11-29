@@ -36,7 +36,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 from sqlalchemy import URL, create_engine, make_url, text
 
-from traceq.db import APP_ROLE, OWNER_ROLE, ensure_roles, upgrade
+from traceq.db import APP_ROLE, OWNER_ROLE, WORKER_ROLE, ensure_roles, upgrade
 
 MODEL = "claude-haiku-5-5"
 DATABASE = "traceq"
@@ -406,6 +406,11 @@ def bring_up(settings: DemoSettings, log: Callable[[str], None] = lambda _msg: N
     try:
         if issuer is not None:
             _wait(f"{issuer_url}/demo/personas", "demo issuer", issuer)
+        api_env = os.environ.copy()
+        if settings.review_package is not None or settings.upload_drafts:
+            api_env["TRACEQ_WORKER_DATABASE_URL"] = app_url.set(
+                username=WORKER_ROLE, password=WORKER_ROLE
+            ).render_as_string(hide_password=False)
         api = subprocess.Popen(
             [
                 *cli,
@@ -415,7 +420,8 @@ def bring_up(settings: DemoSettings, log: Callable[[str], None] = lambda _msg: N
                     role_claim=role_claim,
                     database_url=app_url.render_as_string(hide_password=False),
                 ),
-            ]
+            ],
+            env=api_env,
         )
         _wait(f"{api_url}/openapi.json", "API", api)
         log(f"importing {run_id} as {DEMO_PERSONA}")

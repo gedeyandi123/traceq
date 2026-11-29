@@ -470,37 +470,24 @@ def reap_queued(session: Session, *, older_than: timedelta = REAP_AFTER) -> list
     started with uploads off: nothing in it would run them, and a queued job holds back the
     signature of every Protocol of its Equipment.
 
-    Only when no worker holds ``WORKER_LOCK`` (it takes the same lock until the transaction
-    ends; a worker that is running, here or in another process, leaves the queue alone) and
-    only a job that has waited ``older_than``, counted on the database's clock: a younger one
-    may belong to a server with uploads on whose worker has not polled yet. A ``running`` job
-    is left alone (``interrupted`` frees it once its worker is gone)."""
-    held = session.execute(
-        text("SELECT pg_try_advisory_xact_lock(:a, :b)"),
-        {"a": WORKER_LOCK[0], "b": WORKER_LOCK[1]},
-    ).scalar_one()
-    if not held:
-        return []
-    ids = (
+    Runs through the ``reap_stale_queued_uploads`` ``SECURITY DEFINER`` function (migration
+    0027) so ``traceq_app`` does not need ``UPDATE`` on ``upload_jobs``; the database function
+    enforces ``older_than >= 10 minutes``, takes ``WORKER_LOCK``, and skips if a worker holds
+    it."""
+    rows = (
         session.execute(
             text(
-                "SELECT id FROM upload_jobs WHERE status = 'queued'"
-                " AND at < clock_timestamp() - make_interval(secs => :age) ORDER BY id"
+                "SELECT id, at, equipment, rev, sha256, size_bytes, pages, status,"
+                " reserved_usd, cost_usd, run_id, message, started_at, finished_at,"
+                " subject, issuer, name, elapsed_seconds"
+                " FROM reap_stale_queued_uploads(make_interval(secs => :age))"
             ),
             {"age": older_than.total_seconds()},
         )
-        .scalars()
+        .mappings()
         .all()
     )
-    reaped: list[Job] = []
-    for job_id in ids:
-        try:  # taken by a worker or cancelled since: leave it
-            reaped.append(
-                cancel(session, job_id, WORKER_ACTOR, message=UNSERVED_MESSAGE, queued_only=True)
-            )
-        except NotCancellable:
-            continue
-    return reaped
+    return [_job(m) for m in rows]
 
 
 def interrupted(session: Session) -> list[Job]:

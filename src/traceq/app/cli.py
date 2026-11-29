@@ -93,6 +93,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -114,6 +115,7 @@ UPLOAD_BATCH_DEADLINE_SECONDS = DEFAULT_BATCH_DEADLINE_SECONDS
 
 
 DATABASE_ENV = "TRACEQ_DATABASE_URL"
+WORKER_DATABASE_ENV = "TRACEQ_WORKER_DATABASE_URL"
 """The environment variable ``traceq uploads cancel`` reads the database URL from."""
 
 
@@ -245,6 +247,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--audience", default="traceq", help="what a token must be issued for")
     s.add_argument("--role-claim", default="roles", help="the claim holding the roles")
     s.add_argument("--database", help="database URL, connecting as the application role")
+    s.add_argument(
+        "--worker-database",
+        help=(
+            f"database URL for the upload worker role (default: ${WORKER_DATABASE_ENV};"
+            " prefer the environment variable so the password stays out of the process list)"
+        ),
+    )
     s.add_argument("--uploads", type=Path, help="directory for uploaded drafts; turns uploads on")
     s.add_argument("--upload-equipment", help="the one Equipment uploads are accepted for")
     s.add_argument("--recordings", type=Path, default=Path("recordings"))
@@ -371,6 +380,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.corpus,
                 identity=identity,
                 database=args.database,
+                worker_database=args.worker_database or os.environ.get(WORKER_DATABASE_ENV),
                 uploads=uploads,
                 run_worker=uploads is not None,
                 review_package=args.review_package,
@@ -417,8 +427,6 @@ def main(argv: list[str] | None = None) -> int:
         model = answers.model
     live: LLM | None = None
     if args.live and args.llm == "pabrik":
-        import os
-
         if args.equipment is None:
             return refuse("--llm pabrik --live needs --equipment (one Equipment per live run)")
         key = os.environ.get(PABRIK_KEY_ENV, "")
