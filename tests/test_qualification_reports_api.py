@@ -13,6 +13,7 @@ import pypdfium2 as pdfium
 import pytest
 from conftest import Databases, DemoIssuer
 from fastapi.testclient import TestClient
+from sqlalchemy import text as sql_text
 from test_execution_results_api import _start_execution
 from test_missed_numbers_api import COMPLETENESS
 from test_proposals_api import RUN_ID, bearer, configured, token
@@ -20,6 +21,7 @@ from test_protocol_approval_api import persona_token
 from test_test_step_proposals import add_drafted_run
 
 from traceq.db import engine, transaction
+from traceq.proposals.keys import digest
 from traceq.reports import (
     QUALIFICATION_TEMPLATE_VERSION,
     QUALIFICATION_TEMPLATE_VERSION_V1,
@@ -199,6 +201,18 @@ def test_qualification_report_v3_enriched_pdf_and_v1_v2_backcompat(
     # The hash covers the text the PDF prints: the zero-width character typed into the note is
     # gone from the stored snapshot, not only from the page.
     assert exp["conclusion_note"] == "Memenuhi syarat setelah CAPA."
+    # The same holds for what was signed: the signature verifies against its stored payload, and
+    # that payload carries the printed note, not the typed one.
+    assert exp["electronic_signature"]["verified"] is True
+    with transaction(engine(fresh_database.owner)) as session:
+        stored_payload = session.execute(
+            sql_text(
+                "SELECT content_payload FROM electronic_signatures WHERE report_export_id = :i"
+            ),
+            {"i": exp["id"]},
+        ).scalar_one()
+    assert stored_payload["conclusion_note"] == "Memenuhi syarat setelah CAPA."
+    assert exp["electronic_signature"]["content_hash"] == digest(stored_payload)
 
     pdf_res = client.get(
         f"/executions/{eid}/qualification-reports/{exp['id']}/pdf",
@@ -215,7 +229,6 @@ def test_qualification_report_v3_enriched_pdf_and_v1_v2_backcompat(
     assert "Ditutup" in text
 
     # Stored v1.0.0 and v2.0.0 exports remain loadable (exports_of / _export_of) and reproducible
-    from sqlalchemy import text as sql_text
 
     def _insert_legacy_export(
         raw_snapshot: dict[str, Any], template_version: str, snap_hash: str, pdf_sha: str
