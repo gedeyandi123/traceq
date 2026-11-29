@@ -1,4 +1,4 @@
-"""A new upload job is queued, and the ledger equals its open jobs (ticket #430, audit C12/S7).
+"""A new upload job is queued, and the ledger equals its jobs (ticket #430, audit C12/S7).
 
 Migration 0022 left two things to the application role (the audit assumed a compromised one):
 
@@ -9,13 +9,21 @@ Migration 0022 left two things to the application role (the audit assumed a comp
   now the sum of ``reserved_usd`` of the open jobs (``queued`` and ``running``), checked by
   two deferred constraint triggers (one on each table) when the transaction commits: reserving
   adds the job and raises the ledger in one transaction, and so do ``finish``, ``cancel`` and
-  the reaper, so each commit leaves them equal. ``spent_usd`` keeps its own trigger (0022).
+  the reaper, so each commit leaves them equal. The same two triggers check ``spent_usd``
+against the finished jobs (``succeeded`` and ``failed``): it is the sum of their ``cost_usd``.
+``finish`` and ``cancel`` charge a job and add the same amount to the ledger in one
+transaction, so the equality has held since migration 0021 (``spent_usd`` also never goes
+down, 0022).
 
-``upload_jobs_open`` (a partial index) serves the sum.
+Both functions pin ``search_path`` to ``pg_catalog, public, pg_temp`` and name their tables
+``public.``: a role that could create a temporary table called ``upload_jobs`` or
+``upload_budget`` would otherwise make the check read the lookalike instead.
 
-Upgrading is refused, with nothing changed, while the ledger already differs from its open
-jobs: the difference is not for a migration to settle silently. Downgrading drops the
-triggers, the function and the index.
+``upload_jobs_open`` and ``upload_jobs_finished`` (partial indexes) serve the two sums.
+
+Upgrading is refused, with nothing changed, while the ledger already differs from its jobs
+(reserved from the open ones, spent from the finished ones): the difference is not for a
+migration to settle silently. Downgrading drops the triggers, the functions and the indexes.
 """
 
 from alembic import op
@@ -26,6 +34,8 @@ branch_labels = None
 depends_on = None
 
 _OPEN = "status IN ('queued', 'running')"
+_FINISHED = "status IN ('succeeded', 'failed')"
+_PATH = "SET search_path = pg_catalog, public, pg_temp"
 
 
 def upgrade() -> None:
@@ -33,20 +43,30 @@ def upgrade() -> None:
         DO $d$
         DECLARE
             held numeric;
+            spent numeric;
             open_sum numeric;
+            finished_sum numeric;
         BEGIN
-            SELECT reserved_usd INTO held FROM upload_budget WHERE id = 1;
+            SELECT reserved_usd, spent_usd INTO held, spent
+                FROM public.upload_budget WHERE id = 1;
             SELECT COALESCE(SUM(reserved_usd), 0) INTO open_sum
-                FROM upload_jobs WHERE {_OPEN};
+                FROM public.upload_jobs WHERE {_OPEN};
+            SELECT COALESCE(SUM(cost_usd), 0) INTO finished_sum
+                FROM public.upload_jobs WHERE {_FINISHED};
             IF held IS DISTINCT FROM open_sum THEN
                 RAISE EXCEPTION 'the upload ledger holds % reserved but its open upload jobs'
                     ' hold %: settle it before migration 0026', held, open_sum;
+            END IF;
+            IF spent IS DISTINCT FROM finished_sum THEN
+                RAISE EXCEPTION 'the upload ledger holds % spent but its finished upload jobs'
+                    ' were charged %: settle it before migration 0026', spent, finished_sum;
             END IF;
         END
         $d$
     """)
     op.execute("""
-        CREATE FUNCTION upload_jobs_insert_queued() RETURNS trigger LANGUAGE plpgsql AS $f$
+        CREATE FUNCTION upload_jobs_insert_queued() RETURNS trigger LANGUAGE plpgsql
+        SET search_path = pg_catalog, public, pg_temp AS $f$
         BEGIN
             NEW.status := 'queued';
             NEW.run_id := NULL;
@@ -63,17 +83,27 @@ def upgrade() -> None:
         FOR EACH ROW EXECUTE FUNCTION upload_jobs_insert_queued()
     """)
     op.execute(f"""
-        CREATE FUNCTION upload_ledger_equals_open_jobs() RETURNS trigger LANGUAGE plpgsql AS $f$
+        CREATE FUNCTION upload_ledger_equals_open_jobs() RETURNS trigger LANGUAGE plpgsql
+        {_PATH} AS $f$
         DECLARE
             held numeric;
+            spent numeric;
             open_sum numeric;
+            finished_sum numeric;
         BEGIN
-            SELECT reserved_usd INTO held FROM upload_budget WHERE id = 1;
+            SELECT reserved_usd, spent_usd INTO held, spent
+                FROM public.upload_budget WHERE id = 1;
             SELECT COALESCE(SUM(reserved_usd), 0) INTO open_sum
-                FROM upload_jobs WHERE {_OPEN};
+                FROM public.upload_jobs WHERE {_OPEN};
+            SELECT COALESCE(SUM(cost_usd), 0) INTO finished_sum
+                FROM public.upload_jobs WHERE {_FINISHED};
             IF held IS DISTINCT FROM open_sum THEN
                 RAISE EXCEPTION 'the upload ledger holds % reserved but its open upload jobs'
                     ' hold %', held, open_sum;
+            END IF;
+            IF spent IS DISTINCT FROM finished_sum THEN
+                RAISE EXCEPTION 'the upload ledger holds % spent but its finished upload jobs'
+                    ' were charged %', spent, finished_sum;
             END IF;
             RETURN NULL;
         END
@@ -92,9 +122,11 @@ def upgrade() -> None:
         FOR EACH ROW EXECUTE FUNCTION upload_ledger_equals_open_jobs()
     """)
     op.execute(f"CREATE INDEX upload_jobs_open ON upload_jobs (reserved_usd) WHERE {_OPEN}")
+    op.execute(f"CREATE INDEX upload_jobs_finished ON upload_jobs (cost_usd) WHERE {_FINISHED}")
 
 
 def downgrade() -> None:
+    op.execute("DROP INDEX upload_jobs_finished")
     op.execute("DROP INDEX upload_jobs_open")
     op.execute("DROP TRIGGER upload_jobs_ledger_sum ON upload_jobs")
     op.execute("DROP TRIGGER upload_budget_ledger_sum ON upload_budget")

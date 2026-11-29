@@ -822,6 +822,35 @@ def test_a_failed_upload_does_not_hold_a_signature_back(
     assert post_submit(client, decider, protocol, 0).status_code == 200
 
 
+def test_a_corpus_document_typed_protocol_draft_is_not_a_newer_draft_revision(
+    client: TestClient,
+    decider: dict[str, str],
+    approver: dict[str, str],
+    protocol: Any,
+    fresh_database: Databases,
+) -> None:
+    """One filter for "the Protocol Draft" (ticket #430): a ``document_versions`` row is a
+    revision of it only when a Review Package run read it as the draft (``source =
+    'review_package_draft'``). A corpus document with the type ``protocol_draft``, the same
+    document id and a higher revision does not put the Protocol behind: it is still signed."""
+    ready(client, decider, protocol)
+    with transaction(engine(fresh_database.owner)) as session:
+        doc = session.execute(text("SELECT draft_doc FROM assembled_protocols")).scalar_one()
+        session.execute(
+            text(
+                "INSERT INTO document_versions (equipment, doc_id, rev, doc_type, source, sha256,"
+                " first_seen_run_id) SELECT 'TP-201', :doc, 5, 'protocol_draft', 'corpus',"
+                " repeat('d', 64), run_id FROM imported_runs LIMIT 1"
+            ),
+            {"doc": doc},
+        )
+    assert read(client, decider)["latest_draft_rev"] == 0
+    view = post_submit(client, decider, protocol, 0)
+    assert view.status_code == 200, view.text
+    approved = post_approve(client, approver, protocol, view.json(), 0)
+    assert approved.status_code == 200, approved.text
+
+
 def test_the_check_waits_for_the_revision_being_written_under_the_equipment_lock(
     client: TestClient,
     decider: dict[str, str],

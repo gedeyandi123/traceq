@@ -9,12 +9,18 @@ its ``RunFailed``: the whole reservation when a live batch was sent (what it cos
 known), else the cost its run logged (nothing, for a run that sent nothing); a failure that is
 not a ``RunFailed`` is charged the whole reservation. A job cancelled while it runs is over
 already: what the worker ends is dropped (``store.NotRunning``).
+
+A run that passes its deadline is abandoned in a thread that cannot be stopped. The worker
+claims no next job while such a thread is alive: it waits for it (``abandoned_wait`` seconds
+each time it looks for work) and, if it is still alive, leaves the queue paused and says so in
+the log, so that two heavy draft reads never overlap.
 """
 
 from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 
@@ -65,16 +71,53 @@ def _charge(job: store.Job, e: Exception) -> tuple[Exception, Decimal]:
     return e, job.reserved_usd
 
 
+ABANDONED_WAIT_SECONDS = 5.0
+"""How long the worker waits, each time it looks for work, for the thread of a timed-out job."""
+
+
 class Worker:
-    def __init__(self, db: Engine, runner: Runner, blobs: Path, runs: Path) -> None:
+    """``idle(timeout)``: waits up to ``timeout`` seconds until the runner has no abandoned run
+    still alive and says whether that holds (``PackageRunner.wait_idle``); a runner that
+    abandons nothing needs none."""
+
+    def __init__(
+        self,
+        db: Engine,
+        runner: Runner,
+        blobs: Path,
+        runs: Path,
+        *,
+        idle: Callable[[float], bool] | None = None,
+        abandoned_wait: float = ABANDONED_WAIT_SECONDS,
+    ) -> None:
         self._db = db
         self._runner = runner
         self._blobs = blobs
         self._runs = runs
+        self._idle = idle
+        self._abandoned_wait = abandoned_wait
+        self._paused = False
+
+    def _runner_is_idle(self) -> bool:
+        """Whether no abandoned run is alive; the pause is logged when it begins and when it
+        ends, not on every look."""
+        if self._idle is None or self._idle(self._abandoned_wait):
+            if self._paused:
+                log.info("the abandoned upload run has ended; the upload queue goes on")
+                self._paused = False
+            return True
+        if not self._paused:
+            log.warning(
+                "an abandoned upload run is still alive; no next upload is taken until it ends"
+            )
+            self._paused = True
+        return False
 
     def run_once(self) -> store.Job | None:
         """Takes the oldest queued job and runs it to its end; ``None`` when the queue is
-        empty or another worker holds the lock."""
+        empty, another worker holds the lock, or an abandoned run is still alive."""
+        if not self._runner_is_idle():
+            return None
         with self._db.connect() as lock:
             held = lock.execute(
                 text("SELECT pg_try_advisory_lock(:a, :b)"),

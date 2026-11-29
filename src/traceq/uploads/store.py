@@ -15,8 +15,8 @@ from __future__ import annotations
 import os
 import re
 import tempfile
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -38,6 +38,9 @@ WORKER_ACTOR = audit.Actor(
 )
 """Who the Audit Trail names for the end of a job: the worker is a system actor, not the
 uploader (who is named by the entry of the upload itself)."""
+REAP_AFTER = timedelta(minutes=10)
+"""How long a job must have been ``queued`` before a server without uploads fails it: a server
+with uploads on polls every second, so a younger job is not unserved, only not taken yet."""
 LIST_LIMIT = 200
 STATUSES = ("queued", "running", "succeeded", "failed")
 
@@ -75,11 +78,16 @@ class Job:
     started_at: datetime | None
     finished_at: datetime | None
     actor: audit.Actor
+    elapsed_seconds: float = field(default=0.0, compare=False)
+    """Seconds from ``started_at`` to the moment the database answered with this row, on the
+    database's own clock (0 for a job that has not started): a deadline is counted from it, so
+    the clock of the server running the worker never enters the sum."""
 
 
 _COLUMNS = (
     "id, at, equipment, rev, sha256, size_bytes, pages, status, reserved_usd, cost_usd, run_id,"
-    " message, started_at, finished_at, subject, issuer, name"
+    " message, started_at, finished_at, subject, issuer, name,"
+    " COALESCE(EXTRACT(EPOCH FROM (clock_timestamp() - started_at)), 0) AS elapsed_seconds"
 )
 
 
@@ -100,6 +108,7 @@ def _job(m: RowMapping) -> Job:
         started_at=m["started_at"],
         finished_at=m["finished_at"],
         actor=audit.actor_of_row(m),
+        elapsed_seconds=float(m["elapsed_seconds"]),
     )
 
 
@@ -341,6 +350,7 @@ def cancel(
     *,
     message: str = CANCELLED_MESSAGE,
     queued_only: bool = False,
+    operator: dict[str, str] | None = None,
 ) -> Job:
     """A ``queued`` or ``running`` job fails as cancelled and its reservation is released, with
     the Audit Trail entry of who cancelled it (``actor``: the person, or the system for the
@@ -351,7 +361,8 @@ def cancel(
     reservation (``queued_only``: a running job is refused, ``NotCancellable``, as a job over
     is). A worker still running the job finds it over when it ends
     (``NotRunning``) and imports nothing. ``UnknownJob`` and ``NotCancellable`` change
-    nothing."""
+    nothing. ``operator``: what the caller knows of who ran it beyond ``actor`` (the database
+    role and operating-system user of the command line), written to the entry as ``operator``."""
     m = (
         session.execute(
             text(f"SELECT {_COLUMNS} FROM upload_jobs WHERE id = :id FOR UPDATE"), {"id": job_id}
@@ -398,24 +409,42 @@ def cancel(
             "cost_usd": str(cost),
             "reserved_usd": str(job.reserved_usd),
             "message": message,
+            **({} if operator is None else {"operator": operator}),
         },
     )
     return ended
 
 
-def reap_queued(session: Session) -> list[Job]:
-    """Fails every ``queued`` job (``UNSERVED_MESSAGE``), for a server started with uploads
-    off: nothing in it would run them, and a queued job holds back the signature of every
-    Protocol of its Equipment. A ``running`` job is left alone (another server of the
-    database may be running it; ``interrupted`` frees it once its worker is gone)."""
+def reap_queued(session: Session, *, older_than: timedelta = REAP_AFTER) -> list[Job]:
+    """Fails the ``queued`` jobs older than ``older_than`` (``UNSERVED_MESSAGE``), for a server
+    started with uploads off: nothing in it would run them, and a queued job holds back the
+    signature of every Protocol of its Equipment.
+
+    Only when no worker holds ``WORKER_LOCK`` (it takes the same lock until the transaction
+    ends; a worker that is running, here or in another process, leaves the queue alone) and
+    only a job that has waited ``older_than``, counted on the database's clock: a younger one
+    may belong to a server with uploads on whose worker has not polled yet. A ``running`` job
+    is left alone (``interrupted`` frees it once its worker is gone)."""
+    held = session.execute(
+        text("SELECT pg_try_advisory_xact_lock(:a, :b)"),
+        {"a": WORKER_LOCK[0], "b": WORKER_LOCK[1]},
+    ).scalar_one()
+    if not held:
+        return []
     ids = (
-        session.execute(text("SELECT id FROM upload_jobs WHERE status = 'queued' ORDER BY id"))
+        session.execute(
+            text(
+                "SELECT id FROM upload_jobs WHERE status = 'queued'"
+                " AND at < clock_timestamp() - make_interval(secs => :age) ORDER BY id"
+            ),
+            {"age": older_than.total_seconds()},
+        )
         .scalars()
         .all()
     )
     reaped: list[Job] = []
     for job_id in ids:
-        try:  # a worker of another server may have taken it since: leave it
+        try:  # taken by a worker or cancelled since: leave it
             reaped.append(
                 cancel(session, job_id, WORKER_ACTOR, message=UNSERVED_MESSAGE, queued_only=True)
             )

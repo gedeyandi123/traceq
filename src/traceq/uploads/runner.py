@@ -22,9 +22,9 @@ import json
 import math
 import shutil
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -138,29 +138,48 @@ fails (any other error is charged as a run that sent a batch)."""
 class _Metered:
     """The live adapter as the run sees it: it notes that a batch went out and what the answered
     ones cost, and refuses to send once the job has been given up on (its deadline passed),
-    so a run abandoned in a thread cannot spend after its job failed."""
+    so a run abandoned in a thread cannot spend after its job failed.
+
+    One lock covers the check of ``stop`` and the mark that a batch is going out, and ``stop``
+    and the read of ``batch_sent`` take it too: a send is either marked before the job is given
+    up on (and the job is charged for it) or refused after, never sent unmarked."""
 
     def __init__(self, live: LLM, prices: PriceTable) -> None:
         self._live = live
         self._prices = prices
-        self._stopped = threading.Event()
-        self.batch_sent = False
-        self.cost_usd = 0.0
+        self._lock = threading.Lock()
+        self._stopped = False
+        self._batch_sent = False
+        self._cost_usd = 0.0
 
     @property
     def model(self) -> str:
         return self._live.model
 
+    @property
+    def batch_sent(self) -> bool:
+        with self._lock:
+            return self._batch_sent
+
+    @property
+    def cost_usd(self) -> float:
+        with self._lock:
+            return self._cost_usd
+
     def stop(self) -> None:
-        self._stopped.set()
+        with self._lock:
+            self._stopped = True
 
     def complete(self, requests: Sequence[Request]) -> list[Response]:
-        if self._stopped.is_set():
-            raise LLMError("the upload job passed its deadline; nothing more is sent")
-        if requests:
-            self.batch_sent = True
+        with self._lock:
+            if self._stopped:
+                raise LLMError("the upload job passed its deadline; nothing more is sent")
+            if requests:
+                self._batch_sent = True
         answers = self._live.complete(requests)
-        self.cost_usd += self._prices.response_cost_usd(answers)
+        cost = self._prices.response_cost_usd(answers)
+        with self._lock:
+            self._cost_usd += cost
         return answers
 
 
@@ -240,20 +259,42 @@ def write_package(settings: UploadSettings, job: Job, pdf: Path, dest: Path) -> 
 
 
 def _remaining(settings: UploadSettings, job: Job) -> float:
-    """Seconds of the job's deadline left, counted from the moment it started."""
-    spent = 0.0 if job.started_at is None else (datetime.now(UTC) - job.started_at).total_seconds()
-    return settings.job_deadline_seconds - spent
+    """Seconds of the job's deadline left: the deadline less the time since it started, as the
+    database counted it when it handed the job over (``Job.elapsed_seconds``), so the clock of
+    this server is never compared with the database's."""
+    return settings.job_deadline_seconds - job.elapsed_seconds
 
 
-def package_runner(settings: UploadSettings, runs: Path) -> Runner:
+class PackageRunner:
     """The production runner: a Review Package run over the job's revision, into ``runs``.
 
     The run is made in a thread the job waits for until its deadline (``_remaining``). A run
     that hangs, in ingest or anywhere else, cannot be stopped from outside: it is abandoned
     (a daemon thread; its live adapter is closed to further sends) and the job fails with
-    ``TimeoutError``, so the queue goes on."""
+    ``TimeoutError``, so the queue goes on. The thread keeps running, though, and a draft read
+    is heavy: ``wait_idle`` tells the worker whether one is still alive, so that it takes no
+    next job over it."""
 
-    def go(job: Job, pdf: Path) -> RunResult:
+    def __init__(self, settings: UploadSettings, runs: Path) -> None:
+        self._settings = settings
+        self._runs = runs
+        self._lock = threading.Lock()
+        self._abandoned: list[threading.Thread] = []
+
+    def wait_idle(self, timeout: float) -> bool:
+        """Waits up to ``timeout`` seconds for the threads of timed-out jobs to end; whether
+        none is left alive."""
+        end = time.monotonic() + timeout
+        with self._lock:
+            threads = list(self._abandoned)
+        for thread in threads:
+            thread.join(max(0.0, end - time.monotonic()))
+        with self._lock:
+            self._abandoned = [t for t in self._abandoned if t.is_alive()]
+            return not self._abandoned
+
+    def __call__(self, job: Job, pdf: Path) -> RunResult:
+        settings, runs = self._settings, self._runs
         meter: _Metered | None = None
         try:
             left = _remaining(settings, job)
@@ -295,6 +336,8 @@ def package_runner(settings: UploadSettings, runs: Path) -> Runner:
             thread.start()
             thread.join(left)
             if not outcome:
+                with self._lock:
+                    self._abandoned.append(thread)
                 if meter is not None:
                     meter.stop()
                 raise TimeoutError(
@@ -310,4 +353,7 @@ def package_runner(settings: UploadSettings, runs: Path) -> Runner:
                 batch_sent=meter is not None and meter.batch_sent,
             ) from e
 
-    return go
+
+def package_runner(settings: UploadSettings, runs: Path) -> PackageRunner:
+    """The production runner (``PackageRunner``) for ``settings``, writing runs into ``runs``."""
+    return PackageRunner(settings, runs)
