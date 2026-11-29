@@ -47,11 +47,16 @@ export async function GET(
   }
 
   if (!upstream.ok) {
-    const bodyText = await upstream.text().catch(() => "");
-    return new NextResponse(bodyText || null, {
+    // Only a JSON error body is relayed; anything else (an HTML proxy page) becomes a plain JSON
+    // detail, so the browser never renders upstream markup from our origin.
+    const isJson = (upstream.headers.get("content-type") ?? "")
+      .toLowerCase()
+      .startsWith("application/json");
+    const bodyText = isJson ? await upstream.text().catch(() => "") : "";
+    return new NextResponse(bodyText || JSON.stringify({ detail: "Upstream error" }), {
       status: upstream.status,
       headers: {
-        "content-type": upstream.headers.get("content-type") ?? "application/json",
+        "content-type": "application/json",
         "cache-control": "no-store",
       },
     });

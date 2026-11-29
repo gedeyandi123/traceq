@@ -82,6 +82,8 @@ def test_protocol_pdf_auth_and_status_gates_and_v1_download(
     decider: dict[str, str],
     reader: dict[str, str],
     approver: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     # 401 anonymous
     assert client.get("/protocols/1/pdf").status_code == 401
@@ -192,6 +194,17 @@ def test_protocol_pdf_auth_and_status_gates_and_v1_download(
     tampered = _pdf_text(client.get(f"/protocols/{pid2}/pdf", headers=reader).content)
     assert tampered.count("Hash tidak cocok") == 1
     assert tampered.count("Hash cocok") == 1
+
+    # A Typst compiler warning is a clear, logged 500, not an unhandled traceback.
+    def warn(_snapshot: object) -> bytes:
+        raise RuntimeError("Typst emitted warnings during protocol PDF compilation: boom")
+
+    monkeypatch.setattr("traceq.assembly.api.render_protocol_pdf", warn)
+    broken = client.get(f"/protocols/{pid2}/pdf", headers={**reader, "If-None-Match": '"x"'})
+    assert broken.status_code == 500
+    assert "PDF" in broken.json()["detail"]
+    assert "boom" not in broken.text
+    assert any("boom" in r.getMessage() for r in caplog.records)
 
 
 @pytest.mark.db

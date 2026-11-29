@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 
@@ -51,11 +54,19 @@ const samplePage: AuditTrailPage = {
   next_before_id: 41,
 };
 
+test("the table is a server component: only the detail island is a client component", () => {
+  const read = (name: string) => readFileSync(join(__dirname, name), "utf-8");
+  expect(read("AuditView.tsx")).not.toMatch(/^["']use client["']/m);
+  expect(read("AuditDetail.tsx")).toMatch(/^["']use client["']/m);
+});
+
 test("renders localized signed-out alert with link to /signin", () => {
   renderAuditView({ kind: "unauthorized" });
 
   expect(screen.getByText(/Anda belum masuk/)).toBeDefined();
-  const signInLink = screen.getByRole("link", { name: "Masuk (identitas demo)" });
+  const signInLink = screen.getByRole("link", {
+    name: "Masuk (identitas demo)",
+  });
   expect(signInLink.getAttribute("href")).toBe("/signin?next=/audit");
 });
 
@@ -68,7 +79,9 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
 
   // ADR 0007 honest info banner
   expect(screen.getByText("Perlindungan append-only basis data (ADR 0007)")).toBeDefined();
-  expect(screen.getByText(/Rantai hash dan verifikasi eksternal Tahap 3 belum dibangun/)).toBeDefined();
+  expect(
+    screen.getByText(/Rantai hash dan verifikasi eksternal Tahap 3 belum dibangun/),
+  ).toBeDefined();
 
   // Filter bar preserves active values
   const form = screen.getByRole("form", { name: "Filter audit trail" });
@@ -77,7 +90,9 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
   const actorInput = screen.getByLabelText("Pelaku (nama / subject)") as HTMLInputElement;
   expect(actorInput.value).toBe("Ayu");
   expect(screen.getByRole("button", { name: "Terapkan" })).toBeDefined();
-  expect(screen.getByRole("link", { name: "Atur ulang filter" }).getAttribute("href")).toBe("/audit");
+  expect(screen.getByRole("link", { name: "Atur ulang filter" }).getAttribute("href")).toBe(
+    "/audit",
+  );
 
   // Rows render with WIB timestamp (2026-11-16T09:30:00Z -> 16/11/2026 16.30 WIB)
   expect(screen.getByText("16/11/2026 16.30 WIB")).toBeDefined();
@@ -105,12 +120,18 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
 test("renders back-to-newest pagination link when before_id is active and empty state when no items", () => {
   const { unmount } = renderAuditView({
     kind: "ok",
-    page: { items: [samplePage.items[1]!], has_more: false, next_before_id: null },
+    page: {
+      items: [samplePage.items[1]!],
+      has_more: false,
+      next_before_id: null,
+    },
     filters: { action: "run imported" },
     activeBeforeId: 42,
   });
 
-  const backLink = screen.getByRole("link", { name: "Kembali ke halaman awal" });
+  const backLink = screen.getByRole("link", {
+    name: "Kembali ke halaman awal",
+  });
   expect(backLink.getAttribute("href")).toBe("/audit?action=run+imported");
   expect(screen.queryByRole("link", { name: "Muat lebih lama" })).toBeNull();
   unmount();
