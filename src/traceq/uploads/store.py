@@ -24,9 +24,8 @@ from sqlalchemy import RowMapping, text
 from sqlalchemy.orm import Session
 
 from traceq import audit
+from traceq.db.locks import lock_equipment as _shared_lock_equipment
 
-UPLOAD_REV_LOCK_NS = 0x7551
-"""The advisory-lock namespace of upload revision numbers (key: the Equipment's hash)."""
 _WORKER_LOCK_NS = 0x7552
 WORKER_LOCK = (_WORKER_LOCK_NS, 0)
 """The session lock one worker holds while it processes a job: workers are serialised. A
@@ -158,12 +157,10 @@ class DuplicateUpload(Exception):
 
 
 def lock_equipment(session: Session, equipment: str) -> None:
-    """Takes the Equipment's upload lock until the transaction ends: the revision number a
-    caller reads next is then the one ``accept`` assigns."""
-    session.execute(
-        text("SELECT pg_advisory_xact_lock(:ns, hashtext(:equipment))"),
-        {"ns": UPLOAD_REV_LOCK_NS, "equipment": equipment},
-    )
+    """Takes the Equipment's shared lock (``EQUIPMENT_LOCK_NS``) until the transaction ends:
+    the revision number a caller reads next is then the one ``accept`` assigns, and imports
+    registering a run for the same Equipment are serialised with uploads."""
+    _shared_lock_equipment(session, equipment)
 
 
 def lock_user(session: Session, actor: audit.Actor) -> None:

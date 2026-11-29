@@ -31,6 +31,7 @@ from sqlalchemy import Engine
 from traceq.audit import Actor
 from traceq.db import transaction
 from traceq.db.draft_revisions import latest_draft_revision
+from traceq.db.locks import lock_equipment
 from traceq.db.ranges import BIGINT_MAX
 from traceq.identity import Principal
 from traceq.uploads import checks, store
@@ -203,8 +204,11 @@ def create_router(
         conf: UploadSettings, actor: Actor, data: bytes, checked: checks.Checked, equipment: str
     ) -> store.Job:
         ceiling = store.usd(conf.budget_usd)
+        # Content-addressed and idempotent; write before the DB transaction so disk I/O never
+        # holds DB locks and the blob is guaranteed on disk before the worker sees the job.
+        store.save_blob(conf.blobs, checked.sha256, data)
         with transaction(database()) as session:
-            store.lock_equipment(session, equipment)
+            lock_equipment(session, equipment)
             if store.already_uploaded(session, equipment, checked.sha256):
                 raise store.DuplicateUpload(
                     "these bytes were already uploaded for this Equipment; a revision needs"
@@ -237,7 +241,6 @@ def create_router(
                 max_open_jobs_per_user=conf.max_open_jobs_per_user,
                 max_reserved_usd_per_user=store.usd(conf.max_reserved_usd_per_user),
             )
-            store.save_blob(conf.blobs, checked.sha256, data)
         return job
 
     @router.get("/equipment/{equipment}/drafts", operation_id="listDraftUploads")
