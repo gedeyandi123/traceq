@@ -499,12 +499,20 @@ def test_a_chunked_body_over_the_cap_is_refused_without_a_length(
 
 
 def test_concurrent_uploads_never_reserve_past_the_budget(
-    client: TestClient, decider: dict[str, str], fresh_database: Databases
+    runs: Path,
+    settings: UploadSettings,
+    demo_issuer: DemoIssuer,
+    decider: dict[str, str],
+    fresh_database: Databases,
 ) -> None:
     # Ceiling 0.05 and 0.01 a page: five one-page uploads fit, whatever the interleaving.
+    uncapped = replace(settings, max_open_jobs_per_user=20, rate_limit_requests=20)
     files = [pdf(1, f"upload {i}") for i in range(14)]
-    with ThreadPoolExecutor(max_workers=14) as pool:
-        results = list(pool.map(lambda d: upload(client, decider, d), files))
+    with (
+        _make_client(runs, uncapped, demo_issuer, fresh_database) as c,
+        ThreadPoolExecutor(max_workers=14) as pool,
+    ):
+        results = list(pool.map(lambda d: upload(c, decider, d), files))
     codes = sorted(r.status_code for r in results)
     assert codes == [202] * 5 + [402] * 9
     reserved, spent = ledger(fresh_database)
@@ -1722,3 +1730,179 @@ def test_two_shas_on_one_revision_are_both_recorded(
             )
         ).scalar_one()
         assert draft_revisions.latest_draft_revision(session, "TP-201", doc_id) == 0
+
+
+# --- Per-user caps & upload route rate limit (#479) ---------------------------------------
+
+
+def _make_client(
+    runs: Path,
+    settings: UploadSettings,
+    demo_issuer: DemoIssuer,
+    fresh_database: Databases,
+    *,
+    rate_limit_clock: Callable[[], float] | None = None,
+) -> TestClient:
+    from traceq.identity.http import authenticate
+    from traceq.uploads.api import create_router
+
+    if rate_limit_clock is None:
+        return TestClient(
+            create_app(
+                runs,
+                identity=IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience),
+                database=fresh_database.app,
+                uploads=settings,
+            )
+        )
+    from fastapi import FastAPI
+
+    from traceq.identity import Verifier
+
+    verifier = Verifier(IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience))
+    app = FastAPI()
+    app.include_router(
+        create_router(
+            engine(fresh_database.app),
+            authenticate(verifier),
+            settings,
+            rate_limit_clock=rate_limit_clock,
+        )
+    )
+    return TestClient(app)
+
+
+def _decider_headers(issuer: DemoIssuer, subject: str) -> dict[str, str]:
+    from datetime import UTC, datetime
+
+    import httpx
+    import jwt
+
+    from traceq.identity import DECIDING_ROLE
+
+    kid = httpx.get(f"{issuer.url}/jwks").json()["keys"][0]["kid"]
+    now = datetime.now(UTC)
+    tok = jwt.encode(
+        {
+            "iss": issuer.url,
+            "sub": subject,
+            "aud": issuer.audience,
+            "iat": now,
+            "exp": now + timedelta(minutes=10),
+            "name": subject.title(),
+            "roles": [DECIDING_ROLE],
+        },
+        issuer.key,
+        algorithm="RS256",
+        headers={"kid": kid},
+    )
+    return bearer(tok)
+
+
+def test_per_user_open_job_cap_blocks_third_open_upload_and_recovers(
+    runs: Path,
+    settings: UploadSettings,
+    demo_issuer: DemoIssuer,
+    fresh_database: Databases,
+) -> None:
+    capped = replace(settings, max_open_jobs_per_user=2, rate_limit_requests=20)
+    with _make_client(runs, capped, demo_issuer, fresh_database) as c:
+        alice = _decider_headers(demo_issuer, "alice")
+        bob = _decider_headers(demo_issuer, "bob")
+        p1, p2, p3 = pdf(1, "j1"), pdf(1, "j2"), pdf(1, "j3")
+        record_draft(capped, p3, pages=1, rev=2)
+
+        r1 = c.post("/equipment/TP-201/drafts", headers={**alice, **PDF}, content=p1)
+        r2 = c.post("/equipment/TP-201/drafts", headers={**alice, **PDF}, content=p2)
+        assert r1.status_code == 202 and r2.status_code == 202
+
+        # 3rd open upload (even replay with estimate == 0) is refused with 429 and no Retry-After
+        r3 = c.post("/equipment/TP-201/drafts", headers={**alice, **PDF}, content=p3)
+        assert r3.status_code == 429
+        assert "retry-after" not in {k.lower() for k in r3.headers}
+
+        # Another user is unaffected
+        r_bob = c.post("/equipment/TP-201/drafts", headers={**bob, **PDF}, content=pdf(1, "bob"))
+        assert r_bob.status_code == 202
+
+        # After one of alice's jobs is cancelled, alice can upload again
+        with transaction(engine(fresh_database.owner)) as session:
+            store.cancel(session, r1.json()["id"], Actor("owner", "cli", "Owner"))
+        record_draft(capped, p3, pages=1, rev=3)
+        r3_retry = c.post("/equipment/TP-201/drafts", headers={**alice, **PDF}, content=p3)
+        assert r3_retry.status_code == 202
+
+
+def test_per_user_reserved_usd_cap_blocks_live_without_blocking_replay_or_other_users(
+    runs: Path,
+    settings: UploadSettings,
+    demo_issuer: DemoIssuer,
+    fresh_database: Databases,
+) -> None:
+    # Global budget 0.10, per-user reserved cap 0.02, each 2-page live PDF reserves 0.02
+    capped = replace(
+        settings,
+        budget_usd=0.10,
+        max_open_jobs_per_user=10,
+        max_reserved_usd_per_user=0.02,
+        rate_limit_requests=20,
+    )
+    with _make_client(runs, capped, demo_issuer, fresh_database) as c:
+        alice = _decider_headers(demo_issuer, "alice")
+        bob = _decider_headers(demo_issuer, "bob")
+        p1, p2, p_rep = pdf(2, "a1"), pdf(2, "a2"), pdf(1, "rep")
+
+        assert upload(c, alice, p1).status_code == 202
+        # 2nd live upload would push alice to 0.04 > 0.02 -> 402 without touching global budget
+        r2 = upload(c, alice, p2)
+        assert r2.status_code == 402
+        with transaction(engine(fresh_database.app)) as session:
+            assert store.budget(session) == (Decimal("0.020000"), Decimal("0.000000"))
+
+        # Replay (estimate == 0) still succeeds for alice
+        record_draft(capped, p_rep, pages=1, rev=1)
+        assert upload(c, alice, p_rep).status_code == 202
+
+        # Bob can still reserve from the remaining global budget
+        assert upload(c, bob, pdf(2, "b1")).status_code == 202
+
+
+def test_upload_route_rate_limit_returns_429_with_retry_after_and_recovers(
+    runs: Path,
+    settings: UploadSettings,
+    demo_issuer: DemoIssuer,
+    fresh_database: Databases,
+) -> None:
+    now = [10.0]
+    capped = replace(
+        settings,
+        max_open_jobs_per_user=10,
+        rate_limit_requests=2,
+        rate_limit_window_seconds=30.0,
+    )
+    with _make_client(
+        runs, capped, demo_issuer, fresh_database, rate_limit_clock=lambda: now[0]
+    ) as c:
+        alice = _decider_headers(demo_issuer, "alice")
+        bob = _decider_headers(demo_issuer, "bob")
+
+        assert upload(c, alice, pdf(1, "r1")).status_code == 202
+        now[0] = 15.0
+        assert upload(c, alice, pdf(1, "r2")).status_code == 202
+
+        # 3rd request (wrong content-type) stops at rate limiter before body check
+        now[0] = 20.0
+        r3 = c.post(
+            "/equipment/TP-201/drafts",
+            headers={**alice, "content-type": "text/plain"},
+            content=b"not-a-pdf",
+        )
+        assert r3.status_code == 429
+        assert r3.headers.get("retry-after") == "20"
+
+        # Another user is not rate-limited
+        assert upload(c, bob, pdf(1, "b1")).status_code == 202
+
+        # After first timestamp expires (t=40.1), alice can upload again
+        now[0] = 40.1
+        assert upload(c, alice, pdf(1, "r3")).status_code == 202

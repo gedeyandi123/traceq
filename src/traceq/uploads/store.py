@@ -32,6 +32,8 @@ WORKER_LOCK = (_WORKER_LOCK_NS, 0)
 """The session lock one worker holds while it processes a job: workers are serialised. A
 namespace of its own (audit C14): in the namespace of revision numbers it would be the lock of
 any Equipment whose hash is its key. The transaction locks use namespaces 1 to 6."""
+_USER_LOCK_NS = 0x7553
+"""The advisory-lock namespace of per-user upload caps (key: issuer + NUL + subject)."""
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 WORKER_ACTOR = audit.Actor(
     subject="system:upload-worker", issuer="traceq", name="traceq upload worker"
@@ -47,6 +49,10 @@ STATUSES = ("queued", "running", "succeeded", "failed")
 
 class BudgetRefused(Exception):
     """The live budget does not cover what the upload may cost."""
+
+
+class UserJobLimitReached(Exception):
+    """The uploader already has the maximum number of open upload jobs."""
 
 
 class NotRunning(RuntimeError):
@@ -160,6 +166,16 @@ def lock_equipment(session: Session, equipment: str) -> None:
     )
 
 
+def lock_user(session: Session, actor: audit.Actor) -> None:
+    """Takes the uploader's per-user advisory lock until the transaction ends, serialising
+    cross-equipment cap checks for ``(actor.subject, actor.issuer)``. Must be acquired after
+    ``lock_equipment`` to keep a fixed lock order."""
+    session.execute(
+        text("SELECT pg_advisory_xact_lock(:ns, hashtext(:key))"),
+        {"ns": _USER_LOCK_NS, "key": f"{len(actor.issuer)}:{actor.issuer}:{actor.subject}"},
+    )
+
+
 def already_uploaded(session: Session, equipment: str, sha256: str) -> bool:
     """Whether a queued, running or finished upload of the Equipment holds these bytes. A
     failed one does not count: its message tells the uploader to upload it again."""
@@ -205,12 +221,46 @@ def accept(
     pages: int,
     estimate: Decimal,
     ceiling: Decimal,
+    max_open_jobs_per_user: int | None = None,
+    max_reserved_usd_per_user: Decimal | None = None,
 ) -> Job:
     """Reserves ``estimate`` of the ``ceiling`` and queues the job as revision ``rev`` (from
     ``next_rev``, read under ``lock_equipment``), in the caller's transaction.
-    ``BudgetRefused`` when ``reserved + spent + estimate`` would pass the ceiling: the
-    transaction then holds nothing."""
+    ``UserJobLimitReached`` when the uploader already has ``max_open_jobs_per_user`` open jobs
+    (``queued`` or ``running``); ``BudgetRefused`` when the per-user reserved cap or global
+    ``reserved + spent + estimate <= ceiling`` would be exceeded: the transaction then holds
+    nothing."""
     lock_equipment(session, equipment)
+    if max_open_jobs_per_user is not None or max_reserved_usd_per_user is not None:
+        lock_user(session, actor)
+        row = (
+            session.execute(
+                text(
+                    "SELECT COUNT(*) AS open_count,"
+                    " COALESCE(SUM(reserved_usd), 0) AS open_reserved"
+                    " FROM upload_jobs"
+                    " WHERE subject = :subject AND issuer = :issuer"
+                    " AND status IN ('queued', 'running')"
+                ),
+                {"subject": actor.subject, "issuer": actor.issuer},
+            )
+            .mappings()
+            .one()
+        )
+        if max_open_jobs_per_user is not None and int(row["open_count"]) >= max_open_jobs_per_user:
+            raise UserJobLimitReached(
+                f"you already have {max_open_jobs_per_user} open upload job(s);"
+                " wait for one to finish"
+            )
+        if (
+            max_reserved_usd_per_user is not None
+            and estimate > 0
+            and Decimal(row["open_reserved"]) + estimate > max_reserved_usd_per_user
+        ):
+            raise BudgetRefused(
+                f"your per-user reserved budget of USD {max_reserved_usd_per_user}"
+                f" does not cover this upload (USD {estimate})"
+            )
     reserved = session.execute(
         text(
             "UPDATE upload_budget SET reserved_usd = reserved_usd + :e"

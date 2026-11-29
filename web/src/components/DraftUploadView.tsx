@@ -30,6 +30,7 @@ type Problem =
   | "forbidden"
   | "unauthorized"
   | "conflict"
+  | "tooManyRequests"
   | "failed";
 /** Why automatic updates stopped; shown under the table, apart from upload errors. */
 type PollProblem = "unauthorized" | "pollLost" | "pollTimeout";
@@ -42,6 +43,7 @@ function problemOf(status: number): Problem {
   if (status === 402) return "budget";
   if (status === 403) return "forbidden";
   if (status === 401) return "unauthorized";
+  if (status === 429) return "tooManyRequests";
   if (status === 415 || status === 422) return "notPdf";
   return "failed";
 }

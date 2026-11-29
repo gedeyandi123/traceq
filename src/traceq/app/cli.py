@@ -251,6 +251,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--package-recordings", type=Path, help="recordings and ingest of drafts")
     s.add_argument("--model", default=DEFAULT_MODEL)
     s.add_argument("--upload-budget-usd", type=float, default=0.0)
+    s.add_argument("--upload-max-open-jobs-per-user", type=int, default=2)
+    s.add_argument("--upload-max-reserved-usd-per-user", type=float, default=0.25)
+    s.add_argument("--upload-rate-limit-requests", type=int, default=10)
+    s.add_argument("--upload-rate-limit-window-seconds", type=float, default=60.0)
     s.add_argument(
         "--review-package",
         type=Path,
@@ -327,37 +331,41 @@ def main(argv: list[str] | None = None) -> int:
                 issuer=args.issuer, audience=args.audience, role_claim=args.role_claim
             )
         )
-        uploads = None
-        if args.uploads is not None:
-            if (
-                args.corpus is None
-                or args.upload_equipment is None
-                or args.package_recordings is None
-            ):
-                print(
-                    "traceq serve: --uploads needs --corpus, --upload-equipment and"
-                    " --package-recordings",
-                    file=sys.stderr,
-                )
-                return 2
-            from traceq.uploads import UploadSettings
-
-            def _cloud() -> LLM:
-                from traceq.ai.cloud import CloudLLM
-
-                return CloudLLM(args.model, deadline_seconds=UPLOAD_BATCH_DEADLINE_SECONDS)
-
-            uploads = UploadSettings(
-                equipment=args.upload_equipment,
-                store=args.uploads,
-                corpus=args.corpus,
-                recordings=args.recordings,
-                package_recordings=args.package_recordings,
-                model=args.model,
-                budget_usd=args.upload_budget_usd,
-                live=_cloud if args.upload_budget_usd > 0 else None,
-            )
         try:
+            uploads = None
+            if args.uploads is not None:
+                if (
+                    args.corpus is None
+                    or args.upload_equipment is None
+                    or args.package_recordings is None
+                ):
+                    print(
+                        "traceq serve: --uploads needs --corpus, --upload-equipment and"
+                        " --package-recordings",
+                        file=sys.stderr,
+                    )
+                    return 2
+                from traceq.uploads import UploadSettings
+
+                def _cloud() -> LLM:
+                    from traceq.ai.cloud import CloudLLM
+
+                    return CloudLLM(args.model, deadline_seconds=UPLOAD_BATCH_DEADLINE_SECONDS)
+
+                uploads = UploadSettings(
+                    equipment=args.upload_equipment,
+                    store=args.uploads,
+                    corpus=args.corpus,
+                    recordings=args.recordings,
+                    package_recordings=args.package_recordings,
+                    model=args.model,
+                    budget_usd=args.upload_budget_usd,
+                    live=_cloud if args.upload_budget_usd > 0 else None,
+                    max_open_jobs_per_user=args.upload_max_open_jobs_per_user,
+                    max_reserved_usd_per_user=args.upload_max_reserved_usd_per_user,
+                    rate_limit_requests=args.upload_rate_limit_requests,
+                    rate_limit_window_seconds=args.upload_rate_limit_window_seconds,
+                )
             app = create_app(
                 args.runs,
                 args.corpus,
