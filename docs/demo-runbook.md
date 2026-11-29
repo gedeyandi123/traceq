@@ -337,6 +337,9 @@ Dipakai bila unggahan `Antre` atau `Berjalan` tidak kunjung selesai dan membloki
 - **Batas waktu:** satu unggahan dibatasi 2700 detik sejak mulai (termasuk ingest). Lewat batas, unggahan `Gagal`.
 - **Biaya unggahan gagal:** hanya biaya yang dicatat Recorder; seluruh reservasi hanya bila batch sudah terkirim.
 - **Daftar unggahan:** API menjawab `total` dan `truncated`; daftar memuat paling banyak 200 unggahan terbaru.
+- **Role worker terpisah (`#480`):** worker unggahan memakai role DB `traceq_worker` (`TRACEQ_WORKER_DATABASE_URL`, didefinisikan di `src/traceq/db/roles.sql`; `demo.py` otomatis mengaturnya saat unggah aktif), dan `upload_jobs.run_id` terikat kunci asing (FK) ke `imported_runs`.
+- **Isolasi subprocess (`#482`):** tiap job unggahan dijalankan dalam subprocess terisolasi, bukan thread di proses API.
+- **Batas per pengguna & rate limit (`#479`):** rute unggah membatasi jumlah unggahan terbuka dan reservasi USD per pengguna serta menerapkan rate limit (`429`).
 
 ### 16.3 Kasus uji gladi (kolom Hasil dari gladi 27 Nov 2026)
 
@@ -387,6 +390,9 @@ Gladi awal 27 Nov pada `feat/e2e-review-loop` diulang dan dilengkapi pada **28 N
 - **Sitasi PDF draf `OQ-TP201` (A2, `K22`):** `HEAD` & `GET /runs/<rev1>/documents/OQ-TP201/1` mengembalikan `200 application/pdf` (`174.743` byte).
 - **Jalur draf penuh (`--from-draft`, `K83` & `K84`, A3/A4/A5):** `demo_seed.py --from-draft --stage approved-protocol` menyetujui Protokol tanpa error `409` (`#439`); `GET /protocols/1/pdf` mengembalikan PDF Approved Protocol (`152.375` byte, memuat tabel tanda tangan basah); pada Eksekusi jalur draf, `URS-TP201-002` (`45 rpm`, `calibration_due_date: 2027-03-12`) tersimpan `201` (`verdict: "pass"`, `K83`); `demo_seed.py --from-draft --stage qualification-report` (`K84`) menyelesaikan Eksekusi dan menerbitkan Laporan Kualifikasi `v3.0.0` (`133.218` byte, memuat `Lulus` dan instrumen `TACH-01`). `GET /audit` dan halaman `/audit` tampil dengan waktu WIB dan banner ADR 0007.
 - **Checkpoint viewport (`K86`):** `0` horizontal overflow (`scrollWidth <= innerWidth`), `0` console error, dan `0` JS exception pada 21 kombinasi (`390x844`, `1366x768`, `1440x900`) untuk `/`, `/equipment/TP-201/upload`, `/runs/<id>/draft`, `/runs/<id>/protocol`, `/runs/<id>/execution`, `/runs/<id>/report`, dan `/audit`. Seluruh server demo dihentikan setelah gladi dan port `3000`/`8000`/`9000` kembali bebas.
+- **Smoke-check pasca-hardening worker (`main` `3401d99`, 29 Nov 2026):** dengan `demo.py dist/t0-2026-06-01 --recordings recordings/haiku-r10 --upload-drafts --package-recordings recordings/haiku-oq-draft-r8` setelah `#479`, `#482`, dan `#480`:
+  - `demo_seed.py --stage stale-pin` selesai (`rev0` & `rev1` `status: "succeeded"` dengan `run_id` terisi; `POST /protocols/1/approve` sebagai `dewi` dengan `expected_latest_draft_rev: 0` ditolak `409` dengan `X-TraceQ-Conflict: pinned_behind`).
+  - Pada instance demo bersih berikutnya, `demo_seed.py --draft-pdf dist/TP-201-OQ-draft/OQ-TP201_rev0.pdf --stage qualification-report` selesai (`protocol_status: "approved"`, `execution_status: "completed"`, `qualification_report_export_id: 1`, `technical_conclusion: "qualified"`). Server demo dihentikan setelah cek dan port `8000`/`9000` bebas.
 
 - **Hash PDF.** `--release` menghasilkan rev 0 dengan SHA-256 `a127013e…` (sama dengan manifes) dan rev 1 `1f90c124…`; `git status` bersih sesudahnya.
 - **Ronde saat start.** Run yang dibuat `demo.py` menjadi R1, unggahan rev 0 menjadi R2 dan rev 1 menjadi R3. Diff R3 dibandingkan dengan R2. Ketiganya Terbuka dan tidak perlu ditutup lebih dulu. R1 tetap tampil di daftar dan bisa membingungkan presenter.
