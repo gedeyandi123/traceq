@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { vi } from "vitest";
@@ -274,7 +274,7 @@ test("hides approver form for non-approver and hides requalification date when n
   ).toBeDefined();
 });
 
-test("restores conclusion_note and next_requalification_date from sessionStorage and auto-opens ElectronicSignatureDialog on OIDC reauth return", () => {
+test("restores conclusion_note and next_requalification_date from sessionStorage and auto-opens ElectronicSignatureDialog on OIDC reauth return", async () => {
   window.sessionStorage.setItem(
     "traceq:reauth:report:r7 TP/201",
     JSON.stringify({
@@ -302,15 +302,45 @@ test("restores conclusion_note and next_requalification_date from sessionStorage
     </NextIntlClientProvider>,
   );
 
-  expect(
-    (screen.getByLabelText(/Catatan kesimpulan/i) as HTMLTextAreaElement).value,
-  ).toBe("Catatan tersimpan sebelum reauth");
-  expect(
-    (screen.getByLabelText("Tanggal rekualifikasi berikutnya (opsional)") as HTMLInputElement).value,
-  ).toBe("2027-12-01");
+  await waitFor(() => {
+    expect(
+      (screen.getByLabelText(/Catatan kesimpulan/i) as HTMLTextAreaElement).value,
+    ).toBe("Catatan tersimpan sebelum reauth");
+    expect(
+      (screen.getByLabelText("Tanggal rekualifikasi berikutnya (opsional)") as HTMLInputElement).value,
+    ).toBe("2027-12-01");
+    expect(window.sessionStorage.getItem("traceq:reauth:report:r7 TP/201")).toBeNull();
+  });
   expect(screen.getByRole("dialog")).toBeDefined();
   expect(screen.getByText(/detik tersisa/i)).toBeDefined();
   expect(screen.getByTestId("signature-signer").textContent).toBe("Citra Approver(citra)");
+});
+
+test("starts with empty draft fields on SSR/initial render before post-mount sessionStorage restore (A3-H1)", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  window.sessionStorage.setItem(
+    "traceq:reauth:report:r7 TP/201",
+    JSON.stringify({
+      conclusion_note: "Catatan SSR tidak boleh bocor",
+      next_requalification_date: "2028-01-15",
+    }),
+  );
+
+  const html = renderToStaticMarkup(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <QualificationReportWorkbench
+        runId="r7 TP/201"
+        report={reportFixture()}
+        execution={null}
+        session={approverSession}
+        approveAction={vi.fn(async () => ({ ok: true }))}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  expect(html).not.toContain("Catatan SSR tidak boleh bocor");
+  expect(html).not.toContain("2028-01-15");
+  expect(window.sessionStorage.getItem("traceq:reauth:report:r7 TP/201")).not.toBeNull();
 });
 
 test("pressing Enter in the requalification date field does not issue the report without the signature dialog", async () => {

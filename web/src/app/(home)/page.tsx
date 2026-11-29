@@ -7,7 +7,6 @@ import { api } from "@/api/client";
 import { bearerHeaders, currentSession } from "@/auth/session";
 import { formatWhen } from "@/components/formatWhen";
 import { signedOutPrompt } from "@/components/signedOutPrompt";
-import { Alert } from "@/components/ui/Alert";
 import { EmptyState, ModeBadge } from "@/components/ui/ui";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +20,6 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RunsPage() {
   const t = await getTranslations("runs");
   const when = await getTranslations("decisions");
-  const signin = await getTranslations("signin");
   const session = await currentSession();
   // The run routes need a token: a signed-out viewer is asked to sign in, not told the API is down.
   const { data } =
@@ -35,20 +33,6 @@ export default async function RunsPage() {
         <h1 className="m-0 text-xl font-bold tracking-tight text-ink">{t("title")}</h1>
         <p className="mt-1 mb-0 max-w-3xl text-sm text-ink-muted">{t("lead")}</p>
       </div>
-
-      {session === null && (
-        <Alert tone="info">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="m-0 text-info">{t("signedOutBanner")}</p>
-            <Link
-              href="/signin"
-              className="inline-flex shrink-0 items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
-            >
-              {signin("link")}
-            </Link>
-          </div>
-        </Alert>
-      )}
 
       {session === null && (await signedOutPrompt("/"))}
       {session !== null && data === undefined && <EmptyState title={t("unavailableTitle")}>{t("unavailable")}</EmptyState>}
