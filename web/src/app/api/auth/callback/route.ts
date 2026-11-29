@@ -5,6 +5,7 @@ import {
   cookieOptions,
   decodeJwtPayload,
   discoverOidc,
+  idTokenClaimsValid,
   ID_TOKEN_COOKIE,
   isOidcMode,
   OIDC_TX_COOKIE,
@@ -107,13 +108,14 @@ export async function GET(request: Request): Promise<Response> {
     return clearTxRedirect(`${origin}/signin?error=oidc_nonce_failed`);
   }
 
+  if (!idTokenClaimsValid(idPayload, discovery.issuer, oidcClientId())) {
+    return clearTxRedirect(`${origin}/signin?error=oidc_id_token_invalid`);
+  }
+
   const returnTo = strictReturnTo(tx.returnTo);
 
   if (tx.mode === "reauth") {
-    const accessPayload = decodeJwtPayload(tokenData.access_token);
-    const sub = accessPayload?.sub ?? idPayload.sub;
-    const iss = accessPayload?.iss ?? idPayload.iss;
-    if (sub !== tx.expectedSub || iss !== tx.expectedIss) {
+    if (idPayload.sub !== tx.expectedSub || idPayload.iss !== tx.expectedIss) {
       return clearTxRedirect(`${origin}${returnTo}`);
     }
     const res = clearTxRedirect(`${origin}${returnTo}`);
