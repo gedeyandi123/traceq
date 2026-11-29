@@ -1680,3 +1680,45 @@ def test_the_latest_draft_revision_counts_only_what_a_review_package_run_read_as
             )
     with transaction(engine(fresh_database.app)) as session:
         assert draft_revisions.latest_draft_revision(session, "TP-201", doc_id) == 3
+
+
+def test_two_shas_on_one_revision_are_both_recorded(
+    client: TestClient,
+    decider: dict[str, str],
+    runs: Path,
+    fresh_database: Databases,
+) -> None:
+    """Two run folders with different SHA-256 hashes at the same (equipment, doc_id, rev)
+    both register in ``document_versions``, and ``latest_draft_revision`` still reports rev 0
+    (audit S8, #437)."""
+    from test_draft_to_protocol_api import draft_run
+
+    run_a = "20261127T090100Z-sha001"
+    run_b = "20261127T090200Z-sha002"
+    sha_a = "a" * 64
+    sha_b = "b" * 64
+    draft_run(runs, run_a, edit_draft=lambda d: d["document"].update({"sha256": sha_a}))
+    draft_run(runs, run_b, edit_draft=lambda d: d["document"].update({"sha256": sha_b}))
+
+    assert client.post(f"/runs/{run_a}/import", headers=decider).status_code == 200
+    assert client.post(f"/runs/{run_b}/import", headers=decider).status_code == 200
+
+    with transaction(engine(fresh_database.app)) as session:
+        rows = session.execute(
+            text(
+                "SELECT rev, sha256, first_seen_run_id FROM document_versions"
+                " WHERE equipment = 'TP-201' AND source = 'review_package_draft'"
+                " ORDER BY sha256"
+            )
+        ).all()
+        assert [(r[0], r[1], r[2]) for r in rows] == [
+            (0, sha_a, run_a),
+            (0, sha_b, run_b),
+        ]
+        doc_id = session.execute(
+            text(
+                "SELECT DISTINCT doc_id FROM document_versions"
+                " WHERE equipment = 'TP-201' AND source = 'review_package_draft'"
+            )
+        ).scalar_one()
+        assert draft_revisions.latest_draft_revision(session, "TP-201", doc_id) == 0

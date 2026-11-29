@@ -16,12 +16,14 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from traceq.audit import Actor
 from traceq.db import transaction
+from traceq.db.ranges import BIGINT_MAX
 from traceq.identity import Principal
 from traceq.proposals import decisions
 from traceq.proposals.decisions import State, Verdict
@@ -54,6 +56,9 @@ from traceq.traceability.coverage import CoverageClass
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+ProposalId = Annotated[int, PathParam(ge=1, le=BIGINT_MAX)]
 
 
 class ImportedRun(_Model):
@@ -340,7 +345,7 @@ def create_router(
     )
     def record_decision(
         run_id: str,
-        proposal_id: int,
+        proposal_id: ProposalId,
         body: NewDecision,
         who: Annotated[Principal, Depends(principal)],
     ) -> Decision:

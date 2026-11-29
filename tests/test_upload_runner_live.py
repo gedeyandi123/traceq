@@ -360,3 +360,55 @@ def test_the_meters_cost_is_what_the_recorder_logs_as_live_cost(tmp_path: Path) 
         )
     assert budget.spent_usd > 0
     assert meter.cost_usd == budget.spent_usd
+
+
+def test_package_runner_writes_to_store_recordings_and_keeps_package_recordings_readonly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live = FakeLive()
+    settings = settings_of(tmp_path, live)
+    settings.package_recordings.mkdir(parents=True, exist_ok=True)
+    sentinel = settings.package_recordings / "committed.json"
+    sentinel.write_text('{"committed": true}', encoding="utf-8")
+    seen: dict[str, Any] = {}
+
+    def run(*_args: Any, **kwargs: Any) -> Any:
+        seen.update(kwargs)
+        rec = kwargs["package_recordings"]
+        (rec / "ingest").mkdir(parents=True, exist_ok=True)
+        (rec / "ingest" / "new.json").write_text("{}", encoding="utf-8")
+        (rec / "live-call.json").write_text("{}", encoding="utf-8")
+        return SimpleNamespace(metadata={"run_id": "20261129T000000Z-abc123", "live_cost_usd": 0.0})
+
+    monkeypatch.setattr(runner_module, "run", run)
+    go = package_runner(settings, tmp_path / "runs")
+    result = go(job_started(0), pdf_file(tmp_path))
+    assert result.run_id == "20261129T000000Z-abc123"
+    assert seen["package_recordings"] == settings.store / "recordings"
+    assert seen["package_recordings_reads"] == (settings.package_recordings,)
+    assert (settings.store / "recordings" / "live-call.json").is_file()
+    assert sorted(p.name for p in settings.package_recordings.rglob("*") if p.is_file()) == [
+        "committed.json"
+    ]
+
+
+def test_has_draft_recording_checks_both_live_and_package_recordings(tmp_path: Path) -> None:
+    from traceq.documents import VERSIONS, CorpusDocument, IngestCache, Ingested, Page
+    from traceq.review.draft import DRAFT_STAGE_VERSION, draft_edition, draft_requests
+    from traceq.uploads.runner import draft_doc_id, has_draft_recording
+
+    settings = settings_of(tmp_path, FakeLive())
+    sha = sha256_of(DATA)
+    texts = [Page(1, "page 1")]
+    live_rec = settings.store / "recordings"
+    IngestCache(live_rec / "ingest").put(
+        Ingested(sha, VERSIONS["born_digital"], "test", tuple(texts), (0.0,), 0.0, None)
+    )
+    recorder = Recorder(live_rec, settings.model, DRAFT_STAGE_VERSION)
+    doc = CorpusDocument(
+        draft_doc_id(settings.equipment), 0, "oq_protocol", "born_digital", "id", Path(), sha
+    )
+    for req in draft_requests(doc, texts, draft_edition(settings.package_version)):
+        (live_rec / f"{recorder.key(req)}.json").write_text("{}", encoding="utf-8")
+    assert has_draft_recording(settings, sha, 0)
+    assert not settings.package_recordings.exists()
