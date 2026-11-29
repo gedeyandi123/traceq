@@ -46,6 +46,18 @@ class BudgetRefused(Exception):
     """The live budget does not cover what the upload may cost."""
 
 
+class NotRunning(RuntimeError):
+    """The job the worker ends is no longer running: it was cancelled meanwhile."""
+
+
+class UnknownJob(LookupError):
+    """No upload job has this id."""
+
+
+class NotCancellable(Exception):
+    """The job is already over (``succeeded`` or ``failed``): there is nothing to cancel."""
+
+
 @dataclass(frozen=True)
 class Job:
     id: int
@@ -288,7 +300,7 @@ def finish(
         },
     ).first()
     if done is None:
-        raise RuntimeError(f"upload job {job.id} is not running")
+        raise NotRunning(f"upload job {job.id} is not running")
     session.execute(
         text(
             "UPDATE upload_budget SET reserved_usd = reserved_usd - :reserved,"
@@ -313,6 +325,103 @@ def finish(
             "message": message,
         },
     )
+
+
+CANCELLED_MESSAGE = "this upload was cancelled; upload it again"
+UNSERVED_MESSAGE = (
+    "uploads are not turned on on this server, so nothing would ever run this one; upload it"
+    " again where uploads are on"
+)
+
+
+def cancel(
+    session: Session,
+    job_id: int,
+    actor: audit.Actor,
+    *,
+    message: str = CANCELLED_MESSAGE,
+    queued_only: bool = False,
+) -> Job:
+    """A ``queued`` or ``running`` job fails as cancelled and its reservation is released, with
+    the Audit Trail entry of who cancelled it (``actor``: the person, or the system for the
+    startup reaper), in the caller's transaction.
+
+    A queued job never ran: it is charged nothing. A running one may already have sent live
+    calls whose cost is not known, so (as ``interrupted`` does) it is charged its whole
+    reservation (``queued_only``: a running job is refused, ``NotCancellable``, as a job over
+    is). A worker still running the job finds it over when it ends
+    (``NotRunning``) and imports nothing. ``UnknownJob`` and ``NotCancellable`` change
+    nothing."""
+    m = (
+        session.execute(
+            text(f"SELECT {_COLUMNS} FROM upload_jobs WHERE id = :id FOR UPDATE"), {"id": job_id}
+        )
+        .mappings()
+        .first()
+    )
+    if m is None:
+        raise UnknownJob(f"no upload has the id {job_id}")
+    job = _job(m)
+    if job.status not in (("queued",) if queued_only else ("queued", "running")):
+        raise NotCancellable(f"upload {job_id} is already over ({job.status})")
+    cost = job.reserved_usd if job.status == "running" else usd(0)
+    ended = _job(
+        session.execute(
+            text(
+                "UPDATE upload_jobs SET status = 'failed', cost_usd = :cost, message = :message,"
+                " finished_at = clock_timestamp() WHERE id = :id"
+                f" RETURNING {_COLUMNS}"
+            ),
+            {"cost": cost, "message": message, "id": job_id},
+        )
+        .mappings()
+        .one()
+    )
+    session.execute(
+        text(
+            "UPDATE upload_budget SET reserved_usd = reserved_usd - :reserved,"
+            " spent_usd = spent_usd + :cost WHERE id = 1"
+        ),
+        {"reserved": job.reserved_usd, "cost": cost},
+    )
+    audit.append(
+        session,
+        actor,
+        "draft upload cancelled",
+        "upload_job",
+        str(job_id),
+        old={"status": job.status},
+        new={
+            "status": "failed",
+            "equipment": job.equipment,
+            "rev": job.rev,
+            "cost_usd": str(cost),
+            "reserved_usd": str(job.reserved_usd),
+            "message": message,
+        },
+    )
+    return ended
+
+
+def reap_queued(session: Session) -> list[Job]:
+    """Fails every ``queued`` job (``UNSERVED_MESSAGE``), for a server started with uploads
+    off: nothing in it would run them, and a queued job holds back the signature of every
+    Protocol of its Equipment. A ``running`` job is left alone (another server of the
+    database may be running it; ``interrupted`` frees it once its worker is gone)."""
+    ids = (
+        session.execute(text("SELECT id FROM upload_jobs WHERE status = 'queued' ORDER BY id"))
+        .scalars()
+        .all()
+    )
+    reaped: list[Job] = []
+    for job_id in ids:
+        try:  # a worker of another server may have taken it since: leave it
+            reaped.append(
+                cancel(session, job_id, WORKER_ACTOR, message=UNSERVED_MESSAGE, queued_only=True)
+            )
+        except NotCancellable:
+            continue
+    return reaped
 
 
 def interrupted(session: Session) -> list[Job]:
