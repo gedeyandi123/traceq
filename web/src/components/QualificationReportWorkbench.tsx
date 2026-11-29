@@ -71,42 +71,37 @@ export function QualificationReportWorkbench({
   const storageKey = `traceq:reauth:report:${runId}`;
   const canApprove = Boolean(session?.mayApprove);
 
-  const readSavedDraft = () => {
-    if (typeof window === "undefined") {
-      return { conclusionNote: "", nextDate: "" };
-    }
-    try {
-      const saved = window.sessionStorage.getItem(storageKey);
-      if (!saved) return { conclusionNote: "", nextDate: "" };
-      const parsed = JSON.parse(saved) as {
-        conclusion_note?: unknown;
-        next_requalification_date?: unknown;
-      };
-      return {
-        conclusionNote: typeof parsed.conclusion_note === "string" ? parsed.conclusion_note : "",
-        nextDate:
-          typeof parsed.next_requalification_date === "string"
-            ? parsed.next_requalification_date
-            : "",
-      };
-    } catch {
-      return { conclusionNote: "", nextDate: "" };
-    }
-  };
-
-  const [conclusionNote, setConclusionNote] = useState(() => readSavedDraft().conclusionNote);
-  const [nextDate, setNextDate] = useState(() => readSavedDraft().nextDate);
+  const [conclusionNote, setConclusionNote] = useState("");
+  const [nextDate, setNextDate] = useState("");
   const [signDialogOpen, setSignDialogOpen] = useState(
     () => canApprove && initialReauthTarget === "qualification_report",
   );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      window.sessionStorage.removeItem(storageKey);
-    } catch {
-      // Ignore storage errors.
-    }
+    const timer = setTimeout(() => {
+      try {
+        const saved = window.sessionStorage.getItem(storageKey);
+        if (!saved) return;
+        const parsed = JSON.parse(saved) as {
+          conclusion_note?: unknown;
+          next_requalification_date?: unknown;
+        };
+        if (typeof parsed.conclusion_note === "string" && parsed.conclusion_note.length > 0) {
+          setConclusionNote(parsed.conclusion_note);
+        }
+        if (
+          typeof parsed.next_requalification_date === "string" &&
+          parsed.next_requalification_date.length > 0
+        ) {
+          setNextDate(parsed.next_requalification_date);
+        }
+        window.sessionStorage.removeItem(storageKey);
+      } catch {
+        // Ignore storage errors.
+      }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [storageKey]);
 
   const saveFormBeforeReauth = () => {

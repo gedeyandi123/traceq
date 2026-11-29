@@ -59,7 +59,7 @@
   stroke: (left: 2.5pt + luma(80), rest: 0.5pt + luma(210)),
 )[
   #text(size: 8.5pt)[
-    *Blok Kepatuhan & Tanda Tangan Elektronik (ADR 0007):* \
+    *Blok Tanda Tangan & Batasan (ADR 0007):* \
     1. *Penyusun (`prepared`):* #data.preparer_name (#raw(data.preparer_subject)) — #data.preparer_issuer
     #if data.prepared_signature != none [
       \ #h(10pt) Label: #data.prepared_signature.label
@@ -167,12 +167,14 @@
       ]
     ]
   ]
+  #v(4pt)
+  _Catatan (dev only): jalur penyusunan protokol dari draf bersifat hanya pengembangan dan menunggu validasi praktisi (\#245)._
 ]
 
 #block(breakable: false)[
   = Tanda Tangan Basah Opsional (Pelaksanaan Hibrida — CPOB 2024 Bab 10.1 & Aneks 7 §8)
   #text(size: 8pt, fill: luma(80))[
-    Tabel berikut bersifat opsional untuk pelaksanaan hibrida di lapangan (CPOB 2024 Bab 10.1 & Aneks 7 §8); catatan tanda tangan elektronik di TraceQ tercantum pada blok kepatuhan di atas.
+    Tabel berikut bersifat opsional untuk pelaksanaan hibrida di lapangan (CPOB 2024 Bab 10.1 & Aneks 7 §8); catatan tanda tangan di TraceQ tercantum pada blok tanda tangan & batasan di atas.
   ]
   #v(4pt)
   #table(

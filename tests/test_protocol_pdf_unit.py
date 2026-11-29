@@ -164,6 +164,9 @@ def test_render_protocol_pdf_v1_and_v2_are_deterministic_and_complete() -> None:
     assert "20–70 rpm" in text_v1
     assert "URS-TP201-004" in text_v1
     assert "CPOB 2024 Bab 10.1" in text_v1
+    assert "Blok Tanda Tangan & Batasan (ADR 0007)" in text_v1
+    assert "catatan tanda tangan di TraceQ" in text_v1
+    assert "#245" not in text_v1
     assert "Disusun oleh" in text_v1
     assert "Ditinjau oleh" in text_v1
     assert "Disetujui oleh" in text_v1
@@ -219,6 +222,8 @@ def test_render_protocol_pdf_v1_and_v2_are_deterministic_and_complete() -> None:
     assert "Ditulis orang" in text_v2
     assert "OQ-40" in text_v2
     assert "OQ-50" in text_v2
+    assert "dev only" in text_v2
+    assert "#245" in text_v2
 
 
 def test_pdf_prints_whether_each_signature_hash_matches_the_submission() -> None:

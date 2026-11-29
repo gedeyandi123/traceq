@@ -57,16 +57,20 @@ export function ElectronicSignatureDialog({
   const t = useTranslations("signature");
   const tp = useTranslations("protocol");
 
-  const [nowSeconds, setNowSeconds] = useState(() => Math.floor(Date.now() / 1000));
+  const [nowSeconds, setNowSeconds] = useState(() => signingAuth.reauthAuthTime ?? 0);
 
   useEffect(() => {
     if (!open || !signingAuth.oidcMode || signingAuth.reauthAuthTime === null) return;
-    const immediate = setTimeout(() => {
-      setNowSeconds(Math.floor(Date.now() / 1000));
-    }, 0);
-    const timer = setInterval(() => {
-      setNowSeconds(Math.floor(Date.now() / 1000));
-    }, 1000);
+    const deadline = signingAuth.reauthAuthTime + REAUTH_WINDOW_SECONDS;
+    const sync = () => {
+      const current = Math.floor(Date.now() / 1000);
+      setNowSeconds(current);
+      if (current >= deadline) {
+        clearInterval(timer);
+      }
+    };
+    const immediate = setTimeout(sync, 0);
+    const timer = setInterval(sync, 1000);
     return () => {
       clearTimeout(immediate);
       clearInterval(timer);
