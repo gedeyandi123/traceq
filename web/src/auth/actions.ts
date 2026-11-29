@@ -6,10 +6,11 @@ import {
   discoverOidc,
   isOidcMode,
   oidcClientId,
+  optionalReturnTo,
   publicOrigin,
   strictReturnTo,
 } from "@/auth/oidc";
-import { signOut } from "@/auth/session";
+import { signIn, signOut } from "@/auth/session";
 
 /** Clears the local session and, in OIDC mode, redirects through Keycloak's end_session_endpoint
  * (with `id_token_hint`) so the SSO session ends too. Returns to `postLogoutPath` afterwards. */
@@ -49,4 +50,17 @@ export async function switchPersonaAction(next: string): Promise<void> {
     redirect(signInPath);
   }
   await endSessionAndRedirect(signInPath);
+}
+
+/** Demo-only persona sign-in action; refuses when OIDC mode is active. */
+export async function signInAction(formData: FormData): Promise<void> {
+  const rawNext = formData.get("next");
+  const nextPath = typeof rawNext === "string" ? optionalReturnTo(rawNext) : undefined;
+  if (!isOidcMode()) {
+    const username = formData.get("username");
+    if (typeof username === "string" && (await signIn(username))) {
+      redirect(nextPath ?? "/");
+    }
+  }
+  redirect(nextPath ? `/signin?next=${encodeURIComponent(nextPath)}` : "/signin");
 }

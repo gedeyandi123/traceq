@@ -7,6 +7,7 @@ import {
   isReauthRequiredResponse,
   isTokenExpired,
   idTokenClaimsValid,
+  optionalReturnTo,
   parseWwwAuthenticateReauth,
   pkcePair,
   publicOrigin,
@@ -63,6 +64,17 @@ describe("strictReturnTo & publicOrigin", () => {
     expect(strictReturnTo("https://evil.com")).toBe("/");
     expect(strictReturnTo("")).toBe("/");
     expect(strictReturnTo(undefined)).toBe("/");
+  });
+
+  it("optionalReturnTo rejects open redirects and non-string values with undefined", () => {
+    expect(optionalReturnTo("/runs/r1")).toBe("/runs/r1");
+    expect(optionalReturnTo("/")).toBe("/");
+    expect(optionalReturnTo("/\\evil.com")).toBeUndefined();
+    expect(optionalReturnTo("//evil.com")).toBeUndefined();
+    expect(optionalReturnTo("https://evil.com")).toBeUndefined();
+    expect(optionalReturnTo("")).toBeUndefined();
+    expect(optionalReturnTo(undefined)).toBeUndefined();
+    expect(optionalReturnTo(["/a"])).toBeUndefined();
   });
 
   it("strips trailing slashes from TRACEQ_PUBLIC_URL", () => {

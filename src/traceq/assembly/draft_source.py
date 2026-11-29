@@ -395,9 +395,8 @@ def map_step(
     from traceq.assembly import written
 
     if any(
-        v.from_proposal_id == proposal_id
+        (cur := written.current(versions)) is not None and cur.from_proposal_id == proposal_id
         for versions in written.versions_of(session, protocol_id).values()
-        for v in versions
     ):
         raise Conflict(
             f"{step} was edited into a written Test Step of this Protocol: remove that Test"
