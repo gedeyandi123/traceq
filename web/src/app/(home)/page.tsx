@@ -7,7 +7,7 @@ import { api } from "@/api/client";
 import { bearerHeaders, currentSession } from "@/auth/session";
 import { formatWhen } from "@/components/formatWhen";
 import { signedOutPrompt } from "@/components/signedOutPrompt";
-import { EmptyState, ModeBadge } from "@/components/ui/ui";
+import { EmptyState, ModeBadge, PageHeader } from "@/components/ui/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -29,10 +29,7 @@ export default async function RunsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="m-0 text-xl font-bold tracking-tight text-ink">{t("title")}</h1>
-        <p className="mt-1 mb-0 max-w-3xl text-sm text-ink-muted">{t("lead")}</p>
-      </div>
+      <PageHeader title={t("title")} lead={t("lead")} size="home" />
 
       {session === null && (await signedOutPrompt("/"))}
       {session !== null && data === undefined && <EmptyState title={t("unavailableTitle")}>{t("unavailable")}</EmptyState>}
@@ -67,7 +64,7 @@ export default async function RunsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/runs/${encodeURIComponent(r.run_id)}`}
-                        className="inline-flex items-center gap-1.5 font-bold text-accent no-underline tabular-nums hover:text-accent-hover hover:underline"
+                        className="inline-flex items-center gap-1.5 font-bold whitespace-nowrap text-accent no-underline tabular-nums hover:text-accent-hover hover:underline"
                       >
                         <span>{r.equipment}</span>
                         <span
@@ -79,7 +76,7 @@ export default async function RunsPage() {
                         </span>
                       </Link>
                       {r.review_package && (
-                        <span className="inline-flex items-center rounded-full border border-info-edge bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info tabular-nums">
+                        <span className="inline-flex items-center rounded-full border border-info-edge bg-info-soft px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-info tabular-nums">
                           {`${t("reviewPackageBadge")}: ${r.review_package.doc_id}`}
                         </span>
                       )}

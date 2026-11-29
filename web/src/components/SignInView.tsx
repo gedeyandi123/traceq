@@ -7,10 +7,18 @@ import {
   EXECUTING_ROLE,
   WITNESSING_ROLE,
 } from "@/decisions/vocabulary";
-import { initials, resolveRoleKey } from "@/lib/persona";
+import { initials, resolveRoleKeys, type RoleKey } from "@/lib/persona";
 
 import { Alert } from "./ui/Alert";
-import { Button, EmptyState } from "./ui/ui";
+import { Button, EmptyState, PageHeader } from "./ui/ui";
+
+const ROLE_BADGE_STYLE: Record<RoleKey, string> = {
+  canDecide: "border-accent/30 bg-accent-soft text-accent",
+  canApprove: "border-info-edge bg-info-soft text-info",
+  canExecute: "border-warn-edge bg-warn-soft text-warn",
+  canWitness: "border-pass-edge bg-pass-soft text-pass",
+  readOnly: "border-border bg-sunken text-ink-muted",
+};
 
 /** The sign-in screen: the demo personas as cards, each with its role as a label and labelled
  * as demo identities (ADR 0005). No password. The action runs on the Next.js server; the token
@@ -32,10 +40,7 @@ export function SignInView({
   if (oidcMode) {
     return (
       <div className="mx-auto max-w-xl space-y-5">
-        <div>
-          <h1 className="m-0 text-xl font-bold tracking-tight text-ink">{t("title")}</h1>
-          <p className="mt-1 mb-0 text-sm text-ink-muted">{t("oidcNote")}</p>
-        </div>
+        <PageHeader title={t("title")} lead={t("oidcNote")} size="home" />
         <div className="rounded-lg border border-border bg-surface p-5 shadow-xs">
           <a
             href={oidcLoginHref}
@@ -49,10 +54,7 @@ export function SignInView({
   }
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <div>
-        <h1 className="m-0 text-xl font-bold tracking-tight text-ink">{t("title")}</h1>
-        <p className="mt-1 mb-0 text-sm text-ink-muted">{t("lead")}</p>
-      </div>
+      <PageHeader title={t("title")} lead={t("lead")} size="home" />
 
       <Alert tone="info">
         <p className="m-0 leading-relaxed">{t("demoNote")}</p>
@@ -69,17 +71,9 @@ export function SignInView({
             mayExecute: p.roles.includes(EXECUTING_ROLE),
             mayWitness: p.roles.includes(WITNESSING_ROLE),
           };
-          const label = resolveRoleKey(flags);
-          const avatarStyle = flags.mayDecide
-            ? "border-accent/30 bg-accent-soft text-accent"
-            : flags.mayApprove
-              ? "border-info-edge bg-info-soft text-info"
-              : flags.mayExecute
-                ? "border-warn-edge bg-warn-soft text-warn"
-                : flags.mayWitness
-                  ? "border-pass-edge bg-pass-soft text-pass"
-                  : "border-border bg-sunken text-ink-muted";
-          const badgeStyle = avatarStyle;
+          const roleKeys = resolveRoleKeys(flags);
+          const primaryRole = roleKeys[0] ?? "readOnly";
+          const avatarStyle = ROLE_BADGE_STYLE[primaryRole];
           return (
             <li
               key={p.username}
@@ -89,7 +83,7 @@ export function SignInView({
                 <input type="hidden" name="username" value={p.username} />
                 {nextPath && <input type="hidden" name="next" value={nextPath} />}
                 <div className="space-y-2.5">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-start gap-3">
                     <span
                       aria-hidden="true"
                       className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-sm font-bold ${avatarStyle}`}
@@ -100,19 +94,26 @@ export function SignInView({
                       <div title={p.name} className="truncate text-sm font-bold text-ink">
                         {p.name}
                       </div>
-                      <div className="mt-1">
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
                         <span className="sr-only">{t("role")}: </span>
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badgeStyle}`}
-                        >
-                          {t(label)}
-                        </span>
+                        {roleKeys.map((roleKey) => (
+                          <span
+                            key={roleKey}
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${ROLE_BADGE_STYLE[roleKey]}`}
+                          >
+                            {t(roleKey)}
+                          </span>
+                        ))}
                       </div>
                     </div>
                   </div>
-                  <p className="m-0 text-xs leading-relaxed text-ink-muted">
-                    {t(`roleDesc.${label}`)}
-                  </p>
+                  <div className="space-y-1 text-xs leading-relaxed text-ink-muted">
+                    {roleKeys.map((roleKey) => (
+                      <p key={roleKey} className="m-0">
+                        {t(`roleDesc.${roleKey}`)}
+                      </p>
+                    ))}
+                  </div>
                 </div>
 
                 <Button type="submit" variant="soft" className="w-full justify-center">

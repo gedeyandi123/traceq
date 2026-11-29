@@ -2,10 +2,10 @@ import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { vi } from "vitest";
 
-import type { RunSummary } from "@/api/client";
+import type { ProtocolView, RunSummary } from "@/api/client";
 
 import messages from "../../messages/id.json";
-import { RunSidebar } from "./RunSidebar";
+import { RunSidebar, type RunSidebarBadges } from "./RunSidebar";
 import { TooltipProvider } from "./ui/Tooltip";
 
 vi.mock("next/navigation", () => ({
@@ -22,13 +22,18 @@ const run: RunSummary = {
   pipeline_version: "1",
 };
 
-function renderSidebar(collapsed: boolean, badges = { matrix: 5, findings: 0 }) {
+function renderSidebar(
+  collapsed: boolean,
+  badges: RunSidebarBadges = { matrix: 5, findings: 0 },
+  protocolStatus: ProtocolView["status"] | null = null,
+) {
   render(
     <NextIntlClientProvider locale="id" messages={messages}>
       <TooltipProvider>
         <RunSidebar
           run={run}
           badges={badges}
+          protocolStatus={protocolStatus}
           collapsed={collapsed}
           autoCollapsedForDrawer={false}
           onToggleCollapse={() => {}}
@@ -61,4 +66,63 @@ test("expanded links are named by their visible text, with no redundant aria-lab
   const nav = renderSidebar(false);
   const report = nav.getByRole("link", { name: /Laporan Kualifikasi/ });
   expect(report.getAttribute("aria-label")).toBeNull();
+});
+
+test("expanded sidebar renders compact round/status pills, fail open-deviation tone, canvas rail, and reduced-motion guard", () => {
+  const nav = renderSidebar(
+    false,
+    {
+      matrix: 0,
+      roundBadge: { roundNumber: 1, status: "returned_for_revision" },
+      executionStatus: "in_progress",
+      openDeviations: 2,
+    },
+    "approved",
+  );
+
+  const aside = document.querySelector("aside");
+  expect(aside?.className).toContain("bg-canvas");
+  expect(aside?.className).toContain("w-64");
+  expect(aside?.className).toContain("motion-reduce:transition-none");
+
+  const roundPill = nav.getByLabelText("R1 · Dikembalikan");
+  expect(roundPill.textContent).toBe("R1");
+  expect(roundPill.className).toContain("bg-warn-soft");
+  expect(roundPill.className).toContain("text-warn");
+
+  const protocolPill = nav.getByLabelText("Disetujui");
+  expect(protocolPill.textContent).toBe("Disetujui");
+  expect(protocolPill.className).toContain("bg-pass-soft");
+
+  const execPill = nav.getByLabelText("Sedang berjalan");
+  expect(execPill.textContent).toBe("Berjalan");
+  expect(execPill.getAttribute("title")).toBe("Sedang berjalan");
+
+  const openDevPill = nav.getByLabelText("2 deviasi terbuka");
+  expect(openDevPill.textContent).toBe("2");
+  expect(openDevPill.className).toContain("border-fail-edge");
+  expect(openDevPill.className).toContain("bg-fail-soft");
+  expect(openDevPill.className).toContain("text-fail");
+});
+
+test("collapsed sidebar shows fail dot for open deviations and includes statuses in accessible names", () => {
+  const nav = renderSidebar(
+    true,
+    {
+      matrix: 3,
+      roundBadge: { roundNumber: 2, status: "ready_for_protocol" },
+      executionStatus: "in_progress",
+      openDeviations: 1,
+    },
+    "draft",
+  );
+
+  const roundsLink = nav.getByRole("link", { name: "Dokumen & Ronde (R2 · Siap protokol)" });
+  expect(roundsLink.getAttribute("href")).toBe("/runs/r7/rounds");
+
+  const execLink = nav.getByRole("link", {
+    name: "Eksekusi & deviasi (Sedang berjalan, 1 deviasi terbuka)",
+  });
+  const failDot = within(execLink).getByLabelText("1 deviasi terbuka");
+  expect(failDot.className).toContain("bg-fail");
 });

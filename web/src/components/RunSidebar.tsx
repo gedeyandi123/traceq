@@ -23,8 +23,25 @@ import { useEffect, useState } from "react";
 
 import type { ExecutionView, ProtocolView, RoundStatus, RunSummary } from "@/api/client";
 import { BrandMark } from "@/components/BrandMark";
-import { ExecutionStatusBadge, ProtocolStatusBadge, RoundStatusBadge } from "@/components/ui/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/Tooltip";
+
+const ROUND_PILL_STYLE: Record<RoundStatus, string> = {
+  open: "border-info-edge bg-info-soft text-info",
+  returned_for_revision: "border-warn-edge bg-warn-soft text-warn",
+  ready_for_protocol: "border-pass-edge bg-pass-soft text-pass",
+};
+
+const PROTOCOL_PILL_STYLE: Record<ProtocolView["status"], string> = {
+  draft: "border-warn-edge bg-warn-soft text-warn",
+  submitted: "border-info-edge bg-info-soft text-info",
+  approved: "border-pass-edge bg-pass-soft text-pass",
+  withdrawn: "border-border-strong bg-sunken text-ink-muted",
+};
+
+const EXECUTION_PILL_STYLE: Record<ExecutionView["status"], string> = {
+  in_progress: "border-info-edge bg-info-soft text-info",
+  completed: "border-pass-edge bg-pass-soft text-pass",
+};
 
 export type RunNavKey =
   | "matrix"
@@ -149,19 +166,52 @@ function SidebarNavList({
     const Icon = item.icon;
     const isActive = item.key === activeKey;
     const hasBadge = item.badge !== undefined && item.badge > 0;
+    const hasOpenDeviations = item.openDeviations !== undefined && item.openDeviations > 0;
     const badgeLabel = hasBadge ? ui("undecidedCount", { count: item.badge ?? 0 }) : undefined;
+    const roundFullLabel = item.roundBadge
+      ? `R${item.roundBadge.roundNumber} · ${ui(`roundStatuses.${item.roundBadge.status}`)}`
+      : undefined;
+    const protocolLabel = item.protocolStatus
+      ? ui(`protocolStatuses.${item.protocolStatus}`)
+      : undefined;
+    const executionFullLabel = item.executionStatus
+      ? ui(`executionStatuses.${item.executionStatus}`)
+      : undefined;
+    const executionShortLabel = item.executionStatus
+      ? ui(`executionStatusesShort.${item.executionStatus}`)
+      : undefined;
+    const openDeviationsLabel = hasOpenDeviations
+      ? ui("openDeviationsCount", { count: item.openDeviations ?? 0 })
+      : undefined;
+
+    const statusParts: string[] = [];
+    if (roundFullLabel) statusParts.push(roundFullLabel);
+    if (protocolLabel) statusParts.push(protocolLabel);
+    if (executionFullLabel) statusParts.push(executionFullLabel);
+    if (openDeviationsLabel) statusParts.push(openDeviationsLabel);
+
+    const collapsedAriaLabel = hasBadge
+      ? `${item.label} (${badgeLabel})`
+      : statusParts.length > 0
+        ? `${item.label} (${statusParts.join(", ")})`
+        : item.label;
+
+    const collapsedTooltip = hasBadge
+      ? `${item.label} (${item.badge})`
+      : statusParts.length > 0
+        ? `${item.label} · ${statusParts.join(" · ")}`
+        : item.label;
+
     const linkEl = (
       <Link
         key={item.key}
         href={item.href}
         aria-current={isActive ? "page" : undefined}
-        aria-label={
-          collapsed ? (badgeLabel ? `${item.label} (${badgeLabel})` : item.label) : undefined
-        }
+        aria-label={collapsed ? collapsedAriaLabel : undefined}
         onClick={onNavigate}
-        className={`group relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium no-underline transition-colors ${
+        className={`group relative flex items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium no-underline transition-colors ${
           isActive
-            ? "bg-accent-soft font-semibold text-accent"
+            ? "bg-surface font-semibold text-accent shadow-xs ring-1 ring-border"
             : "text-ink-muted hover:bg-sunken hover:text-ink"
         } ${collapsed ? "justify-center px-0" : ""}`}
       >
@@ -169,7 +219,13 @@ function SidebarNavList({
           className={`h-4 w-4 shrink-0 ${isActive ? "text-accent" : "text-ink-muted group-hover:text-ink"}`}
           aria-hidden="true"
         />
-        {collapsed && hasBadge && (
+        {collapsed && hasOpenDeviations && (
+          <span
+            aria-label={openDeviationsLabel}
+            className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-fail"
+          />
+        )}
+        {collapsed && !hasOpenDeviations && hasBadge && (
           <span
             aria-label={badgeLabel}
             className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-accent"
@@ -180,26 +236,43 @@ function SidebarNavList({
           <span
             title={badgeLabel}
             aria-label={badgeLabel}
-            className="inline-flex min-w-5 items-center justify-center rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink tabular-nums"
+            className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink tabular-nums"
           >
             {item.badge}
           </span>
         )}
         {!collapsed && item.roundBadge && (
-          <RoundStatusBadge
-            status={item.roundBadge.status}
-            roundNumber={item.roundBadge.roundNumber}
-          />
+          <span
+            title={roundFullLabel}
+            aria-label={roundFullLabel}
+            className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap tabular-nums ${ROUND_PILL_STYLE[item.roundBadge.status]}`}
+          >
+            {`R${item.roundBadge.roundNumber}`}
+          </span>
         )}
         {!collapsed && item.protocolStatus && (
-          <ProtocolStatusBadge status={item.protocolStatus} />
+          <span
+            title={protocolLabel}
+            aria-label={protocolLabel}
+            className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${PROTOCOL_PILL_STYLE[item.protocolStatus]}`}
+          >
+            {protocolLabel}
+          </span>
         )}
         {!collapsed && item.executionStatus && (
-          <ExecutionStatusBadge status={item.executionStatus} />
-        )}
-        {!collapsed && item.openDeviations !== undefined && item.openDeviations > 0 && (
           <span
-            className="inline-flex min-w-5 items-center justify-center rounded-full bg-warn-soft px-1.5 py-0.5 text-[11px] font-semibold text-warn tabular-nums"
+            title={executionFullLabel}
+            aria-label={executionFullLabel}
+            className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${EXECUTION_PILL_STYLE[item.executionStatus]}`}
+          >
+            {executionShortLabel}
+          </span>
+        )}
+        {!collapsed && hasOpenDeviations && (
+          <span
+            title={openDeviationsLabel}
+            aria-label={openDeviationsLabel}
+            className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full border border-fail-edge bg-fail-soft px-1.5 py-0.5 text-[11px] font-semibold text-fail tabular-nums"
           >
             {item.openDeviations}
           </span>
@@ -211,9 +284,7 @@ function SidebarNavList({
       return (
         <Tooltip key={item.key}>
           <TooltipTrigger asChild>{linkEl}</TooltipTrigger>
-          <TooltipContent side="right">
-            {hasBadge ? `${item.label} (${item.badge})` : item.label}
-          </TooltipContent>
+          <TooltipContent side="right">{collapsedTooltip}</TooltipContent>
         </Tooltip>
       );
     }
@@ -281,12 +352,12 @@ export function RunSidebar({
   const isWideDesktop = useIsWideDesktop();
   const effectiveCollapsed = collapsed || (autoCollapsedForDrawer && !isWideDesktop);
 
-  const widthClass = effectiveCollapsed ? "w-14" : "w-60";
+  const widthClass = effectiveCollapsed ? "w-14" : "w-64";
 
   return (
     <>
       <aside
-        className={`hidden shrink-0 flex-col overflow-x-hidden border-r border-border bg-surface transition-[width] duration-150 lg:sticky lg:top-0 lg:flex lg:h-screen ${widthClass}`}
+        className={`hidden shrink-0 flex-col overflow-x-hidden border-r border-border bg-canvas transition-[width] duration-150 motion-reduce:transition-none lg:sticky lg:top-0 lg:flex lg:h-screen ${widthClass}`}
       >
         <div
           className={`flex h-12 shrink-0 items-center border-b border-border px-3 ${
@@ -327,7 +398,7 @@ export function RunSidebar({
       <Dialog.Root open={mobileOpen} onOpenChange={onMobileOpenChange}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/25 backdrop-blur-[1px] lg:hidden" />
-          <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-border bg-surface text-ink shadow-2xl outline-none lg:hidden">
+          <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-border bg-canvas text-ink shadow-2xl outline-none lg:hidden">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
               <Dialog.Title className="m-0 flex items-center gap-2 text-sm font-bold text-ink">
                 <BrandMark />
