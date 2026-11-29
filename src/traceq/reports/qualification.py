@@ -260,9 +260,10 @@ def render_qualification_pdf(
         _scrub(raw_json) if version == QUALIFICATION_TEMPLATE_VERSION else raw_json
     )
     ts = snapshot.generated_at
-    ts = (ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts.astimezone(UTC)).replace(
-        microsecond=0
-    )
+    ts = ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts.astimezone(UTC)
+    if version == QUALIFICATION_TEMPLATE_VERSION:
+        # Only v3 truncates: v1/v2 exports already stored must keep re-rendering byte-identically.
+        ts = ts.replace(microsecond=0)
     pdf_bytes, warnings = typst.compile_with_warnings(
         template_path,
         ignore_system_fonts=True,

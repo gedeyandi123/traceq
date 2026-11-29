@@ -13,6 +13,7 @@ No ``from __future__ import annotations``: FastAPI reads the annotations naming 
 per-application dependency (``principal``), a local name, at definition time.
 """
 
+import logging
 import re
 from collections.abc import Callable
 from datetime import datetime
@@ -92,6 +93,8 @@ Rev = Annotated[int, Field(ge=0, le=INTEGER_MAX)]
 """A document revision number in a body: within the ``integer`` column that stores it."""
 EventId = Annotated[int, Field(ge=1, le=BIGINT_MAX)]
 """An event id in a body: within the ``bigint`` range."""
+
+_LOG = logging.getLogger(__name__)
 
 
 class _Model(BaseModel):
@@ -1415,7 +1418,14 @@ step 6). With its Audit Trail entry. Needs the approving role.""",
             sigs = audit.signatures_by_protocol_events(session, [e.id for e in proto.events])
             snapshot = _build_protocol_pdf_snapshot(proto, latest_sub, sub_event, app_event, sigs)
 
-        pdf_bytes = render_protocol_pdf(snapshot)
+        try:
+            pdf_bytes = render_protocol_pdf(snapshot)
+        except RuntimeError as error:
+            # Typst emitted a compiler warning: log the detail, show the client a clear 500.
+            _LOG.error("Protocol %s PDF export failed: %s", protocol_id, error)
+            raise HTTPException(
+                500, f"Protocol {protocol_id} PDF could not be rendered; see the server log"
+            ) from error
         safe_equipment = re.sub(r"[^A-Za-z0-9._-]+", "-", snapshot.equipment).strip("-") or "eq"
         return Response(
             content=pdf_bytes,

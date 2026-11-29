@@ -74,7 +74,7 @@ def _resolve_package_document(
             continue
         rel = Path(raw_rel)
         if rel.is_absolute():
-            return None
+            continue
         parts = rel.parts
         candidate = (
             review_package.joinpath(*parts[1:])
@@ -83,7 +83,7 @@ def _resolve_package_document(
         )
         resolved = candidate.resolve()
         if not resolved.is_relative_to(root_resolved) or not resolved.is_file():
-            return None
+            continue
         return resolved.read_bytes(), resolved.name
     return None
 

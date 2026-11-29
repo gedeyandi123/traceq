@@ -1,13 +1,10 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useState } from "react";
 
-import type { AuditEntryView, AuditTrailPage } from "@/api/client";
+import type { AuditTrailPage } from "@/api/client";
 import { formatWhen } from "@/components/formatWhen";
 import { Alert } from "@/components/ui/Alert";
-import { Drawer } from "@/components/ui/Drawer";
+import { AuditDetailButton } from "@/components/AuditDetail";
 import { FieldInput } from "@/components/ui/FormControls";
 import { Button, EmptyState } from "@/components/ui/ui";
 
@@ -24,7 +21,12 @@ export type AuditViewState =
   | { kind: "unauthorized" }
   | { kind: "unavailable" }
   | { kind: "invalid"; filters: AuditFilters }
-  | { kind: "ok"; page: AuditTrailPage; filters: AuditFilters; activeBeforeId?: number };
+  | {
+      kind: "ok";
+      page: AuditTrailPage;
+      filters: AuditFilters;
+      activeBeforeId?: number;
+    };
 
 export function buildAuditHref(filters: AuditFilters, beforeId?: number): string {
   const params = new URLSearchParams();
@@ -55,16 +57,10 @@ function summarizeChange(oldValue: unknown, newValue: unknown, fallback: string)
   return `${compactJson(oldValue)} → ${compactJson(newValue)}`;
 }
 
-function formatJsonBlock(value: unknown): string {
-  if (value === null || value === undefined) return "null";
-  return JSON.stringify(value, null, 2);
-}
-
-/** Read-only Audit Trail screen (`/audit`, Issue #458). */
+/** Read-only Audit Trail screen: a server component; only the detail drawer is a client island (`/audit`, Issue #458). */
 export function AuditView({ state }: { state: AuditViewState }) {
   const t = useTranslations("audit");
   const signin = useTranslations("signin");
-  const [selected, setSelected] = useState<AuditEntryView | null>(null);
 
   if (state.kind === "unauthorized") {
     return (
@@ -238,14 +234,7 @@ export function AuditView({ state }: { state: AuditViewState }) {
                         <span className="max-w-xs truncate font-mono text-[11px] text-ink-muted">
                           {summarizeChange(entry.old_value, entry.new_value, t("noValue"))}
                         </span>
-                        <Button
-                          type="button"
-                          variant="quiet"
-                          onClick={() => setSelected(entry)}
-                          className="min-h-6 px-2 text-[11px]"
-                        >
-                          {t("viewDetail")}
-                        </Button>
+                        <AuditDetailButton entry={entry} />
                       </div>
                     </td>
                     <td className="max-w-xs px-3.5 py-2.5 align-top text-xs text-ink">
@@ -286,76 +275,6 @@ export function AuditView({ state }: { state: AuditViewState }) {
           </div>
         </>
       )}
-
-      <Drawer
-        open={selected !== null}
-        onOpenChange={(open) => {
-          if (!open) setSelected(null);
-        }}
-        title={selected ? t("detailTitle", { id: selected.id }) : ""}
-        description={
-          selected ? `${selected.action} · ${selected.record_type} (${selected.record_id})` : undefined
-        }
-        size="wide"
-      >
-        {selected && (
-          <div className="space-y-4">
-            <dl className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-canvas p-3.5 text-xs sm:grid-cols-2">
-              <div>
-                <dt className="font-semibold text-ink-muted">{t("detailFields.when")}</dt>
-                <dd className="mt-0.5 text-ink tabular-nums">
-                  <div>{formatWhen(t, selected.at)}</div>
-                  <div className="font-mono text-[11px] text-ink-muted">{selected.at}</div>
-                </dd>
-              </div>
-              <div>
-                <dt className="font-semibold text-ink-muted">{t("detailFields.actor")}</dt>
-                <dd className="mt-0.5 font-semibold text-ink">{selected.actor.name}</dd>
-              </div>
-              <div>
-                <dt className="font-semibold text-ink-muted">{t("detailFields.subject")}</dt>
-                <dd className="mt-0.5 font-mono text-ink">{selected.actor.subject}</dd>
-              </div>
-              <div>
-                <dt className="font-semibold text-ink-muted">{t("detailFields.issuer")}</dt>
-                <dd className="mt-0.5 font-mono break-all text-ink">{selected.actor.issuer}</dd>
-              </div>
-              <div>
-                <dt className="font-semibold text-ink-muted">{t("detailFields.action")}</dt>
-                <dd className="mt-0.5 font-mono text-ink">{selected.action}</dd>
-              </div>
-              <div>
-                <dt className="font-semibold text-ink-muted">{t("detailFields.target")}</dt>
-                <dd className="mt-0.5 font-mono text-ink tabular-nums">
-                  {selected.record_type} · {selected.record_id}
-                </dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="font-semibold text-ink-muted">{t("detailFields.reason")}</dt>
-                <dd className="mt-0.5 text-ink">{selected.reason ?? t("noReason")}</dd>
-              </div>
-            </dl>
-
-            <div className="space-y-1.5">
-              <h3 className="m-0 text-xs font-semibold text-ink-muted">
-                {t("detailFields.oldValue")}
-              </h3>
-              <pre className="m-0 overflow-x-auto rounded-md border border-border bg-sunken p-3 font-mono text-xs text-ink">
-                {formatJsonBlock(selected.old_value)}
-              </pre>
-            </div>
-
-            <div className="space-y-1.5">
-              <h3 className="m-0 text-xs font-semibold text-ink-muted">
-                {t("detailFields.newValue")}
-              </h3>
-              <pre className="m-0 overflow-x-auto rounded-md border border-border bg-sunken p-3 font-mono text-xs text-ink">
-                {formatJsonBlock(selected.new_value)}
-              </pre>
-            </div>
-          </div>
-        )}
-      </Drawer>
     </div>
   );
 }

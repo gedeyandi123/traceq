@@ -75,7 +75,10 @@ describe("GET /api/protocols/[protocolId]/pdf", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringMatching(/\/protocols\/7\/pdf$/),
       expect.objectContaining({
-        headers: { authorization: "Bearer test-token", "if-none-match": '"old"' },
+        headers: {
+          authorization: "Bearer test-token",
+          "if-none-match": '"old"',
+        },
       }),
     );
     expect(res.status).toBe(200);
@@ -131,5 +134,43 @@ describe("GET /api/protocols/[protocolId]/pdf", () => {
 
     expect(res.status).toBe(status);
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("never relays a non-JSON upstream error body", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("<html><script>x</script></html>", {
+            status: 502,
+            headers: { "content-type": "text/html" },
+          }),
+      ),
+    );
+
+    const res = await GET(new Request("http://localhost/api/protocols/7/pdf"), {
+      params: Promise.resolve({ protocolId: "7" }),
+    });
+
+    expect(res.status).toBe(502);
+    expect(res.headers.get("content-type")).toBe("application/json");
+    expect(await res.text()).not.toContain("<html>");
+  });
+
+  it("relays a JSON upstream error body unchanged", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response('{"detail":"nope"}', {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+    const res = await GET(new Request("http://localhost/api/protocols/7/pdf"), {
+      params: Promise.resolve({ protocolId: "7" }),
+    });
+    expect(await res.text()).toBe('{"detail":"nope"}');
   });
 });

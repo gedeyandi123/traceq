@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -126,3 +127,33 @@ def test_every_supported_template_version_has_a_golden_render() -> None:
 def test_unknown_template_version_is_refused(render: Callable[[], bytes]) -> None:
     with pytest.raises(ValueError, match=r"9.9.9"):
         render()
+
+
+def _captured_timestamp(
+    monkeypatch: pytest.MonkeyPatch, snapshot: Any, template_version: str
+) -> Any:
+    seen: dict[str, Any] = {}
+
+    def fake(*_args: Any, **kwargs: Any) -> tuple[bytes, list[Any]]:
+        seen["ts"] = kwargs["timestamp"]
+        return b"%PDF", []
+
+    monkeypatch.setattr("traceq.reports.qualification.typst.compile_with_warnings", fake)
+    render_qualification_pdf(snapshot, template_version=template_version)
+    return seen["ts"]
+
+
+def test_only_v3_truncates_the_generation_time_to_whole_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stamp = datetime(2025, 1, 2, 3, 4, 5, 678901, tzinfo=UTC)
+    v2 = QualificationReportSnapshotV2.model_validate(_load("qualification_v2")).model_copy(
+        update={"generated_at": stamp}
+    )
+    v3 = QualificationReportSnapshot.model_validate(_load("qualification_v3")).model_copy(
+        update={"generated_at": stamp}
+    )
+    assert _captured_timestamp(monkeypatch, v2, QUALIFICATION_TEMPLATE_VERSION_V2) == stamp
+    assert _captured_timestamp(monkeypatch, v3, QUALIFICATION_TEMPLATE_VERSION) == stamp.replace(
+        microsecond=0
+    )
