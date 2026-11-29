@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { currentSession, signingAuthState } from "@/auth/session";
 import { AssembledProtocolView, type ProtocolError } from "@/components/AssembledProtocolView";
 import { EmptyState } from "@/components/ui/ui";
-import { decisionError, loadDecisions } from "@/decisions/load";
+import { decisionError, loadDecisionSummary } from "@/decisions/load";
 import {
   answerMissedNumber,
   answerMissedNumberInline,
@@ -68,7 +68,7 @@ export default async function ProtocolPage({
   const signin = await getTranslations("signin");
   const [run, decisions, session, signingAuth, protocolRes] = await Promise.all([
     fetchRun(runId),
-    loadDecisions(runId),
+    loadDecisionSummary(runId),
     currentSession(),
     signingAuthState(),
     fetchProtocol(runId),

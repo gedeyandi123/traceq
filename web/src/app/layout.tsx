@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 
+import { pickClientMessages, ROOT_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { LOCALE } from "@/i18n/request";
 
 import "./globals.css";
@@ -25,16 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const allMessages = await getMessages();
-  const clientMessages = {
-    ui: allMessages.ui,
-    common: allMessages.common,
-    app: allMessages.app,
-    runHeader: allMessages.runHeader,
-    runs: allMessages.runs,
-    signin: allMessages.signin,
-    upload: allMessages.upload,
-    audit: allMessages.audit,
-  };
+  const clientMessages = pickClientMessages(allMessages, ROOT_CLIENT_NAMESPACES);
   return (
     <html lang={LOCALE} className={inter.variable}>
       <body className="min-h-screen bg-canvas text-ink antialiased">

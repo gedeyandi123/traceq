@@ -151,3 +151,15 @@ test("mapping a draft step sends the one requirement chosen, and none chosen is 
   expect(none).toEqual({ ok: false, error: "invalid" });
   expect(mocks.put).toHaveBeenCalledTimes(1);
 });
+
+test("inline actions revalidate only the protocol page, not the run layout", async () => {
+  const { revalidatePath } = await import("next/cache");
+  vi.mocked(revalidatePath).mockClear();
+  mocks.put.mockResolvedValue(reply(200));
+  await mapDraftStepInline(
+    { ok: false },
+    form({ protocol_id: "7", step: "OQ-40", requirement: "URS-TP201-030" }),
+  );
+  expect(revalidatePath).toHaveBeenCalledWith("/runs/[runId]/protocol", "page");
+  expect(revalidatePath).not.toHaveBeenCalledWith("/runs/[runId]", "layout");
+});

@@ -204,6 +204,7 @@ def _read_package(
     llm: LLM,
     store: Path,
     edition: DraftEdition,
+    cache_reads: Sequence[Path] = (),
 ) -> _Draft:
     """Read the chosen revision of the package's Protocol Draft from a corpus of its own,
     after the Equipment stages: the draft never enters them. Its ingest goes to the package
@@ -213,7 +214,7 @@ def _read_package(
         root=package.root,
         equipment=corpus.equipment,
         documents=(doc,),
-        cache=IngestCache(store / INGEST_DIR),
+        cache=IngestCache(store / INGEST_DIR, reads=[r / INGEST_DIR for r in cache_reads]),
     )
     ingested = drafts.ingest(doc)
     reading = read_draft(doc, ingested.pages, llm, edition)
@@ -267,6 +268,7 @@ def run(
     clock: Clock = time.perf_counter,
     review_package: Path | None = None,
     package_recordings: Path | None = None,
+    package_recordings_reads: Sequence[Path] = (),
     answers: LLM | None = None,
     draft_rev: int | None = None,
     max_live_calls: int | None = None,
@@ -301,7 +303,7 @@ def run(
         package.draft(draft_rev)  # refused before anything is read or written
         # The package version selects the draft prompt: 0.1.0 keeps its own and its recordings.
         edition = draft_edition(package.version)
-        store, reads = package_recordings, (recordings,)
+        store, reads = package_recordings, (*package_recordings_reads, recordings)
     corpus = Corpus.load(
         corpus_dir,
         equipment,
@@ -338,7 +340,14 @@ def run(
         None
         if package is None or edition is None
         else _read_package(
-            package, draft_rev, corpus, traced, recorder.stage(DRAFT_STAGE_VERSION), store, edition
+            package,
+            draft_rev,
+            corpus,
+            traced,
+            recorder.stage(DRAFT_STAGE_VERSION),
+            store,
+            edition,
+            reads,
         )
     )
 

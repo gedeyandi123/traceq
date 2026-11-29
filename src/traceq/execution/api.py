@@ -14,6 +14,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
@@ -25,6 +26,7 @@ from traceq.assembly.attributes import Stage
 from traceq.assembly.submission import FrozenRow, ProtocolCopy
 from traceq.assembly.written import Acceptance
 from traceq.db import transaction
+from traceq.db.ranges import BIGINT_MAX, INTEGER_MAX
 from traceq.execution import completion, deviations, lifecycle, reports, results
 from traceq.execution.completion import CompletionBlockers, ExecutionCopy, compute_blockers
 from traceq.execution.deviations import (
@@ -57,6 +59,13 @@ from traceq.runs.schemas import Cite, EvidenceStep
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+ProtocolId = Annotated[int, PathParam(ge=1, le=BIGINT_MAX)]
+ExecutionId = Annotated[int, PathParam(ge=1, le=BIGINT_MAX)]
+DeviationId = Annotated[int, PathParam(ge=1, le=BIGINT_MAX)]
+ExportId = Annotated[int, PathParam(ge=1, le=BIGINT_MAX)]
+AttemptNumber = Annotated[int, PathParam(ge=1, le=INTEGER_MAX)]
 
 
 class ExecutionEvent(_Model):
@@ -486,7 +495,7 @@ def create_router(
         status_code=201,
     )
     def start_execution(
-        protocol_id: int, who: Annotated[Principal, Depends(principal)]
+        protocol_id: ProtocolId, who: Annotated[Principal, Depends(principal)]
     ) -> ExecutionView:
         """Starts the Execution of an Approved Protocol in ``in_progress`` status, with its Audit
         Trail entry. Refused (409) unless the Protocol is Approved, and for a second Execution
@@ -521,7 +530,7 @@ def create_router(
         status_code=201,
     )
     def record_attempt(
-        execution_id: int,
+        execution_id: ExecutionId,
         requirement: str,
         body: RecordAttemptRequest,
         who: Annotated[Principal, Depends(principal)],
@@ -550,9 +559,9 @@ def create_router(
         status_code=201,
     )
     def correct_attempt(
-        execution_id: int,
+        execution_id: ExecutionId,
         requirement: str,
-        attempt_number: int,
+        attempt_number: AttemptNumber,
         body: CorrectAttemptRequest,
         who: Annotated[Principal, Depends(principal)],
     ) -> ExecutionView:
@@ -573,7 +582,7 @@ def create_router(
         status_code=201,
     )
     def retest_row(
-        execution_id: int,
+        execution_id: ExecutionId,
         requirement: str,
         body: RetestRowRequest,
         who: Annotated[Principal, Depends(principal)],
@@ -610,7 +619,7 @@ def create_router(
         status_code=201,
     )
     def open_manual_deviation(
-        execution_id: int,
+        execution_id: ExecutionId,
         body: OpenManualDeviationRequest,
         who: Annotated[Principal, Depends(principal)],
     ) -> ExecutionView:
@@ -629,8 +638,8 @@ def create_router(
         status_code=201,
     )
     def add_deviation_investigation(
-        execution_id: int,
-        deviation_id: int,
+        execution_id: ExecutionId,
+        deviation_id: DeviationId,
         body: InvestigationRequest,
         who: Annotated[Principal, Depends(principal)],
     ) -> ExecutionView:
@@ -649,8 +658,8 @@ def create_router(
         operation_id="submitDeviation",
     )
     def submit_deviation(
-        execution_id: int,
-        deviation_id: int,
+        execution_id: ExecutionId,
+        deviation_id: DeviationId,
         who: Annotated[Principal, Depends(principal)],
     ) -> ExecutionView:
         """Submits an ``open`` Deviation once an Investigation with a class is recorded."""
@@ -666,8 +675,8 @@ def create_router(
         operation_id="closeDeviation",
     )
     def close_deviation(
-        execution_id: int,
-        deviation_id: int,
+        execution_id: ExecutionId,
+        deviation_id: DeviationId,
         body: CloseDeviationRequest,
         who: Annotated[Principal, Depends(principal)],
     ) -> ExecutionView:
@@ -694,8 +703,8 @@ def create_router(
         operation_id="returnDeviation",
     )
     def return_deviation(
-        execution_id: int,
-        deviation_id: int,
+        execution_id: ExecutionId,
+        deviation_id: DeviationId,
         body: ReturnDeviationRequest,
         who: Annotated[Principal, Depends(principal)],
     ) -> ExecutionView:
@@ -715,9 +724,9 @@ def create_router(
         status_code=201,
     )
     def confirm_witness(
-        execution_id: int,
+        execution_id: ExecutionId,
         requirement: str,
-        attempt_number: int,
+        attempt_number: AttemptNumber,
         body: ConfirmWitnessRequest,
         who: Annotated[Principal, Depends(principal)],
     ) -> ExecutionView:
@@ -745,7 +754,7 @@ def create_router(
         operation_id="completeExecution",
     )
     def complete_execution(
-        execution_id: int,
+        execution_id: ExecutionId,
         who: Annotated[Principal, Depends(principal)],
     ) -> ExecutionView:
         """Completes an ``in_progress`` Execution once every Test Step row has a Result and every
@@ -826,7 +835,7 @@ def create_router(
         status_code=201,
     )
     def approve_qualification_report(
-        execution_id: int,
+        execution_id: ExecutionId,
         body: ApproveQualificationReportRequest,
         who: Annotated[Principal, Depends(principal)],
     ) -> QualificationReportView:
@@ -867,8 +876,8 @@ def create_router(
         responses={200: {"content": {"application/pdf": {}}}},
     )
     def download_qualification_report_pdf(
-        execution_id: int,
-        export_id: int,
+        execution_id: ExecutionId,
+        export_id: ExportId,
         who: Annotated[Principal, Depends(principal)],
     ) -> Response:
         """Re-renders and downloads a stored Qualification Report PDF (zero DB writes)."""

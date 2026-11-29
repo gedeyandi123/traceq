@@ -58,7 +58,7 @@ function back(runId: string, failed: ProtocolError | undefined): never {
 }
 
 function inlineResult(failed: ProtocolError | undefined): ProtocolFormActionState {
-  revalidatePath("/runs/[runId]", "layout");
+  revalidatePath("/runs/[runId]/protocol", "page");
   return failed ? { ok: false, error: failed } : { ok: true, submittedAt: Date.now() };
 }
 

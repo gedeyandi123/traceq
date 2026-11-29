@@ -8,6 +8,7 @@ import { currentSession } from "@/auth/session";
 import { RunShell } from "@/components/RunShell";
 import { signedOutPrompt } from "@/components/signedOutPrompt";
 import type { RunSidebarBadges } from "@/components/RunSidebar";
+import { pickClientMessages, RUN_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { LOCALE } from "@/i18n/request";
 import { fetchDecisionCounts, fetchExecution, fetchProtocol, fetchRounds, fetchRun } from "@/runs/fetchers";
 
@@ -64,8 +65,10 @@ export default async function RunWorkspaceLayout({
       : null,
   };
 
+  const clientMessages = pickClientMessages(allMessages, RUN_CLIENT_NAMESPACES);
+
   return (
-    <NextIntlClientProvider locale={LOCALE} messages={allMessages}>
+    <NextIntlClientProvider locale={LOCALE} messages={clientMessages}>
       <RunShell
         run={run}
         badges={badges}
