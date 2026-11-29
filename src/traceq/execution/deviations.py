@@ -387,13 +387,22 @@ def submit_deviation(
 
 
 def _check_close_sod(session: Session, actor: audit.Actor, dev: Deviation) -> None:
-    """4-way Separation of Duties (ADR 0013): closer must not be an Investigation author,
-    the Performer of any attempt at the linked Test Step, or the opener of a manual Deviation."""
+    """Separation of Duties (ADR 0013): closer must not be an Investigation author,
+    a submitter of the Deviation, the Performer of any attempt at the linked Test Step,
+    or the opener of a manual Deviation."""
     closer = (actor.subject, actor.issuer)
 
     if any((inv.actor.subject, inv.actor.issuer) == closer for inv in dev.investigations):
         raise lifecycle.Conflict(
             "Separation of Duties: an author of this Deviation's Investigation cannot close it"
+        )
+
+    if any(
+        ev.event == "submitted" and (ev.actor.subject, ev.actor.issuer) == closer
+        for ev in dev.events
+    ):
+        raise lifecycle.Conflict(
+            "Separation of Duties: the submitter of this Deviation cannot close it"
         )
 
     if dev.cause == "manual" and (dev.actor.subject, dev.actor.issuer) == closer:

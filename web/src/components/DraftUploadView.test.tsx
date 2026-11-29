@@ -243,10 +243,17 @@ test("polling backs off, and stops with a notice after the job deadline", async 
     });
     // Fixed 2 s polling would have made 30 calls in a minute.
     expect(fetchMock.mock.calls.length).toBeLessThan(15);
+    // At 31 minutes (1_860_000 ms), polling should still be active (deadline is 45 min / 2700 s).
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_800_000);
     });
-    expect(screen.getByRole("alert").textContent).toMatch(/Tidak ada kabar/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(900_000);
+    });
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toMatch(/Tidak ada kabar/);
+    expect(alert.textContent).toMatch(/45 menit/);
     const calls = fetchMock.mock.calls.length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(100_000);
@@ -326,7 +333,7 @@ test("a new upload after the polling deadline is polled again", async () => {
     vi.stubGlobal("fetch", fetchMock);
     view(initial([job({})]));
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_900_000);
+      await vi.advanceTimersByTimeAsync(2_800_000);
     });
     expect(screen.getByRole("alert").textContent).toMatch(/Tidak ada kabar/);
     const file = new File([new Uint8Array(10)], "d.pdf", { type: "application/pdf" });

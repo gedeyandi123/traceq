@@ -814,3 +814,34 @@ def test_a_reason_written_for_an_earlier_acceptance_does_not_count(
     assert checks(read(client, decider))["finding_reason_missing"][0] == 1
     reason(client, decider, protocol, finding, "accepted again, with a reason")
     assert checks(read(client, decider))["finding_reason_missing"][0] == 0
+
+
+def test_map_step_allowed_after_removing_edited_written_step(
+    client: TestClient, decider: dict[str, str], protocol: Any
+) -> None:
+    put_mapping(client, decider, protocol, "OQ-26", R030)
+    ps = proposals(client, decider)
+    step_prop = step_proposal(ps, "draft_step", "OQ-26")
+
+    r_edit = client.post(
+        f"/protocols/{protocol['id']}/drafts/{step_prop['id']}/edit",
+        headers=decider,
+        json={"reason": "clarified step", "test_step": STEP},
+    )
+    assert r_edit.status_code == 201, r_edit.text
+
+    # While the edited written Test Step is active, remapping is refused (409).
+    r_blocked = put_mapping(client, decider, protocol, "OQ-26", R026)
+    assert r_blocked.status_code == 409
+
+    # Removing the written Test Step clears the active written step so remapping succeeds.
+    r_remove = client.post(
+        f"/protocols/{protocol['id']}/test-steps/{R030}",
+        headers=decider,
+        json={"test_step": None},
+    )
+    assert r_remove.status_code == 201, r_remove.text
+
+    r_ok = put_mapping(client, decider, protocol, "OQ-26", R026)
+    assert r_ok.status_code == 200, r_ok.text
+    assert listing(r_ok.json())["OQ-26"]["requirement"] == R026

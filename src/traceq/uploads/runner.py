@@ -366,23 +366,27 @@ class PackageRunner:
             outcome: list[RunResult | Exception] = []
 
             def work() -> RunResult:
-                package = write_package(
-                    settings, job, pdf, settings.store / "packages" / str(job.id)
-                )
-                out = run(
-                    settings.corpus,
-                    runs,
-                    settings.recordings,
-                    settings.model,
-                    equipment=settings.equipment,
-                    live=meter,
-                    max_usd=float(job.reserved_usd),
-                    review_package=package,
-                    package_recordings=live_recordings(settings),
-                    package_recordings_reads=(settings.package_recordings,),
-                    draft_rev=job.rev,
-                )
-                return RunResult(str(out.metadata["run_id"]), float(out.metadata["live_cost_usd"]))
+                job_dir = settings.store / "packages" / str(job.id)
+                try:
+                    package = write_package(settings, job, pdf, job_dir)
+                    out = run(
+                        settings.corpus,
+                        runs,
+                        settings.recordings,
+                        settings.model,
+                        equipment=settings.equipment,
+                        live=meter,
+                        max_usd=float(job.reserved_usd),
+                        review_package=package,
+                        package_recordings=live_recordings(settings),
+                        package_recordings_reads=(settings.package_recordings,),
+                        draft_rev=job.rev,
+                    )
+                    return RunResult(
+                        str(out.metadata["run_id"]), float(out.metadata["live_cost_usd"])
+                    )
+                finally:
+                    shutil.rmtree(job_dir, ignore_errors=True)
 
             def target() -> None:
                 try:
@@ -644,137 +648,140 @@ class SubprocessRunner:
                 batch_sent=False,
             )
         job_dir = settings.store / "packages" / str(job.id)
-        job_dir.mkdir(parents=True, exist_ok=True)
-        if os.name != "nt":
-            os.chmod(job_dir, 0o700)
-        meter_path = job_dir / "meter.json"
-        result_path = job_dir / "result.json"
-        spec_path = job_dir / "spec.json"
-        output_log = job_dir / "output.log"
-        result_path.unlink(missing_ok=True)
-        write_json_atomic(meter_path, {"batch_sent": False, "cost_usd": 0.0})
-
-        live_enabled = (
-            settings.live is not None and job.reserved_usd > 0 and settings.budget_usd > 0
-        )
-        spec = {
-            "job": {
-                "id": job.id,
-                "rev": job.rev,
-                "sha256": job.sha256,
-                "size_bytes": job.size_bytes,
-                "pages": job.pages,
-                "reserved_usd": float(job.reserved_usd),
-            },
-            "pdf": str(pdf),
-            "runs": str(runs),
-            "package_dir": str(job_dir),
-            "meter_path": str(meter_path),
-            "result_path": str(result_path),
-            "live_enabled": live_enabled,
-            "settings": {
-                "equipment": settings.equipment,
-                "store": str(settings.store),
-                "corpus": str(settings.corpus),
-                "recordings": str(settings.recordings),
-                "package_recordings": str(settings.package_recordings),
-                "model": settings.model,
-                "budget_usd": settings.budget_usd,
-                "package_version": settings.package_version,
-                "language": settings.language,
-                "batch_deadline_seconds": settings.batch_deadline_seconds,
-            },
-        }
-        write_json_atomic(spec_path, spec, private=True)
-
-        proc: subprocess.Popen[Any] | None = None
-        with output_log.open("wb") as log_file, self._lock:
-            if self._closing:
-                raise RunFailed(
-                    RuntimeError("upload runner is shutting down"),
-                    cost_usd=0.0,
-                    batch_sent=False,
-                )
-            popen_kwargs: dict[str, Any] = {
-                "stdin": subprocess.DEVNULL,
-                "stdout": log_file,
-                "stderr": subprocess.STDOUT,
-                "env": _child_env(live_enabled),
-            }
-            if os.name == "nt":
-                popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-            else:
-                popen_kwargs["start_new_session"] = True
-            proc = subprocess.Popen([*self._command, str(spec_path)], **popen_kwargs)
-            self._active = proc
-
-        assert proc is not None
         try:
-            proc.wait(timeout=left)
-        except subprocess.TimeoutExpired as exc:
-            exited = _terminate_process_tree(proc, self._grace_seconds)
+            job_dir.mkdir(parents=True, exist_ok=True)
+            if os.name != "nt":
+                os.chmod(job_dir, 0o700)
+            meter_path = job_dir / "meter.json"
+            result_path = job_dir / "result.json"
+            spec_path = job_dir / "spec.json"
+            output_log = job_dir / "output.log"
+            result_path.unlink(missing_ok=True)
+            write_json_atomic(meter_path, {"batch_sent": False, "cost_usd": 0.0})
+
+            live_enabled = (
+                settings.live is not None and job.reserved_usd > 0 and settings.budget_usd > 0
+            )
+            spec = {
+                "job": {
+                    "id": job.id,
+                    "rev": job.rev,
+                    "sha256": job.sha256,
+                    "size_bytes": job.size_bytes,
+                    "pages": job.pages,
+                    "reserved_usd": float(job.reserved_usd),
+                },
+                "pdf": str(pdf),
+                "runs": str(runs),
+                "package_dir": str(job_dir),
+                "meter_path": str(meter_path),
+                "result_path": str(result_path),
+                "live_enabled": live_enabled,
+                "settings": {
+                    "equipment": settings.equipment,
+                    "store": str(settings.store),
+                    "corpus": str(settings.corpus),
+                    "recordings": str(settings.recordings),
+                    "package_recordings": str(settings.package_recordings),
+                    "model": settings.model,
+                    "budget_usd": settings.budget_usd,
+                    "package_version": settings.package_version,
+                    "language": settings.language,
+                    "batch_deadline_seconds": settings.batch_deadline_seconds,
+                },
+            }
+            write_json_atomic(spec_path, spec, private=True)
+
+            proc: subprocess.Popen[Any] | None = None
+            with output_log.open("wb") as log_file, self._lock:
+                if self._closing:
+                    raise RunFailed(
+                        RuntimeError("upload runner is shutting down"),
+                        cost_usd=0.0,
+                        batch_sent=False,
+                    )
+                popen_kwargs: dict[str, Any] = {
+                    "stdin": subprocess.DEVNULL,
+                    "stdout": log_file,
+                    "stderr": subprocess.STDOUT,
+                    "env": _child_env(live_enabled),
+                }
+                if os.name == "nt":
+                    popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+                else:
+                    popen_kwargs["start_new_session"] = True
+                proc = subprocess.Popen([*self._command, str(spec_path)], **popen_kwargs)
+                self._active = proc
+
+            assert proc is not None
+            try:
+                proc.wait(timeout=left)
+            except subprocess.TimeoutExpired as exc:
+                exited = _terminate_process_tree(proc, self._grace_seconds)
+                with self._lock:
+                    if self._active is proc:
+                        self._active = None
+                    if not exited:
+                        self._lingering.append(proc)
+                tail = _read_tail(output_log)
+                if tail:
+                    log.warning("upload job %s timed out; subprocess output:\n%s", job.id, tail)
+                batch_sent, cost_usd = _read_meter(meter_path)
+                raise RunFailed(
+                    TimeoutError(
+                        f"the upload job passed its deadline of {settings.job_deadline_seconds:g} s"
+                    ),
+                    cost_usd=cost_usd,
+                    batch_sent=batch_sent,
+                ) from exc
+
             with self._lock:
                 if self._active is proc:
                     self._active = None
-                if not exited:
-                    self._lingering.append(proc)
-            tail = _read_tail(output_log)
-            if tail:
-                log.warning("upload job %s timed out; subprocess output:\n%s", job.id, tail)
-            batch_sent, cost_usd = _read_meter(meter_path)
-            raise RunFailed(
-                TimeoutError(
-                    f"the upload job passed its deadline of {settings.job_deadline_seconds:g} s"
-                ),
-                cost_usd=cost_usd,
-                batch_sent=batch_sent,
-            ) from exc
 
-        with self._lock:
-            if self._active is proc:
-                self._active = None
+            try:
+                raw_res = json.loads(result_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                tail = _read_tail(output_log)
+                if tail:
+                    log.error(
+                        "upload job %s exited (%s) without result.json; subprocess output:\n%s",
+                        job.id,
+                        proc.returncode,
+                        tail,
+                    )
+                batch_sent, cost_usd = _read_meter(meter_path)
+                raise RunFailed(
+                    RuntimeError(f"upload subprocess exited with code {proc.returncode}"),
+                    cost_usd=cost_usd,
+                    batch_sent=batch_sent,
+                ) from exc
 
-        try:
-            raw_res = json.loads(result_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            tail = _read_tail(output_log)
-            if tail:
-                log.error(
-                    "upload job %s exited (%s) without result.json; subprocess output:\n%s",
-                    job.id,
-                    proc.returncode,
-                    tail,
+            if not isinstance(raw_res, dict):
+                batch_sent, cost_usd = _read_meter(meter_path)
+                raise RunFailed(
+                    RuntimeError("upload subprocess wrote an invalid result"),
+                    cost_usd=cost_usd,
+                    batch_sent=batch_sent,
                 )
-            batch_sent, cost_usd = _read_meter(meter_path)
-            raise RunFailed(
-                RuntimeError(f"upload subprocess exited with code {proc.returncode}"),
-                cost_usd=cost_usd,
-                batch_sent=batch_sent,
-            ) from exc
+            res = cast(dict[str, Any], raw_res)
+            if res.get("ok") is True:
+                return RunResult(str(res["run_id"]), float(res["live_cost_usd"]))
 
-        if not isinstance(raw_res, dict):
-            batch_sent, cost_usd = _read_meter(meter_path)
-            raise RunFailed(
-                RuntimeError("upload subprocess wrote an invalid result"),
-                cost_usd=cost_usd,
-                batch_sent=batch_sent,
+            tail = _read_tail(output_log)
+            if tail:
+                log.error("upload job %s failed in subprocess; output:\n%s", job.id, tail)
+            cause = _reconstruct_error(
+                str(res.get("error_type", "RuntimeError")),
+                str(res.get("error_message", "")),
             )
-        res = cast(dict[str, Any], raw_res)
-        if res.get("ok") is True:
-            return RunResult(str(res["run_id"]), float(res["live_cost_usd"]))
-
-        tail = _read_tail(output_log)
-        if tail:
-            log.error("upload job %s failed in subprocess; output:\n%s", job.id, tail)
-        cause = _reconstruct_error(
-            str(res.get("error_type", "RuntimeError")),
-            str(res.get("error_message", "")),
-        )
-        raise RunFailed(
-            cause,
-            cost_usd=float(res.get("cost_usd", 0.0)),
-            batch_sent=bool(res.get("batch_sent", True)),
-        )
+            raise RunFailed(
+                cause,
+                cost_usd=float(res.get("cost_usd", 0.0)),
+                batch_sent=bool(res.get("batch_sent", True)),
+            )
+        finally:
+            shutil.rmtree(job_dir, ignore_errors=True)
 
 
 def subprocess_runner(settings: UploadSettings, runs: Path) -> SubprocessRunner:

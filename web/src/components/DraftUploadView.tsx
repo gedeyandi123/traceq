@@ -13,8 +13,8 @@ import { Button, EmptyState } from "@/components/ui/ui";
 const POLL_MS = 2000;
 const MAX_POLL_MS = 30_000;
 const BACKOFF = 1.5;
-/** The server's upload job deadline (1800 s): past it no news will come. */
-const POLL_DEADLINE_MS = 1_800_000;
+/** The server's upload job deadline (2700 s / 45 min): past it no news will come. */
+const POLL_DEADLINE_MS = 2_700_000;
 const MAX_LOST_TICKS = 5;
 const TONES: Record<UploadJobView["status"], string> = {
   queued: "border-info-edge bg-info-soft text-info",

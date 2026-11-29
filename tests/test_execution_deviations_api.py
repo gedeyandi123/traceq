@@ -703,3 +703,44 @@ def test_deviation_mutations_audit_trail_old_value_and_reason(
 
     close_entry = next(e for e in all_entries if e.action == "deviation closed")
     assert close_entry.old_value == {"status": "submitted"}
+
+
+def test_close_sod_blocks_submitter(
+    client: TestClient,
+    decider: dict[str, str],
+    executor_b: dict[str, str],
+    approver: dict[str, str],
+    demo_issuer: DemoIssuer,
+) -> None:
+    dual = _exec_and_approve(demo_issuer, "dual-sub-001", "Eka Dual Submitter")
+    ex = _start_execution(client, decider, approver)
+    eid = ex["id"]
+
+    dev_id = client.post(
+        f"/executions/{eid}/deviations",
+        headers=decider,
+        json={"description": "Label printer misalignment"},
+    ).json()["deviations"][0]["id"]
+    client.post(
+        f"/executions/{eid}/deviations/{dev_id}/investigations",
+        headers=executor_b,
+        json={"investigation": "Realigned sensor", "deviation_class": "minor"},
+    )
+    sub = client.post(f"/executions/{eid}/deviations/{dev_id}/submit", headers=dual)
+    assert sub.status_code == 200, sub.text
+    dev = next(d for d in sub.json()["deviations"] if d["id"] == dev_id)
+
+    payload = {
+        "expected_event_id": dev["events"][-1]["id"],
+        "expected_investigation_version": dev["investigations"][-1]["version"],
+        "expected_content_hash": dev["closure_content_hash"],
+    }
+    r_sod = client.post(f"/executions/{eid}/deviations/{dev_id}/close", headers=dual, json=payload)
+    assert r_sod.status_code == 409
+    assert "submitter" in r_sod.json()["detail"].lower()
+
+    fresh_approver = _exec_and_approve(demo_issuer, "approver-sub-002", "Dewi Fresh")
+    r_ok = client.post(
+        f"/executions/{eid}/deviations/{dev_id}/close", headers=fresh_approver, json=payload
+    )
+    assert r_ok.status_code == 200, r_ok.text

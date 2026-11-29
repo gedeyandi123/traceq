@@ -152,7 +152,7 @@ test("mapping a draft step sends the one requirement chosen, and none chosen is 
   expect(mocks.put).toHaveBeenCalledTimes(1);
 });
 
-test("inline actions revalidate only the protocol page, not the run layout", async () => {
+test("inline actions revalidate the run layout so shell/sidebar blockers stay in sync", async () => {
   const { revalidatePath } = await import("next/cache");
   vi.mocked(revalidatePath).mockClear();
   mocks.put.mockResolvedValue(reply(200));
@@ -160,6 +160,6 @@ test("inline actions revalidate only the protocol page, not the run layout", asy
     { ok: false },
     form({ protocol_id: "7", step: "OQ-40", requirement: "URS-TP201-030" }),
   );
-  expect(revalidatePath).toHaveBeenCalledWith("/runs/[runId]/protocol", "page");
-  expect(revalidatePath).not.toHaveBeenCalledWith("/runs/[runId]", "layout");
+  expect(revalidatePath).toHaveBeenCalledWith("/runs/[runId]", "layout");
+  expect(revalidatePath).not.toHaveBeenCalledWith("/runs/[runId]/protocol", "page");
 });
