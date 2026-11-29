@@ -127,7 +127,7 @@ export function RequiredObservedUnit({
     const visibleEvidence = row.evidence.slice(0, 2);
     const extraEvidence = row.evidence.length > 2 ? row.evidence.length - 2 : 0;
     return (
-      <div className="grid grid-cols-1 gap-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] sm:items-center sm:gap-2">
+      <div className="grid grid-cols-1 gap-1 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)] sm:items-center sm:gap-2">
         <div className="min-w-0">
           <span
             className={`block truncate text-xs font-medium tabular-nums ${
@@ -154,14 +154,21 @@ export function RequiredObservedUnit({
                   <span
                     key={`${e.doc}/${e.step}`}
                     title={title}
-                    className={`inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${TONE_CHIP_CLASS[tone]}`}
+                    className={`inline-flex max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 rounded border px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${TONE_CHIP_CLASS[tone]}`}
                   >
-                    <ToneIcon tone={tone} />
-                    <span className="truncate">{`${stepLabel} · ${shortObserved(t, e)}`}</span>
+                    <span className="inline-flex min-w-0 items-center gap-1">
+                      <ToneIcon tone={tone} />
+                      <span className={isAmbiguousWarn ? "break-words" : "truncate"}>
+                        {`${stepLabel} · ${shortObserved(t, e)}`}
+                      </span>
+                    </span>
                     {isAmbiguousWarn && (
                       <>
-                        <span aria-hidden="true" className="shrink-0 text-[11px] font-semibold">
-                          · {t("ambiguousShort")}
+                        <span
+                          aria-hidden="true"
+                          className="shrink-0 rounded bg-warn/10 px-1 py-0 text-[11px] font-semibold"
+                        >
+                          {t("ambiguousShort")}
                         </span>
                         <span className="sr-only">{t("ambiguousConfirm")}</span>
                       </>

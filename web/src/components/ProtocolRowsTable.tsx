@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 
 import type { ProtocolRowView } from "@/api/client";
-import { DraftLabels, NotReviewedLabel } from "./DraftProtocolPanels";
+import { NotReviewedLabel } from "./DraftProtocolPanels";
 import { formatValue } from "./MatrixTable";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { CoverageStatusBadge, DecisionStateBadge, StageBadge } from "./ui/StatusBadge";
@@ -154,7 +154,6 @@ export function ProtocolRowsTable({
                         </span>
                       )}
                       {r.findings.some((f) => f.finding.label) && <NotReviewedLabel t={t} />}
-                      <DraftLabels t={t} />
                     </div>
                   )}
                   {r.blockers.map((b) => (

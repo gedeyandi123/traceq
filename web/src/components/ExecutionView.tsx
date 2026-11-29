@@ -1,9 +1,9 @@
 "use client";
 
-import { AlertCircle, ArrowRight, PlayCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRight, PlayCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 
 import type {
   AttemptView,
@@ -201,6 +201,10 @@ export function ExecutionViewPanel({
     initialDevId !== null ? "deviations" : "rows",
   );
   const [selectedReq, setSelectedReq] = useState<string | null>(initialWitnessReq);
+  const lastSelectedReqRef = useRef<string | null>(initialWitnessReq);
+  useEffect(() => {
+    if (selectedReq !== null) lastSelectedReqRef.current = selectedReq;
+  }, [selectedReq]);
   const [drawerTarget, setDrawerTarget] = useState<{
     requirement: string;
     mode: ResultDrawerMode;
@@ -335,13 +339,16 @@ export function ExecutionViewPanel({
               <TabsTrigger value="deviations">
                 <span>{t("tabs.deviations")}</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                  className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                     openDeviationsCount > 0
-                      ? "bg-warn-soft text-warn"
+                      ? "border border-fail-edge bg-fail-soft text-fail"
                       : "bg-sunken text-ink-muted"
                   }`}
                 >
-                  {execution.deviations.length}
+                  {openDeviationsCount > 0 && (
+                    <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{execution.deviations.length}</span>
                 </span>
               </TabsTrigger>
               <TabsTrigger value="history">
@@ -379,14 +386,6 @@ export function ExecutionViewPanel({
 
             <TabsContent value="history" className="space-y-4">
               <ExecutionStatusPanel t={t} when={when} execution={execution} />
-              {execution.frozen_copy && execution.copy_hash && (
-                <ExecutionFrozenCopyPanel
-                  t={t}
-                  when={when}
-                  frozenCopy={execution.frozen_copy}
-                  copyHash={execution.copy_hash}
-                />
-              )}
             </TabsContent>
           </Tabs>
 
@@ -412,6 +411,16 @@ export function ExecutionViewPanel({
             open={selectedRow !== null}
             onOpenChange={(open) => {
               if (!open) setSelectedReq(null);
+            }}
+            onCloseAutoFocus={(event) => {
+              const targetReq = lastSelectedReqRef.current;
+              if (!targetReq) return;
+              const rowEl = document.querySelector(`[data-testid="exec-row-${targetReq}"]`);
+              const btn = rowEl?.querySelector("button");
+              if (btn instanceof HTMLElement) {
+                event.preventDefault();
+                btn.focus();
+              }
             }}
             onRecord={() => {
               if (selectedRow) {

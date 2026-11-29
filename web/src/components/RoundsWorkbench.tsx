@@ -26,6 +26,7 @@ import { formatWhen } from "@/components/formatWhen";
 import { Alert } from "@/components/ui/Alert";
 import { CopyHashButton } from "@/components/ui/CopyHashButton";
 import { DirtyGuardBanner } from "@/components/ui/DirtyGuardBanner";
+import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
 import { FieldTextarea } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { RoundStatusBadge } from "@/components/ui/StatusBadge";
@@ -178,20 +179,48 @@ export function RoundsWorkbench({
 
   return (
     <div className="space-y-4">
-      <Tabs defaultValue="documents" className="w-full">
-        <TabsList aria-label={t("title")}>
-          <TabsTrigger value="documents">
-            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{t("tabs.documents")}</span>
-            <span className="rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted tabular-nums">
-              {docRows.length}
+      {currentRound && (
+        <div
+          data-testid="active-round-strip"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3.5 py-2 shadow-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-bold text-ink tabular-nums">
+              {t("currentRoundLabel", { number: currentRound.round_number })}
             </span>
-          </TabsTrigger>
+            <RoundStatusBadge status={currentRound.status} />
+            <span className="text-ink-muted tabular-nums">
+              {t("reviewRounds.openedAt", { when: formatWhen(when, currentRound.at) })}
+            </span>
+          </div>
+          {currentRound.status === "open" && canDecide && (
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => handleCloseModalChange(true)}
+            >
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t("reviewRounds.closeButton")}</span>
+            </Button>
+          )}
+        </div>
+      )}
+
+      <Tabs defaultValue="rounds" className="w-full">
+        <TabsList aria-label={t("title")}>
           <TabsTrigger value="rounds">
             <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t("tabs.rounds")}</span>
             <span className="rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted tabular-nums">
               {data.rounds.length}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value="documents">
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t("tabs.documents")}</span>
+            <span className="rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted tabular-nums">
+              {docRows.length}
             </span>
           </TabsTrigger>
           <TabsTrigger value="exports">
@@ -297,7 +326,11 @@ export function RoundsWorkbench({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-xs font-semibold text-accent no-underline hover:underline"
                       >
-                        <span>{t("documents.previewLink")}</span>
+                        <span>
+                          {!doc.doc_type || doc.doc_type.toLowerCase() === "risk_assessment"
+                            ? t("documents.previewDocument")
+                            : t("documents.previewLink")}
+                        </span>
                         <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                       </a>
                     </td>
@@ -318,25 +351,12 @@ export function RoundsWorkbench({
         </TabsContent>
 
         <TabsContent value="rounds" className="space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <SectionHeading
-              id="review-rounds"
-              title={t("reviewRounds.heading")}
-              count={data.rounds.length}
-              note={t("reviewRounds.note")}
-            />
-
-            {currentRound && currentRound.status === "open" && canDecide && (
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => handleCloseModalChange(true)}
-              >
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t("reviewRounds.closeButton")}</span>
-              </Button>
-            )}
-          </div>
+          <SectionHeading
+            id="review-rounds"
+            title={t("reviewRounds.heading")}
+            count={data.rounds.length}
+            note={t("reviewRounds.note")}
+          />
 
           {currentRound && currentRound.status === "open" && !canDecide && (
             <Alert tone="info">{t("reviewRounds.readOnlyNote")}</Alert>
@@ -503,10 +523,12 @@ export function RoundsWorkbench({
             )}
             {data.diff && data.diff.findings.some((f) => f.change !== "persisted") && (
               <div className="mt-3 rounded-lg border border-border bg-surface p-3.5 shadow-xs">
-                <h3 className="m-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
-                  {t("reviewRounds.diffFindingsListTitle")}
-                </h3>
-                <p className="m-0 mt-1 text-[11px] text-ink-muted">{t("reviewRounds.devOnly")}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="m-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                    {t("reviewRounds.diffFindingsListTitle")}
+                  </h3>
+                  <EvidenceLabelPill kind="devOnly">{t("reviewRounds.devOnly")}</EvidenceLabelPill>
+                </div>
                 <ul className="mt-2.5 mb-0 list-none space-y-1.5 p-0 text-xs">
                   {data.diff.findings
                     .filter((f) => f.change !== "persisted")

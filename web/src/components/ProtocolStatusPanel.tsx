@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { ProtocolEvent, ProtocolView } from "@/api/client";
 import type { SigningAuthState } from "@/auth/session";
 import type { ApprovalControls, ProtocolControls, ProtocolError } from "./AssembledProtocolView";
+import { DraftLabels } from "./DraftProtocolPanels";
 import { useSigningDialog } from "./useSigningDialog";
 import { ElectronicSignatureDialog } from "./ElectronicSignatureDialog";
 import { formatWhen } from "./formatWhen";
@@ -28,6 +29,7 @@ export function StartForm({
   action,
   again,
   hasDraft = false,
+  centered = false,
 }: {
   t: T;
   runId: string;
@@ -35,10 +37,13 @@ export function StartForm({
   again: boolean;
   /** The run read a Protocol Draft: the Protocol may start from it instead. */
   hasDraft?: boolean;
+  centered?: boolean;
 }) {
   if (action === null) return null;
   return (
-    <div className="flex flex-wrap items-start gap-3">
+    <div
+      className={`flex flex-wrap items-start gap-3 ${centered ? "justify-center" : ""}`.trim()}
+    >
       <form action={action.start}>
         <input type="hidden" name="run_id" value={runId} />
         <SubmitButton variant={hasDraft ? "soft" : "primary"}>
@@ -46,10 +51,14 @@ export function StartForm({
         </SubmitButton>
       </form>
       {hasDraft && (
-        <form action={action.start} className="space-y-1">
+        <form
+          action={action.start}
+          className={`flex flex-col space-y-1.5 ${centered ? "items-center" : "items-start"}`}
+        >
           <input type="hidden" name="run_id" value={runId} />
           <input type="hidden" name="from_draft" value="true" />
           <SubmitButton variant="primary">{t("draftFlow.start")}</SubmitButton>
+          <DraftLabels t={t} />
           <p className="m-0 max-w-md text-[11px] text-ink-muted">{t("draftFlow.startNote")}</p>
         </form>
       )}

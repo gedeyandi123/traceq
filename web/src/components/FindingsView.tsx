@@ -67,12 +67,10 @@ export function FindingsView({
   findings,
   runId,
   decisions,
-  hasReviewPackage = false,
 }: {
   findings: Findings;
   runId: string;
   decisions: DecisionView;
-  hasReviewPackage?: boolean;
 }) {
   const t = useTranslations("findings");
   const td = useTranslations("decisions");
@@ -408,7 +406,7 @@ export function FindingsView({
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                       <div className="space-y-1">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-pass-edge bg-pass-soft px-2 py-0.5 text-[11px] font-semibold text-pass">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
                           <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                           <span>{t("badges.rule")}</span>
                         </span>

@@ -1,12 +1,13 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { CheckCircle2, Clock, Loader2, Upload, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { DraftUploads, UploadJobView } from "@/api/client";
 import { Alert } from "@/components/ui/Alert";
+import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
 import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
 import { Button, EmptyState } from "@/components/ui/ui";
 
@@ -50,6 +51,19 @@ function problemOf(status: number): Problem {
 
 function megabytes(bytes: number): string {
   return String(Math.round(bytes / (1024 * 1024)));
+}
+
+function JobStatusIcon({ status }: { status: UploadJobView["status"] }) {
+  switch (status) {
+    case "queued":
+      return <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />;
+    case "running":
+      return <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />;
+    case "succeeded":
+      return <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />;
+    case "failed":
+      return <XCircle className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  }
 }
 
 /** Upload of a Protocol Draft PDF and the progress of the runs it starts. Mode Cloud sends
@@ -225,7 +239,9 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
         </Button>
       </form>
 
-      <p className="m-0 text-[11px] text-ink-muted">{t("devOnly")}</p>
+      <div>
+        <EvidenceLabelPill kind="devOnly">{t("devOnly")}</EvidenceLabelPill>
+      </div>
 
       {problem !== null && (
         <Alert tone="fail" role="alert" title={t(`problem.${problem.kind}`)} />
@@ -267,9 +283,10 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
                   </td>
                   <td className="px-4 py-3 text-xs">
                     <span
-                      className={`inline-flex rounded-full border px-2 py-0.5 font-semibold ${TONES[j.status]}`}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${TONES[j.status]}`}
                     >
-                      {t(`status.${j.status}`)}
+                      <JobStatusIcon status={j.status} />
+                      <span>{t(`status.${j.status}`)}</span>
                     </span>
                   </td>
                   <td className="px-4 py-3 text-xs">

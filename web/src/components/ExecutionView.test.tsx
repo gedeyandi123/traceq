@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 
@@ -985,4 +985,71 @@ test("ExecutionResultDrawer controls use WCAG 1.4.11 border-input-border rather 
     expect(el.className).toContain("border-input-border");
     expect(el.className).not.toContain("border-border-strong");
   }
+});
+
+test("completed Execution renders frozen copy once (no duplicate in history tab), checklist collapses with icons, limits avoids heading in summary, and closing row drawer restores focus", async () => {
+  const user = userEvent.setup();
+  const noop = async () => ({ ok: true });
+
+  // 1. Collapsible checklist + icon indicators + ExecutionLimits structure + focus restoration
+  const inProgressEx = executionFixture();
+  const { container, unmount } = renderExecution(inProgressEx, approved, true);
+  const checklist = screen.getByRole("region", { name: "Daftar periksa penyelesaian eksekusi" });
+  expect(checklist.querySelectorAll("span.rounded-full.h-2.w-2")).toHaveLength(0);
+  expect(within(checklist).getByText("Baris langkah uji tanpa hasil (1)")).toBeDefined();
+
+  await user.click(within(checklist).getByRole("button", { name: "Ringkas" }));
+  expect(within(checklist).queryByText("Baris langkah uji tanpa hasil (1)")).toBeNull();
+  await user.click(within(checklist).getByRole("button", { name: "Rincian" }));
+  expect(within(checklist).getByText("Baris langkah uji tanpa hasil (1)")).toBeDefined();
+
+  // ExecutionLimits does not nest <h2> inside <summary>
+  expect(container.querySelector("summary h2")).toBeNull();
+
+  // Closing ExecutionRowDrawer restores focus to the row trigger button
+  const rowBtn = within(screen.getByTestId("exec-row-URS-TP201-002")).getByRole("button", {
+    name: "URS-TP201-002",
+  });
+  await user.click(rowBtn);
+  const drawer = await screen.findByRole("dialog", { name: "URS-TP201-002" });
+  await user.click(within(drawer).getByRole("button", { name: "Tutup panel" }));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(rowBtn);
+  });
+  unmount();
+
+  // 2. Completed Execution has only one #execution-frozen-copy even when History tab is active
+  const completedEx = executionFixture();
+  completedEx.status = "completed";
+  completedEx.copy_hash = "f".repeat(64);
+  completedEx.frozen_copy = {
+    execution_id: completedEx.id,
+    protocol_id: completedEx.protocol_id,
+    equipment: completedEx.equipment,
+    run_id: completedEx.run_id,
+    submission_event_id: completedEx.submission_event_id,
+    submission_hash: completedEx.submission_hash,
+    completed_event_id: 2,
+    completed_at: "2026-11-24T12:00:00Z",
+    completer: {
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu Kartika Sari",
+    },
+    rows: [],
+    deviations: [],
+  };
+  const { container: completedContainer } = render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <ExecutionViewPanel
+        execution={completedEx}
+        protocol={approved}
+        runId={RUN_ID}
+        startAction={null}
+        completeAction={noop}
+      />
+    </NextIntlClientProvider>,
+  );
+  await user.click(screen.getByRole("tab", { name: /Riwayat & salinan/ }));
+  expect(completedContainer.querySelectorAll("#execution-frozen-copy")).toHaveLength(1);
 });

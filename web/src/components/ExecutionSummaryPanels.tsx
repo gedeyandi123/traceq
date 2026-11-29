@@ -4,6 +4,7 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   History as HistoryIcon,
   Lock,
 } from "lucide-react";
@@ -108,6 +109,7 @@ export function CompletionChecklistPanel({
   onSelectDeviation?: (deviationNumber: number) => void;
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [showAllRows, setShowAllRows] = useState(false);
   const [state, formAction] = useActionState(async (prev: ExecutionActionState, fd: FormData) => {
     if (!completeAction) return prev;
@@ -142,39 +144,54 @@ export function CompletionChecklistPanel({
           </div>
         </div>
 
-        {completeAction !== null && (
-          <>
-            <Button
-              type="button"
-              variant="primary"
-              disabled={blockers.blocked}
-              onClick={() => setConfirmOpen(true)}
-            >
-              {t("completion.completeButton")}
-            </Button>
-            <Modal
-              open={confirmOpen}
-              onOpenChange={setConfirmOpen}
-              size="sm"
-              title={t("completion.completeButton")}
-              description={t("completeModalDesc")}
-            >
-              <form action={formAction} className="space-y-3">
-                <input type="hidden" name="execution_id" value={executionId} />
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmOpen(false)}
-                    className="cursor-pointer rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sunken"
-                  >
-                    {t("cancel")}
-                  </button>
-                  <SubmitButton variant="primary">{t("completion.completeButton")}</SubmitButton>
-                </div>
-              </form>
-            </Modal>
-          </>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed((c) => !c)}
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-ink-muted hover:bg-sunken hover:text-ink"
+          >
+            <span>{t(collapsed ? "completion.expand" : "completion.collapse")}</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${collapsed ? "" : "rotate-180"}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {completeAction !== null && (
+            <>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={blockers.blocked}
+                onClick={() => setConfirmOpen(true)}
+              >
+                {t("completion.completeButton")}
+              </Button>
+              <Modal
+                open={confirmOpen}
+                onOpenChange={setConfirmOpen}
+                size="sm"
+                title={t("completion.completeButton")}
+                description={t("completeModalDesc")}
+              >
+                <form action={formAction} className="space-y-3">
+                  <input type="hidden" name="execution_id" value={executionId} />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmOpen(false)}
+                      className="cursor-pointer rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sunken"
+                    >
+                      {t("cancel")}
+                    </button>
+                    <SubmitButton variant="primary">{t("completion.completeButton")}</SubmitButton>
+                  </div>
+                </form>
+              </Modal>
+            </>
+          )}
+        </div>
       </div>
 
       {!state.ok && state.error && (
@@ -187,145 +204,144 @@ export function CompletionChecklistPanel({
         </div>
       )}
 
-      <ul className="m-0 list-none space-y-2 border-t border-border p-0 pt-3 text-xs">
-        <li className="space-y-1">
-          <div className="flex items-center gap-2 font-semibold text-ink tabular-nums">
-            <span
-              className={`inline-block h-2 w-2 rounded-full ${
-                blockers.rows_without_result.count > 0 ? "bg-warn" : "bg-pass"
-              }`}
-              aria-hidden="true"
-            />
-            <span>
-              {t("completion.rowsWithoutResult", {
-                count: blockers.rows_without_result.count,
-              })}
-            </span>
-          </div>
-          {blockers.rows_without_result.count === 0 ? (
-            <p className="m-0 pl-4 text-ink-muted">{t("completion.rowsWithoutResultNone")}</p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5 pl-4">
-              {visibleReqs.map((req) =>
-                onSelectRow ? (
-                  <button
-                    key={req}
-                    type="button"
-                    onClick={() => onSelectRow(req)}
-                    className="cursor-pointer rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums hover:bg-warn-edge/30"
-                  >
-                    {req}
-                  </button>
-                ) : (
-                  <span
-                    key={req}
-                    className="rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums"
-                  >
-                    {req}
-                  </span>
-                ),
+      {!collapsed && (
+        <ul className="m-0 list-none space-y-2 border-t border-border p-0 pt-3 text-xs">
+          <li className="space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold text-ink tabular-nums">
+              {blockers.rows_without_result.count > 0 ? (
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-pass" aria-hidden="true" />
               )}
-              {hiddenReqCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllRows(true)}
-                  className="cursor-pointer rounded border border-border bg-sunken px-2 py-0.5 text-[11px] font-semibold text-ink-muted hover:text-ink tabular-nums"
-                >
-                  {t("moreBlockers", { count: hiddenReqCount })}
-                </button>
-              )}
+              <span>
+                {t("completion.rowsWithoutResult", {
+                  count: blockers.rows_without_result.count,
+                })}
+              </span>
             </div>
-          )}
-        </li>
+            {blockers.rows_without_result.count === 0 ? (
+              <p className="m-0 pl-5 text-ink-muted">{t("completion.rowsWithoutResultNone")}</p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5 pl-5">
+                {visibleReqs.map((req) =>
+                  onSelectRow ? (
+                    <button
+                      key={req}
+                      type="button"
+                      onClick={() => onSelectRow(req)}
+                      className="cursor-pointer rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums hover:bg-warn-edge/30"
+                    >
+                      {req}
+                    </button>
+                  ) : (
+                    <span
+                      key={req}
+                      className="rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums"
+                    >
+                      {req}
+                    </span>
+                  ),
+                )}
+                {hiddenReqCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllRows(true)}
+                    className="cursor-pointer rounded border border-border bg-sunken px-2 py-0.5 text-[11px] font-semibold text-ink-muted hover:text-ink tabular-nums"
+                  >
+                    {t("moreBlockers", { count: hiddenReqCount })}
+                  </button>
+                )}
+              </div>
+            )}
+          </li>
 
-        <li className="space-y-1">
-          <div className="flex items-center gap-2 font-semibold text-ink tabular-nums">
-            <span
-              className={`inline-block h-2 w-2 rounded-full ${
-                blockers.open_deviations.count > 0 ? "bg-warn" : "bg-pass"
-              }`}
-              aria-hidden="true"
-            />
-            <span>
-              {t("completion.openDeviations", {
-                count: blockers.open_deviations.count,
-              })}
-            </span>
-          </div>
-          {blockers.open_deviations.count === 0 ? (
-            <p className="m-0 pl-4 text-ink-muted">{t("completion.openDeviationsNone")}</p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5 pl-4">
-              {blockers.open_deviations.items.map((d) =>
-                onSelectDeviation ? (
-                  <button
-                    key={d.deviation_number}
-                    type="button"
-                    onClick={() => onSelectDeviation(d.deviation_number)}
-                    className="cursor-pointer rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums hover:bg-warn-edge/30"
-                  >
-                    {t("completion.deviationItem", {
-                      number: d.deviation_number,
-                      status: t(`completion.deviationStatuses.${d.status}`),
-                    })}
-                  </button>
-                ) : (
-                  <span
-                    key={d.deviation_number}
-                    className="rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums"
-                  >
-                    {t("completion.deviationItem", {
-                      number: d.deviation_number,
-                      status: t(`completion.deviationStatuses.${d.status}`),
-                    })}
-                  </span>
-                ),
+          <li className="space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold text-ink tabular-nums">
+              {blockers.open_deviations.count > 0 ? (
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-pass" aria-hidden="true" />
               )}
+              <span>
+                {t("completion.openDeviations", {
+                  count: blockers.open_deviations.count,
+                })}
+              </span>
             </div>
-          )}
-        </li>
+            {blockers.open_deviations.count === 0 ? (
+              <p className="m-0 pl-5 text-ink-muted">{t("completion.openDeviationsNone")}</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 pl-5">
+                {blockers.open_deviations.items.map((d) =>
+                  onSelectDeviation ? (
+                    <button
+                      key={d.deviation_number}
+                      type="button"
+                      onClick={() => onSelectDeviation(d.deviation_number)}
+                      className="cursor-pointer rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums hover:bg-warn-edge/30"
+                    >
+                      {t("completion.deviationItem", {
+                        number: d.deviation_number,
+                        status: t(`completion.deviationStatuses.${d.status}`),
+                      })}
+                    </button>
+                  ) : (
+                    <span
+                      key={d.deviation_number}
+                      className="rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums"
+                    >
+                      {t("completion.deviationItem", {
+                        number: d.deviation_number,
+                        status: t(`completion.deviationStatuses.${d.status}`),
+                      })}
+                    </span>
+                  ),
+                )}
+              </div>
+            )}
+          </li>
 
-        <li className="space-y-1">
-          <div className="flex items-center gap-2 font-semibold text-ink tabular-nums">
-            <span
-              className={`inline-block h-2 w-2 rounded-full ${
-                blockers.unconfirmed_witness_rows.count > 0 ? "bg-warn" : "bg-pass"
-              }`}
-              aria-hidden="true"
-            />
-            <span>
-              {t("completion.unconfirmedWitness", {
-                count: blockers.unconfirmed_witness_rows.count,
-              })}
-            </span>
-          </div>
-          {blockers.unconfirmed_witness_rows.count === 0 ? (
-            <p className="m-0 pl-4 text-ink-muted">{t("completion.unconfirmedWitnessNone")}</p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5 pl-4">
-              {blockers.unconfirmed_witness_rows.requirements.map((req) =>
-                onSelectRow ? (
-                  <button
-                    key={req}
-                    type="button"
-                    onClick={() => onSelectRow(req)}
-                    className="cursor-pointer rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums hover:bg-warn-edge/30"
-                  >
-                    {req}
-                  </button>
-                ) : (
-                  <span
-                    key={req}
-                    className="rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums"
-                  >
-                    {req}
-                  </span>
-                ),
+          <li className="space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold text-ink tabular-nums">
+              {blockers.unconfirmed_witness_rows.count > 0 ? (
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-pass" aria-hidden="true" />
               )}
+              <span>
+                {t("completion.unconfirmedWitness", {
+                  count: blockers.unconfirmed_witness_rows.count,
+                })}
+              </span>
             </div>
-          )}
-        </li>
-      </ul>
+            {blockers.unconfirmed_witness_rows.count === 0 ? (
+              <p className="m-0 pl-5 text-ink-muted">{t("completion.unconfirmedWitnessNone")}</p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5 pl-5">
+                {blockers.unconfirmed_witness_rows.requirements.map((req) =>
+                  onSelectRow ? (
+                    <button
+                      key={req}
+                      type="button"
+                      onClick={() => onSelectRow(req)}
+                      className="cursor-pointer rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums hover:bg-warn-edge/30"
+                    >
+                      {req}
+                    </button>
+                  ) : (
+                    <span
+                      key={req}
+                      className="rounded border border-warn-edge bg-warn-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-warn tabular-nums"
+                    >
+                      {req}
+                    </span>
+                  ),
+                )}
+              </div>
+            )}
+          </li>
+        </ul>
+      )}
     </section>
   );
 }
@@ -381,16 +397,31 @@ export function ExecutionFrozenCopyPanel({
 }
 
 export function ExecutionLimits({ t }: { t: T }) {
+  const [open, setOpen] = useState(false);
   return (
-    <details className="rounded-lg border border-border bg-surface px-4 py-2.5 text-xs">
-      <summary className="font-semibold text-ink-muted hover:text-ink">
-        <h2 className="m-0 inline text-xs font-semibold">{t("limitsTitle")}</h2>
-      </summary>
-      <ul className="mt-2 mb-0 list-disc space-y-1 pl-5 text-ink-muted">
+    <section
+      aria-labelledby="execution-limits"
+      className="rounded-lg border border-border bg-surface px-4 py-2.5 text-xs"
+    >
+      <h2 id="execution-limits" className="m-0 text-xs font-semibold">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-xs font-semibold text-ink-muted hover:text-ink"
+        >
+          <span>{t("limitsTitle")}</span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
+      </h2>
+      <ul hidden={!open} className="mt-2 mb-0 list-disc space-y-1 pl-5 text-ink-muted">
         {LIMIT_KEYS.map((key) => (
           <li key={key}>{t(`limits.${key}`)}</li>
         ))}
       </ul>
-    </details>
+    </section>
   );
 }

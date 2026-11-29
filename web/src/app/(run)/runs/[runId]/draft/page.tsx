@@ -6,7 +6,8 @@ import { notFound } from "next/navigation";
 import { api } from "@/api/client";
 import { bearerHeaders } from "@/auth/session";
 import { ProtocolDraftView } from "@/components/ProtocolDraftView";
-import { EmptyState } from "@/components/ui/ui";
+import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
+import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { decisionError, loadDecisions } from "@/decisions/load";
 import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
@@ -46,15 +47,20 @@ export default async function DraftPage({
   const selected = typeof query.selected === "string" && query.selected.trim() !== "" ? query.selected : null;
   const signInHref = `/signin?next=${encodeURIComponent(`/runs/${encodeURIComponent(runId)}/draft`)}`;
   const heading = (
-    <div>
-      <h1 className="m-0 text-lg font-bold text-ink">{t("title")}</h1>
-      <p className="mt-0.5 mb-0 text-xs text-ink-muted">{t("intro")}</p>
-      <p className="mt-1 mb-0 text-[11px] text-ink-muted">{t("devOnly")}</p>
-    </div>
+    <PageHeader
+      size="run"
+      title={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span>{t("title")}</span>
+          <EvidenceLabelPill kind="devOnly">{t("devOnly")}</EvidenceLabelPill>
+        </span>
+      }
+      lead={t("intro")}
+    />
   );
   if (decisions.access.mode === "readOnly" && decisions.access.why === "signedOut") {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         {heading}
         <EmptyState title={t("signedOut")}>
           <p className="m-0 mb-3">{t("signedOutBody")}</p>
@@ -71,7 +77,7 @@ export default async function DraftPage({
   if (draft?.response.status === 404) notFound();
   if (!draft?.data) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         {heading}
         <EmptyState title={t("unavailable")}>{t("unavailableBody")}</EmptyState>
       </div>
@@ -79,7 +85,7 @@ export default async function DraftPage({
   }
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.draft}>
-      <div className="space-y-4">
+      <div className="space-y-3">
         {heading}
         <ProtocolDraftView
           draft={draft.data}

@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { Cite, DraftFindingView, DraftTestStep, ProtocolDraftView as Draft } from "@/api/client";
 import type { DecisionView } from "@/components/Decisions";
 import { FindingDecisionPanel } from "@/components/FindingDecisionPanel";
+import { formatStepLabel } from "@/components/RequiredObservedUnit";
 import { DirtyGuardBanner } from "@/components/ui/DirtyGuardBanner";
 import { Drawer } from "@/components/ui/Drawer";
 import { DrawerNavHeader } from "@/components/ui/DrawerNavHeader";
@@ -144,7 +145,7 @@ function DrawerComparators({
         return (
           <li key={`${d.doc}/${d.rev}`} className="rounded-md border border-border bg-sunken p-2.5 text-xs">
             <div className="font-semibold text-ink">
-              {t(`vendorKinds.${d.kind}`)} {d.doc}:
+              {formatStepLabel(t(`vendorKinds.${d.kind}`), d.doc)}:
             </div>
             {has ? (
               <Facts step={step} of={same(d)} runId={runId} />
@@ -157,7 +158,7 @@ function DrawerComparators({
       {others.map((c) => (
         <li key={`${c.doc}/${c.rev}`} className="rounded-md border border-border bg-sunken p-2.5 text-xs">
           <div className="font-semibold text-ink">
-            {t(`comparatorKinds.${c.kind}`)} {c.doc}:
+            {formatStepLabel(t(`comparatorKinds.${c.kind}`), c.doc)}:
           </div>
           <Facts step={step} of={same(c)} runId={runId} />
         </li>
@@ -183,6 +184,7 @@ export function DraftStepDrawer({
   onDirtyChange,
   onDiscardAndProceed,
   onCancelProceed,
+  onCloseAutoFocus,
 }: {
   step: DraftTestStep | null;
   findings: readonly DraftFindingView[];
@@ -200,12 +202,13 @@ export function DraftStepDrawer({
   onDirtyChange: (dirty: boolean) => void;
   onDiscardAndProceed: () => void;
   onCancelProceed: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const t = useTranslations("draft");
 
   if (!step) {
     return (
-      <Drawer open={false} onOpenChange={() => {}} title="">
+      <Drawer open={false} onOpenChange={() => {}} onCloseAutoFocus={onCloseAutoFocus} title="">
         {null}
       </Drawer>
     );
@@ -217,6 +220,7 @@ export function DraftStepDrawer({
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={step.id}
       description={
         step.requirements.length > 0

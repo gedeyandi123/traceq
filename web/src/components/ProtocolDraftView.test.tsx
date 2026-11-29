@@ -108,21 +108,25 @@ test("lists every Test Step in draft order with clickable draft PDF citations an
   }
 });
 
-test("shows, per vendor document, the facts for the step's requirement or none", () => {
+test("shows, per vendor document, deduplicated labels and compacts empty vendor docs onto one muted line", () => {
   renderDraft(imported);
   const [first, second] = stepRows();
   const docs = (row: HTMLElement) =>
-    Array.from(row.querySelectorAll("[data-vendor-doc]")).map((li) => li.textContent);
+    Array.from(row.querySelectorAll("[data-vendor-doc]")).map((el) => el.textContent);
   expect(docs(first!)).toEqual([
-    "Datasheet DS-TP201: tidak ada",
-    expect.stringMatching(/^FAT FAT-TP201-M: FAT-M-02: 102 kN/),
-    "SAT SAT-TP201: tidak ada",
+    expect.stringMatching(/^FAT-TP201-M: FAT-M-02: 102 kN/),
+    "Datasheet DS-TP201",
+    " · SAT-TP201",
   ]);
-  expect(docs(second!)).toEqual([
-    "Datasheet DS-TP201: tidak ada",
-    "FAT FAT-TP201-M: tidak ada",
-    "SAT SAT-TP201: tidak ada",
-  ]);
+  expect(first!.textContent).not.toContain("FAT FAT-TP201-M");
+  expect(first!.textContent).not.toContain("SAT SAT-TP201");
+  expect(within(first!).getByText("Datasheet DS-TP201").closest("li")?.textContent).toBe(
+    "Datasheet DS-TP201 · SAT-TP201: tidak ada",
+  );
+  expect(docs(second!)).toEqual(["Datasheet DS-TP201", " · FAT-TP201-M", " · SAT-TP201"]);
+  expect(within(second!).getByText("Datasheet DS-TP201").closest("li")?.textContent).toBe(
+    "Datasheet DS-TP201 · FAT-TP201-M · SAT-TP201: tidak ada",
+  );
 });
 
 test("a Test Step whose reading was dropped is listed in draft order and filterable via Tidak terbaca", () => {
@@ -257,6 +261,19 @@ test("a run not imported shows the findings without decision state", async () =>
   const findingsSection = within(dialog).getByRole("heading", { name: "Temuan" }).closest("section")!;
   const findingDraftCite = within(findingsSection).getByRole("button", { name: "OQ-TP201 rev 0, hlm. 2" });
   expect(findingDraftCite.getAttribute("title")).toBe("OQ-03 Kebisingan maks. 65 dB(A)");
+});
+
+test("J/K shortcuts navigate steps and closing the Drawer restores focus to the step trigger", async () => {
+  renderDraft(imported);
+  fireEvent.keyDown(window, { key: "j" });
+  const dialog = await screen.findByRole("dialog", { name: "OQ-01" });
+  fireEvent.keyDown(window, { key: "j" });
+  const secondDialog = await screen.findByRole("dialog", { name: "OQ-02" });
+  fireEvent.click(within(secondDialog).getByRole("button", { name: "Tutup panel" }));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "OQ-02" }));
+  });
+  expect(dialog).toBeDefined();
 });
 
 test("J/K shortcuts do nothing while a modal dialog is open (#349)", () => {

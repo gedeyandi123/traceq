@@ -121,6 +121,7 @@ export function ProtocolRowDrawer({
   onDirtyChange,
   onDiscardAndProceed,
   onCancelProceed,
+  onCloseAutoFocus,
 }: {
   row: ProtocolRowView | null;
   runId: string;
@@ -137,13 +138,14 @@ export function ProtocolRowDrawer({
   onDirtyChange: (dirty: boolean) => void;
   onDiscardAndProceed: () => void;
   onCancelProceed: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const t = useTranslations("protocol");
   const m = useTranslations("matrix");
 
   if (!row) {
     return (
-      <Drawer open={false} onOpenChange={() => {}} title="">
+      <Drawer open={false} onOpenChange={() => {}} onCloseAutoFocus={onCloseAutoFocus} title="">
         {null}
       </Drawer>
     );
@@ -158,6 +160,7 @@ export function ProtocolRowDrawer({
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={row.requirement}
       description={t(`kinds.${row.kind}`)}
       headerExtra={
