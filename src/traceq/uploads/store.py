@@ -474,6 +474,17 @@ def for_equipment(session: Session, equipment: str, limit: int = LIST_LIMIT) -> 
     return [_job(m) for m in rows]
 
 
+def count_for_equipment(session: Session, equipment: str) -> int:
+    """How many uploads the Equipment has in all: ``for_equipment`` lists at most ``limit`` of
+    them, so a caller compares the two to tell it was cut."""
+    return int(
+        session.execute(
+            text("SELECT count(*) FROM upload_jobs WHERE equipment = :equipment"),
+            {"equipment": equipment},
+        ).scalar_one()
+    )
+
+
 def budget(session: Session) -> tuple[Decimal, Decimal]:
     """``(reserved, spent)`` of the ledger."""
     m = (

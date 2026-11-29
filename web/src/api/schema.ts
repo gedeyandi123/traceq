@@ -1808,6 +1808,10 @@ export interface components {
             cloud_notice: string;
             /** Jobs */
             jobs: components["schemas"]["UploadJobView"][];
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
         };
         /**
          * DraftedTestStep

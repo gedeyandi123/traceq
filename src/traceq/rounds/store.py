@@ -25,6 +25,7 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Session
 
 from traceq import audit
+from traceq.db.draft_revisions import DOCUMENT_VERSIONS
 from traceq.db.locks import lock_equipment
 from traceq.proposals import decisions
 from traceq.proposals.store import (
@@ -74,24 +75,6 @@ _ROUND_LOCK_NS = 6
 _FINDING_KINDS = ("check", "ai", "draft")
 
 _META = MetaData()
-DOCUMENT_VERSIONS = Table(
-    "document_versions",
-    _META,
-    Column("id", BigInteger, primary_key=True),
-    Column("equipment", Text),
-    Column("doc_id", Text),
-    Column("rev", Integer),
-    Column("doc_type", Text),
-    Column("source", Text),
-    Column("sha256", Text),
-    Column("first_seen_run_id", Text),
-    Column("at", DateTime(timezone=True)),
-    Column("subject", Text),
-    Column("issuer", Text),
-    Column("name", Text),
-)
-"""``subject``, ``issuer`` and ``name``: who registered the version, by the import that first
-read it (migration 0024); NULL on a row registered before."""
 REVIEW_ROUNDS = Table(
     "review_rounds",
     _META,
@@ -285,19 +268,6 @@ def _extract_documents(run: RunFiles) -> list[dict[str, Any]]:
             {**drafted, "doc_type": "protocol_draft", "source": "review_package_draft"},
         )
     return rows
-
-
-def latest_draft_revision(session: Session, equipment: str, doc_id: str) -> int | None:
-    """The highest revision of the Protocol Draft ``doc_id`` that an imported run registered
-    for the Equipment; ``None`` when none is registered."""
-    latest = session.execute(
-        select(func.max(DOCUMENT_VERSIONS.c.rev)).where(
-            DOCUMENT_VERSIONS.c.equipment == equipment,
-            DOCUMENT_VERSIONS.c.doc_id == doc_id,
-            DOCUMENT_VERSIONS.c.source == "review_package_draft",
-        )
-    ).scalar_one()
-    return None if latest is None else int(latest)
 
 
 def register_import(
