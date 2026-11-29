@@ -32,7 +32,6 @@ const MAX_VISIBLE_BLOCKERS = 6;
 
 const LIMIT_KEYS = [
   "evidenceText",
-  "noWitness",
   "retestNoPermission",
   "noRounding",
   "typedCalibration",
