@@ -7,7 +7,7 @@ Pegangan presenter untuk sesi pertama dengan praktisi: agenda menit demi menit, 
 ## 1. Sebelum sesi
 
 - **H-1:** jalankan runbook bagian 2 dan 3. Setelah gladi, reset demo supaya matriks kembali ke "0/38 usulan sudah diputuskan", lalu Keluar dan Masuk lagi sebagai Ayu (runbook bagian 7).
-- **Bagikan seluruh layar, bukan satu tab.** Sitasi membuka PDF di tab baru, dan sitasi RA-TP201 mengunduh berkas Excel. Kalau yang dibagikan hanya satu tab, praktisi tidak melihat keduanya.
+- **Bagikan seluruh layar, bukan satu tab.** Sitasi PDF membuka modal pratinjau di dalam aplikasi (`PdfCitationModal`), tetapi sitasi RA-TP201 mengunduh berkas Excel melalui kartu fallback. Kalau yang dibagikan hanya satu tab/jendela, praktisi tidak melihat file Excel yang dibuka di luar browser.
 - **Siapkan lembar catatan** (bagian 5) di jendela lain. Jawaban praktisi dicatat kata demi kata.
 - **Jangan menyebut lebih dulu** temuan mana yang salah. Bagian 3 dipakai sesudah praktisi memberi penilaiannya.
 
@@ -48,7 +48,7 @@ Dipakai hanya bila praktisi menemukan atau menanyakannya. Angkanya dari runbook 
 | J9 | "Teks persyaratan diawali nomor dan 'Tidak' (URS-TP201-024 sampai 038)." | "Betul, di halaman 2 URS sistem ikut mengambil seluruh baris tabel, termasuk kolom Kritis. Kalimat persyaratannya tetap benar dan skor tidak terpengaruh. Perbaikannya dijadwalkan sesudah sesi ini." |
 | J10 | "ID alat ukur ini salah baca (E0-MS)." | "Betul. Dari 36 isian tulisan tangan, 35 terbaca persis; ID SW-03 terbaca 'E0-MS'." |
 | J11 | "Kenapa alasannya berbahasa Inggris?" | "Sistem menulis alasan dalam bahasa Inggris. Menurut Anda, perlu bahasa Indonesia?" (pertanyaan bagian 4) |
-| J12 | "Jamnya salah." | "Waktu ditulis dalam UTC, tujuh jam di belakang WIB. Menurut Anda, sebaiknya WIB?" (pertanyaan bagian 4) |
+| J12 | "Jamnya salah / kenapa ada UTC di PDF?" | "Layar web (`formatWhen`, termasuk `/audit`) sudah menampilkan waktu WIB (`Asia/Jakarta`), sedangkan stempel waktu pada ekspor PDF dan respons API tetap memakai UTC. Apakah tampilan WIB di layar dan UTC di PDF sudah sesuai kebiasaan Anda?" (pertanyaan bagian 4) |
 | J13 | "Waktu pada temuan AI tidak cocok." | "Itu waktu demo diputar ulang, bukan waktu AI dijalankan." |
 
 ## 4. Pertanyaan yang lahir dari demo
@@ -115,7 +115,7 @@ Dari #375 (S7 dan cerita 12 sampai 18) dan #245; dua pertanyaan terbuka ADR 0010
 
 1. **Apakah pabrik menjalankan draf yang ditinjaunya?** Bila tidak, jalur draf ke Protocol dihapus (ADR 0012). Bila ya, apakah baris yang dicakup draf dan sisanya (misalnya IQ) dari rancangan TraceQ cukup wajar?
 2. **Apakah pabrik menerima model cloud?** Mode Cloud mengirim teks ke penyedia eksternal; apakah itu dapat diterima, dan dengan syarat apa (#343)? Rujukan angka `dev only` dari pengukuran #343a (`aisingapore/Qwen-SEA-LION-v4.5-27B-IT` berstatus `tidak layak (format)` pada aturan format, sehingga `#343b` tetap ditunda) ada di `docs/review/s7-interview-material.md` dan `docs/eval/mode-pabrik-spike.md`.
-3. **Cetak dan tanda tangan basah.** Apakah pabrik mencetak Protocol dan menandatanganinya di kertas sebelum ada tanda tangan elektronik? Protocol di TraceQ tidak punya cetak atau ekspor (#245).
+3. **Cetak dan tanda tangan basah.** Ekspor PDF untuk Protocol berstatus **Disetujui** (+ tabel tanda tangan basah opsional) sudah tersedia sesuai ADR 0012 (amandemen 28 Nov 2026); hanya status Draft dan Diajukan yang tetap non-printable. Apakah ekspor PDF Protocol Disetujui tersebut sudah cukup untuk pelaksanaan hibrida di lapangan, atau pabrik juga perlu mencetak Draft/Diajukan? (`#245`)
 4. **IQ dan OQ.** Biasanya satu Protocol gabungan atau dua? Demo memakai satu Protocol dengan Tahap IQ atau OQ per Langkah uji.
 5. **Alasan tertulis.** Bila temuan disetujui sebagai nyata tetapi baris diajukan tanpa perubahan, apakah wajar diwajibkan alasan tertulis? Bagaimana hal serupa dicatat sekarang?
 6. **Pemisahan tugas.** Siapa yang menyetujui di pabrik, dan apakah wajar bila penyetuju bukan Penyusun, bukan orang yang memutuskan temuan, dan bukan orang yang memetakan langkah? (Berkaitan dengan D13 dan D14 di `tp201-practitioner-q16.md`.)
