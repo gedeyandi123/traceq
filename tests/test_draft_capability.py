@@ -470,6 +470,55 @@ def test_a_text_valued_row_under_utilities_ends_the_section_a_known_limit() -> N
     assert _types(found) == ["ac_outside_documented_capability"]
 
 
+def test_text_valued_row_or_value_continuation_under_utilities_keeps_section_open() -> None:
+    """Issue #431 (audit C7): a text-valued row under Utilities that matches a Datasheet fact name,
+    ends with a text value ("Compressed air Required"), or is followed by a value continuation
+    must not end the Utilities section early."""
+    power = _fact("Maximum power draw", "15 kW")
+
+    # 1. Unlinked text-valued row "Compressed air Required"
+    sheet_req = Datasheet(
+        "DS-XY100",
+        1,
+        "en",
+        ("Utilities\nCompressed air Required\nMaximum power draw 15 kW\n",),
+    )
+    assert _types(_judge("minimal 20 kW", power, sheets=[sheet_req])[1]) == []
+
+    # 2. Quoted Datasheet fact name whose value has no digit ("Power supply Three phase")
+    sheet_quoted = Datasheet(
+        "DS-XY100",
+        1,
+        "en",
+        ("Utilities\nPower supply Three phase\nMaximum power draw 15 kW\n",),
+    )
+    supply = _fact("Power supply", "Three phase")
+    assert _types(_judge("minimal 20 kW", supply, power, sheets=[sheet_quoted])[1]) == []
+
+    # 3. Label line followed by a numeric value continuation on the next line
+    sheet_cont = Datasheet(
+        "DS-XY100",
+        1,
+        "en",
+        ("Utilities\nCoolant flow\n10 L/min\nMaximum power draw 15 kW\n",),
+    )
+    assert _types(_judge("minimal 20 kW", power, sheets=[sheet_cont])[1]) == []
+
+    # 4. A real non-Utilities heading after a text-valued row still ends the section
+    sheet_after = Datasheet(
+        "DS-XY100",
+        1,
+        "en",
+        (
+            "Utilities\nCompressed air Required\nOperating specifications\n"
+            "Maximum main compression force 100 kN\n",
+        ),
+    )
+    assert _types(_judge("minimal 105 kN", MAX_FORCE, sheets=[sheet_after])[1]) == [
+        "ac_outside_documented_capability"
+    ]
+
+
 def test_a_row_that_only_mentions_utilities_in_its_name_is_not_excluded() -> None:
     sheet = Datasheet("DS-XY100", 1, "en", ("Maximum utilities load 15 kW\n",))
     _, found = _judge("minimal 20 kW", _fact("Maximum utilities load", "15 kW"), sheets=[sheet])
