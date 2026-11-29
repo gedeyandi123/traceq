@@ -70,7 +70,20 @@ test("renders localized signed-out alert with link to /signin", () => {
   expect(signInLink.getAttribute("href")).toBe("/signin?next=/audit");
 });
 
-test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and opens JSON detail drawer", () => {
+test("renders OIDC-neutral signed-out banner and link when oidcMode is true", () => {
+  render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <AuditView state={{ kind: "unauthorized" }} oidcMode />
+    </NextIntlClientProvider>,
+  );
+
+  const banner = screen.getByText(/Anda belum masuk/);
+  expect(banner.textContent).not.toMatch(/persona demo|identitas demo/i);
+  const signInLink = screen.getByRole("link", { name: "Masuk" });
+  expect(signInLink.getAttribute("href")).toBe("/signin?next=/audit");
+});
+
+test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and opens JSON detail drawer", async () => {
   renderAuditView({
     kind: "ok",
     page: samplePage,
@@ -106,11 +119,12 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
   const olderLink = screen.getByRole("link", { name: "Muat lebih lama" });
   expect(olderLink.getAttribute("href")).toBe("/audit?actor=Ayu&record_type=proposal&before_id=41");
 
-  // Open detail drawer for entry #42
+  // Open detail drawer for entry #42 (lazy-loaded only when opened)
+  expect(screen.queryByRole("dialog")).toBeNull();
   const detailButtons = screen.getAllByRole("button", { name: "Detail JSON" });
   fireEvent.click(detailButtons[0]!);
 
-  const dialog = screen.getByRole("dialog");
+  const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("Detail Entri Audit #42")).toBeDefined();
   expect(within(dialog).getByText("http://127.0.0.1:9000")).toBeDefined();
   expect(within(dialog).getByText(/"class": "covered"/)).toBeDefined();

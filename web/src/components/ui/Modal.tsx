@@ -27,7 +27,7 @@ export function Modal({
   const t = useTranslations("ui");
   const sizeClass =
     size === "wide"
-      ? "h-[85vh] w-[94vw] max-w-[1400px] md:w-[85vw]"
+      ? "max-h-[85vh] w-[94vw] max-w-[1400px] md:h-[85vh] md:w-[85vw]"
       : "max-h-[85vh] w-[92vw] max-w-md";
 
   const bodyPadding = size === "wide" ? "p-3" : "p-5";
@@ -39,18 +39,18 @@ export function Modal({
         <Dialog.Content
           className={`tq-modal-in fixed top-1/2 left-1/2 z-[60] flex -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-surface text-ink shadow-2xl outline-none ${sizeClass}`}
         >
-          <div className="flex shrink-0 items-start justify-between gap-3 rounded-t-lg border-b border-border bg-surface px-5 py-3.5">
+          <div className="flex shrink-0 items-start justify-between gap-3 rounded-t-lg border-b border-border bg-surface px-4 py-3 sm:px-5 sm:py-3.5">
             <div className="min-w-0 flex-1">
-              <Dialog.Title className="m-0 text-sm font-bold text-ink">{title}</Dialog.Title>
+              <Dialog.Title className="m-0 break-words text-sm font-bold text-ink">{title}</Dialog.Title>
               {description ? (
-                <Dialog.Description className="mt-1 mb-0 text-xs leading-relaxed text-ink-muted">
+                <Dialog.Description className="mt-1 mb-0 break-words text-xs leading-relaxed text-ink-muted">
                   {description}
                 </Dialog.Description>
               ) : (
                 <Dialog.Description className="sr-only">{title}</Dialog.Description>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               {headerActions}
               <Dialog.Close asChild>
                 <button

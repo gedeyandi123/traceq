@@ -8,6 +8,8 @@ import { MatrixTable, type MatrixFilter } from "@/components/MatrixTable";
 import type { CoverageBadgeKey } from "@/components/ui/StatusBadge";
 import { decisionError, loadDecisions } from "@/decisions/load";
 import { COVERAGE_CLASSES } from "@/decisions/vocabulary";
+import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
+import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import { fetchRun } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
@@ -54,13 +56,15 @@ export default async function MatrixPage({
   const selected = typeof query.selected === "string" && query.selected.trim() !== "" ? query.selected : null;
   const filter: MatrixFilter = { coverage: cov, status: st };
   return (
-    <MatrixTable
-      matrix={matrix.data}
-      runId={runId}
-      decisions={decisions}
-      filter={filter}
-      initialSelected={selected}
-      title={t("title")}
-    />
+    <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.matrix}>
+      <MatrixTable
+        matrix={matrix.data}
+        runId={runId}
+        decisions={decisions}
+        filter={filter}
+        initialSelected={selected}
+        title={t("title")}
+      />
+    </ClientMessagesScope>
   );
 }

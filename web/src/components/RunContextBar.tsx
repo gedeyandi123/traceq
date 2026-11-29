@@ -15,6 +15,7 @@ export function RunContextBar({
   protocolStatus,
   executionStatus,
   session,
+  oidcMode = false,
   signOutAction,
   onOpenMobileNav,
 }: {
@@ -22,6 +23,7 @@ export function RunContextBar({
   protocolStatus?: ProtocolView["status"] | null;
   executionStatus?: ExecutionView["status"] | null;
   session: Session | null;
+  oidcMode?: boolean;
   signOutAction: () => Promise<void>;
   onOpenMobileNav: () => void;
 }) {
@@ -105,7 +107,7 @@ export function RunContextBar({
           </Link>
         )}
 
-        <SessionMenu session={session} signOutAction={signOutAction} />
+        <SessionMenu session={session} signOutAction={signOutAction} oidcMode={oidcMode} />
       </div>
     </header>
   );

@@ -1,15 +1,12 @@
-import { NextIntlClientProvider } from "next-intl";
-import { getMessages } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { signOutAction } from "@/auth/actions";
+import { isOidcMode } from "@/auth/oidc";
 import { currentSession } from "@/auth/session";
 import { RunShell } from "@/components/RunShell";
 import { signedOutPrompt } from "@/components/signedOutPrompt";
 import type { RunSidebarBadges } from "@/components/RunSidebar";
-import { pickClientMessages, RUN_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
-import { LOCALE } from "@/i18n/request";
 import { fetchDecisionCounts, fetchExecution, fetchProtocol, fetchRounds, fetchRun } from "@/runs/fetchers";
 
 export default async function RunWorkspaceLayout({
@@ -21,16 +18,16 @@ export default async function RunWorkspaceLayout({
 }) {
   const { runId } = await params;
   // The run routes need a token: signed out, no run screen can load, so none is rendered.
-  if ((await currentSession()) === null) {
+  const session = await currentSession();
+  if (session === null) {
     return await signedOutPrompt(`/runs/${encodeURIComponent(runId)}`);
   }
-  const [run, counts, protocolRes, roundsRes, session, allMessages] = await Promise.all([
+  const [run, counts, protocolRes, roundsRes, executionRes] = await Promise.all([
     fetchRun(runId),
     fetchDecisionCounts(runId),
     fetchProtocol(runId),
     fetchRounds(runId),
-    currentSession(),
-    getMessages(),
+    fetchExecution(runId),
   ]);
 
   if (!run) notFound();
@@ -40,8 +37,8 @@ export default async function RunWorkspaceLayout({
     roundsRes.kind === "ok"
       ? (roundsRes.data.rounds.find((r) => r.id === roundsRes.data.current_round_id) ?? null)
       : null;
-  const executionRes = protocolStatus === "approved" ? await fetchExecution(runId) : null;
-  const executionData = executionRes?.kind === "ok" ? executionRes.data : null;
+  const executionData =
+    protocolStatus === "approved" && executionRes.kind === "ok" ? executionRes.data : null;
   const openDeviations = executionData
     ? executionData.deviations.filter((d) => d.status !== "closed").length
     : undefined;
@@ -65,19 +62,16 @@ export default async function RunWorkspaceLayout({
       : null,
   };
 
-  const clientMessages = pickClientMessages(allMessages, RUN_CLIENT_NAMESPACES);
-
   return (
-    <NextIntlClientProvider locale={LOCALE} messages={clientMessages}>
-      <RunShell
-        run={run}
-        badges={badges}
-        protocolStatus={protocolStatus}
-        session={session}
-        signOutAction={signOutAction}
-      >
-        {children}
-      </RunShell>
-    </NextIntlClientProvider>
+    <RunShell
+      run={run}
+      badges={badges}
+      protocolStatus={protocolStatus}
+      session={session}
+      oidcMode={isOidcMode()}
+      signOutAction={signOutAction}
+    >
+      {children}
+    </RunShell>
   );
 }

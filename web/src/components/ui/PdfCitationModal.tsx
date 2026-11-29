@@ -104,11 +104,14 @@ export function PdfCitationModal({
     (currentProbe.contentType.includes("spreadsheetml") ||
       currentProbe.contentType.includes("ms-excel") ||
       cite.doc.toLowerCase().endsWith(".xlsx"));
-  const fileTypeLabel = isSpreadsheet
-    ? tUi("excelFileType")
-    : currentProbe.status === "nonPdf"
-      ? currentProbe.contentType
-      : "";
+  const fileTypeLabel =
+    currentProbe.status === "pdf"
+      ? tUi("pdfFileType")
+      : isSpreadsheet
+        ? tUi("excelFileType")
+        : currentProbe.status === "nonPdf"
+          ? currentProbe.contentType
+          : "";
 
   return (
     <Modal

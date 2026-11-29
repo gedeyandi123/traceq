@@ -6,6 +6,8 @@ import { notFound } from "next/navigation";
 import { currentSession, signingAuthState } from "@/auth/session";
 import { QualificationReportWorkbench } from "@/components/QualificationReportWorkbench";
 import { EmptyState } from "@/components/ui/ui";
+import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
+import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import { approveQualificationReport } from "@/report/actions";
 import { fetchExecution, fetchQualificationReport, fetchRun } from "@/runs/fetchers";
 
@@ -95,17 +97,19 @@ export default async function QualificationReportPage({
   }
 
   return (
-    <div className="min-w-0 space-y-4">
-      {heading}
-      <QualificationReportWorkbench
-        runId={runId}
-        report={reportRes.data}
-        execution={executionRes.kind === "ok" ? executionRes.data : null}
-        session={session}
-        signingAuth={signingAuth}
-        initialReauthTarget={reauthTarget}
-        approveAction={approveQualificationReport}
-      />
-    </div>
+    <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.report}>
+      <div className="min-w-0 space-y-4">
+        {heading}
+        <QualificationReportWorkbench
+          runId={runId}
+          report={reportRes.data}
+          execution={executionRes.kind === "ok" ? executionRes.data : null}
+          session={session}
+          signingAuth={signingAuth}
+          initialReauthTarget={reauthTarget}
+          approveAction={approveQualificationReport}
+        />
+      </div>
+    </ClientMessagesScope>
   );
 }

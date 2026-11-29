@@ -8,6 +8,8 @@ import { bearerHeaders } from "@/auth/session";
 import { ProtocolDraftView } from "@/components/ProtocolDraftView";
 import { EmptyState } from "@/components/ui/ui";
 import { decisionError, loadDecisions } from "@/decisions/load";
+import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
+import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import { fetchRun } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +33,14 @@ export default async function DraftPage({
   const t = await getTranslations("draft");
   const signin = await getTranslations("signin");
   const path = { params: { path: { run_id: runId } } };
-  const [run, decisions] = await Promise.all([fetchRun(runId), loadDecisions(runId)]);
+  const headers = await bearerHeaders();
+  const [run, decisions, draft] = await Promise.all([
+    fetchRun(runId),
+    loadDecisions(runId),
+    headers.authorization
+      ? api.GET("/runs/{run_id}/protocol-draft", { ...path, headers }).catch(() => undefined)
+      : Promise.resolve(undefined),
+  ]);
   decisions.error = decisionError(query.error);
   if (!run?.review_package) notFound();
   const selected = typeof query.selected === "string" && query.selected.trim() !== "" ? query.selected : null;
@@ -40,6 +49,7 @@ export default async function DraftPage({
     <div>
       <h1 className="m-0 text-lg font-bold text-ink">{t("title")}</h1>
       <p className="mt-0.5 mb-0 text-xs text-ink-muted">{t("intro")}</p>
+      <p className="mt-1 mb-0 text-[11px] text-ink-muted">{t("devOnly")}</p>
     </div>
   );
   if (decisions.access.mode === "readOnly" && decisions.access.why === "signedOut") {
@@ -58,12 +68,6 @@ export default async function DraftPage({
       </div>
     );
   }
-  let draft;
-  try {
-    draft = await api.GET("/runs/{run_id}/protocol-draft", { ...path, headers: await bearerHeaders() });
-  } catch {
-    draft = undefined;
-  }
   if (draft?.response.status === 404) notFound();
   if (!draft?.data) {
     return (
@@ -74,14 +78,16 @@ export default async function DraftPage({
     );
   }
   return (
-    <div className="space-y-4">
-      {heading}
-      <ProtocolDraftView
-        draft={draft.data}
-        runId={runId}
-        decisions={decisions}
-        initialSelected={selected}
-      />
-    </div>
+    <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.draft}>
+      <div className="space-y-4">
+        {heading}
+        <ProtocolDraftView
+          draft={draft.data}
+          runId={runId}
+          decisions={decisions}
+          initialSelected={selected}
+        />
+      </div>
+    </ClientMessagesScope>
   );
 }

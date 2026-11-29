@@ -14,6 +14,7 @@ function RunShellInner({
   badges,
   protocolStatus,
   session,
+  oidcMode = false,
   signOutAction,
   children,
 }: {
@@ -21,6 +22,7 @@ function RunShellInner({
   badges?: RunSidebarBadges;
   protocolStatus?: ProtocolView["status"] | null;
   session: Session | null;
+  oidcMode?: boolean;
   signOutAction: () => Promise<void>;
   children: ReactNode;
 }) {
@@ -46,6 +48,7 @@ function RunShellInner({
           protocolStatus={protocolStatus}
           executionStatus={badges?.executionStatus}
           session={session}
+          oidcMode={oidcMode}
           signOutAction={signOutAction}
           onOpenMobileNav={() => setMobileOpen(true)}
         />
@@ -60,6 +63,7 @@ export function RunShell(props: {
   badges?: RunSidebarBadges;
   protocolStatus?: ProtocolView["status"] | null;
   session: Session | null;
+  oidcMode?: boolean;
   signOutAction: () => Promise<void>;
   children: ReactNode;
 }) {

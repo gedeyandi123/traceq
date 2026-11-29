@@ -36,3 +36,35 @@ test("Ganti persona calls the server action with the current path", async () => 
   fireEvent.click(await screen.findByRole("menuitem", { name: /Ganti persona/ }));
   expect(switchPersonaAction).toHaveBeenCalledWith("/runs/r1/protocol");
 });
+
+test("SessionMenu shows Demo badge and demo sign-in link when oidcMode is false", () => {
+  const { rerender } = render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <SessionMenu session={null} signOutAction={async () => {}} oidcMode={false} />
+    </NextIntlClientProvider>,
+  );
+  expect(screen.getByRole("link", { name: "Masuk (identitas demo)" })).toBeTruthy();
+
+  rerender(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <SessionMenu session={session} signOutAction={async () => {}} oidcMode={false} />
+    </NextIntlClientProvider>,
+  );
+  expect(screen.getByText("Demo")).toBeTruthy();
+});
+
+test("SessionMenu hides Demo badge and shows neutral sign-in link when oidcMode is true", () => {
+  const { rerender } = render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <SessionMenu session={null} signOutAction={async () => {}} oidcMode />
+    </NextIntlClientProvider>,
+  );
+  expect(screen.getByRole("link", { name: "Masuk" })).toBeTruthy();
+
+  rerender(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <SessionMenu session={session} signOutAction={async () => {}} oidcMode />
+    </NextIntlClientProvider>,
+  );
+  expect(screen.queryByText("Demo")).toBeNull();
+});

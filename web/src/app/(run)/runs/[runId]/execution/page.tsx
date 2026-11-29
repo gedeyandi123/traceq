@@ -6,6 +6,8 @@ import { notFound } from "next/navigation";
 import { currentSession, signingAuthState } from "@/auth/session";
 import { ExecutionViewPanel } from "@/components/ExecutionView";
 import { EmptyState } from "@/components/ui/ui";
+import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
+import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import {
   addDeviationInvestigation,
   closeDeviation,
@@ -90,27 +92,29 @@ export default async function ExecutionPage({
   }
 
   return (
-    <div className="space-y-4">
-      {heading}
-      <ExecutionViewPanel
-        execution={executionRes.kind === "ok" ? executionRes.data : null}
-        protocol={protocolRes.kind === "ok" ? protocolRes.data : null}
-        runId={runId}
-        currentUser={{ subject: session.subject, issuer: session.issuer }}
-        startAction={session.mayExecute ? startExecution : null}
-        recordAction={session.mayExecute ? recordAttempt : null}
-        correctAction={session.mayExecute ? correctAttempt : null}
-        retestAction={session.mayExecute ? retestRow : null}
-        witnessAction={session.mayWitness ? confirmWitness : null}
-        openDeviationAction={session.mayExecute ? openManualDeviation : null}
-        investigateAction={session.mayExecute ? addDeviationInvestigation : null}
-        submitDeviationAction={session.mayExecute ? submitDeviation : null}
-        closeDeviationAction={session.mayApprove ? closeDeviation : null}
-        returnDeviationAction={session.mayApprove ? returnDeviation : null}
-        completeAction={session.mayExecute ? completeExecution : null}
-        signingAuth={signingAuth}
-        initialReauthTarget={reauthTarget}
-      />
-    </div>
+    <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.execution}>
+      <div className="space-y-4">
+        {heading}
+        <ExecutionViewPanel
+          execution={executionRes.kind === "ok" ? executionRes.data : null}
+          protocol={protocolRes.kind === "ok" ? protocolRes.data : null}
+          runId={runId}
+          currentUser={{ subject: session.subject, issuer: session.issuer }}
+          startAction={session.mayExecute ? startExecution : null}
+          recordAction={session.mayExecute ? recordAttempt : null}
+          correctAction={session.mayExecute ? correctAttempt : null}
+          retestAction={session.mayExecute ? retestRow : null}
+          witnessAction={session.mayWitness ? confirmWitness : null}
+          openDeviationAction={session.mayExecute ? openManualDeviation : null}
+          investigateAction={session.mayExecute ? addDeviationInvestigation : null}
+          submitDeviationAction={session.mayExecute ? submitDeviation : null}
+          closeDeviationAction={session.mayApprove ? closeDeviation : null}
+          returnDeviationAction={session.mayApprove ? returnDeviation : null}
+          completeAction={session.mayExecute ? completeExecution : null}
+          signingAuth={signingAuth}
+          initialReauthTarget={reauthTarget}
+        />
+      </div>
+    </ClientMessagesScope>
   );
 }

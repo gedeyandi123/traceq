@@ -29,19 +29,34 @@ export const fetchRun = cache(async (runId: string): Promise<RunSummary | null> 
   }
 });
 
+export type DecisionCountsFetchResult =
+  | { kind: "ok"; data: DecisionCounts }
+  | { kind: "not_found" }
+  | { kind: "unavailable" };
+
+/** Deduplicated per-request fetch for DecisionCounts preserving 404 vs unavailable (ADR 0014). */
+export const fetchDecisionCountsResult = cache(
+  async (runId: string): Promise<DecisionCountsFetchResult> => {
+    const session = await currentSession();
+    if (session === null) return { kind: "unavailable" };
+    try {
+      const res = await api.GET("/runs/{run_id}/decision-counts", {
+        params: { path: { run_id: runId } },
+        headers: await bearerHeaders(),
+      });
+      if (res.data) return { kind: "ok", data: res.data };
+      if (res.response.status === 404) return { kind: "not_found" };
+      return { kind: "unavailable" };
+    } catch {
+      return { kind: "unavailable" };
+    }
+  },
+);
+
 /** Deduplicated per-request fetch for DecisionCounts (ADR 0014). */
 export const fetchDecisionCounts = cache(async (runId: string): Promise<DecisionCounts | null> => {
-  const session = await currentSession();
-  if (session === null) return null;
-  try {
-    const { data } = await api.GET("/runs/{run_id}/decision-counts", {
-      params: { path: { run_id: runId } },
-      headers: await bearerHeaders(),
-    });
-    return data ?? null;
-  } catch {
-    return null;
-  }
+  const res = await fetchDecisionCountsResult(runId);
+  return res.kind === "ok" ? res.data : null;
 });
 
 export type ProtocolFetchResult =
