@@ -24,6 +24,7 @@ import { FIELD_BASE_CLASS } from "./ui/FormControls";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { DecisionStateBadge } from "./ui/StatusBadge";
 import { SubmitButton } from "./ui/SubmitButton";
+import { Button } from "./ui/ui";
 
 type T = ReturnType<typeof useTranslations<"protocol">>;
 
@@ -251,6 +252,7 @@ export function DraftStepsPanel({
   decisions: DecisionView;
   controls: ProtocolControls;
 }) {
+  const [openStep, setOpenStep] = useState<string | null>(null);
   const steps = protocol.draft_steps ?? [];
   const requirements = (protocol.rows ?? []).map((r) => r.requirement);
   return (
@@ -305,13 +307,19 @@ export function DraftStepsPanel({
                 </ul>
               )}
               {!e.resolved && controls?.mapInline && (
-                <MapForm
-                  t={t}
-                  protocolId={protocol.id}
-                  step={e.step.id}
-                  requirements={requirements}
-                  action={controls.mapInline}
-                />
+                openStep === e.step.id ? (
+                  <MapForm
+                    t={t}
+                    protocolId={protocol.id}
+                    step={e.step.id}
+                    requirements={requirements}
+                    action={controls.mapInline}
+                  />
+                ) : (
+                  <Button type="button" variant="soft" onClick={() => setOpenStep(e.step.id)}>
+                    {t("draftFlow.steps.mapTo")}
+                  </Button>
+                )
               )}
               {!e.resolved && (
                 <FindingDecisionPanel

@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations } from "next-intl/server";
 
 import { AuditView, type AuditFilters } from "@/components/AuditView";
 import { dayBoundary } from "@/components/formatWhen";
+import { pickClientMessages, ROOT_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
+import { LOCALE } from "@/i18n/request";
 import { fetchAuditTrailServer } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +45,8 @@ export default async function AuditPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const t = await getTranslations("audit");
+  const [t, allMessages] = await Promise.all([getTranslations("audit"), getMessages()]);
+  const clientMessages = pickClientMessages(allMessages, [...ROOT_CLIENT_NAMESPACES, "audit"]);
   const raw = await searchParams;
 
   const actor = firstParam(raw.actor);
@@ -86,7 +90,9 @@ export default async function AuditPage({
         <p className="mt-1 mb-0 max-w-3xl text-sm text-ink-muted">{t("lead")}</p>
       </div>
 
-      <AuditView state={viewState} />
+      <NextIntlClientProvider locale={LOCALE} messages={clientMessages}>
+        <AuditView state={viewState} />
+      </NextIntlClientProvider>
     </div>
   );
 }

@@ -4,14 +4,12 @@ import { dirname, join, resolve } from "node:path";
 import { expect, test } from "vitest";
 
 import messages from "../../messages/id.json";
+import { ROOT_CLIENT_NAMESPACES, RUN_CLIENT_NAMESPACES } from "./clientMessages";
 
 const SRC = resolve(__dirname, "..");
-/** Namespaces the root layout forwards to the browser (the `clientMessages` object). */
-function rootClientNamespaces(): string[] {
-  const layout = readFileSync(join(SRC, "app", "layout.tsx"), "utf8");
-  const block = /const clientMessages = \{([^}]*)\}/.exec(layout);
-  expect(block).not.toBeNull();
-  return [...(block?.[1] ?? "").matchAll(/(\w+):\s*allMessages\./g)].map((m) => m[1] ?? "");
+/** Namespaces the root layout forwards to the browser. */
+function rootClientNamespaces(): readonly string[] {
+  return ROOT_CLIENT_NAMESPACES;
 }
 
 function walk(dir: string): string[] {
@@ -69,14 +67,21 @@ function reachable(src: string, root: string): Set<string> {
 const USE_CLIENT = /^(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*["']use client["']/;
 
 /** `"file: Namespace"` for every client component reachable from `root` using an unforwarded one. */
-function unforwarded(src: string, root: string, forwarded: string[]): string[] {
+function unforwarded(
+  src: string,
+  root: string,
+  forwarded: readonly string[],
+  exclude: readonly string[] = [],
+): string[] {
   const missing: string[] = [];
   for (const file of reachable(src, root)) {
+    const rel = file.slice(src.length + 1).replaceAll("\\", "/");
+    if (exclude.some((prefix) => rel.startsWith(prefix))) continue;
     const text = readFileSync(file, "utf8");
     if (!USE_CLIENT.test(text)) continue;
     for (const m of text.matchAll(/useTranslations\(\s*["']([A-Za-z]+)[."']/g)) {
       if (!forwarded.includes(m[1] ?? "")) {
-        missing.push(`${file.slice(src.length + 1).replaceAll("\\", "/")}: ${m[1] ?? ""}`);
+        missing.push(`${rel}: ${m[1] ?? ""}`);
       }
     }
   }
@@ -84,11 +89,31 @@ function unforwarded(src: string, root: string, forwarded: string[]): string[] {
 }
 
 test("every namespace a client component under (home) uses reaches the browser", () => {
-  expect(unforwarded(SRC, join(SRC, "app", "(home)"), rootClientNamespaces())).toEqual([]);
+  expect(
+    unforwarded(SRC, join(SRC, "app", "(home)"), rootClientNamespaces(), [
+      "app/(home)/audit/",
+      "app/(home)/equipment/",
+      "components/AuditView.tsx",
+      "components/AuditDetail.tsx",
+      "components/DraftUploadView.tsx",
+    ]),
+  ).toEqual([]);
+});
+
+test("audit, upload, and run routes forward every namespace their client components use", () => {
+  expect(
+    unforwarded(SRC, join(SRC, "app", "(home)", "audit"), [...ROOT_CLIENT_NAMESPACES, "audit"]),
+  ).toEqual([]);
+  expect(
+    unforwarded(SRC, join(SRC, "app", "(home)", "equipment"), [...ROOT_CLIENT_NAMESPACES, "upload"]),
+  ).toEqual([]);
+  expect(unforwarded(SRC, join(SRC, "app", "(run)"), RUN_CLIENT_NAMESPACES)).toEqual([]);
 });
 
 test("every forwarded namespace exists in the messages", () => {
-  for (const ns of rootClientNamespaces()) expect(messages).toHaveProperty(ns);
+  for (const ns of new Set([...RUN_CLIENT_NAMESPACES, "upload", "audit"])) {
+    expect(messages).toHaveProperty(ns);
+  }
 });
 
 /** A throwaway `src` tree: `files` maps a path under it to its text. */

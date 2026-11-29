@@ -156,6 +156,8 @@ test("a draft step no requirement owns is listed, unusable, and mapped to one re
   const step = within(await screen.findByTestId("draft-step-OQ-40"));
   expect(step.getByText("Belum dapat dipakai")).toBeDefined();
   expect(step.getByText("Periksa fungsi interlock pintu")).toBeDefined();
+  expect(step.queryByRole("combobox")).toBeNull();
+  await u.click(step.getByRole("button", { name: "Petakan ke persyaratan" }));
   await u.selectOptions(step.getByRole("combobox", { name: "Petakan ke persyaratan" }), "URS-TP201-030");
   await u.click(step.getByRole("button", { name: "Simpan pemetaan" }));
   await waitFor(() => expect(mapInline).toHaveBeenCalledTimes(1));
@@ -453,6 +455,7 @@ test("a map refusal says why in words of its own", async () => {
   render(page(fromDraft, { decisions: decider, controls: { ...controls, mapInline } }));
   await u.click(screen.getByRole("tab", { name: /Langkah draf/ }));
   const step = within(await screen.findByTestId("draft-step-OQ-40"));
+  await u.click(step.getByRole("button", { name: "Petakan ke persyaratan" }));
   await u.selectOptions(step.getByRole("combobox", { name: "Petakan ke persyaratan" }), "URS-TP201-030");
   await u.click(step.getByRole("button", { name: "Simpan pemetaan" }));
   expect((await step.findByRole("alert")).textContent).toMatch(/tepat satu persyaratan/);
@@ -464,6 +467,7 @@ test("after a mapping is saved, focus moves to the step, not to the document", a
   render(page(fromDraft, { decisions: decider, controls: { ...controls, mapInline } }));
   await u.click(screen.getByRole("tab", { name: /Langkah draf/ }));
   const step = within(await screen.findByTestId("draft-step-OQ-40"));
+  await u.click(step.getByRole("button", { name: "Petakan ke persyaratan" }));
   await u.selectOptions(step.getByRole("combobox", { name: "Petakan ke persyaratan" }), "URS-TP201-030");
   await u.click(step.getByRole("button", { name: "Simpan pemetaan" }));
   await waitFor(() => expect(document.activeElement?.id).toBe("draft-step-OQ-40"));

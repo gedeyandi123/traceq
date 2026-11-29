@@ -101,10 +101,8 @@ describe("EquipmentRegistryView is a Server Component", () => {
     expect(source).not.toMatch(/^\s*["']use client["']/m);
   });
 
-  test("the root layout's client messages do not include its namespace", () => {
-    const layout = read("../app/layout.tsx");
-    const block = /const clientMessages = \{([^}]*)\}/.exec(layout);
-    expect(block).not.toBeNull();
-    expect(block?.[1]).not.toMatch(/\bequipment\b/);
+  test("the root layout's client messages do not include its namespace", async () => {
+    const { ROOT_CLIENT_NAMESPACES } = await import("@/i18n/clientMessages");
+    expect(ROOT_CLIENT_NAMESPACES).not.toContain("equipment");
   });
 });
