@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 
+import { isOidcMode } from "@/auth/oidc";
 import { AuditView, type AuditFilters } from "@/components/AuditView";
 import { dayBoundary } from "@/components/formatWhen";
 import { pickClientMessages, ROOT_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
@@ -91,7 +92,7 @@ export default async function AuditPage({
       </div>
 
       <NextIntlClientProvider locale={LOCALE} messages={clientMessages}>
-        <AuditView state={viewState} />
+        <AuditView state={viewState} oidcMode={isOidcMode()} />
       </NextIntlClientProvider>
     </div>
   );

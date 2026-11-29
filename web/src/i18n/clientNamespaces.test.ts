@@ -4,7 +4,11 @@ import { dirname, join, resolve } from "node:path";
 import { expect, test } from "vitest";
 
 import messages from "../../messages/id.json";
-import { ROOT_CLIENT_NAMESPACES, RUN_CLIENT_NAMESPACES } from "./clientMessages";
+import {
+  ROOT_CLIENT_NAMESPACES,
+  RUN_CLIENT_NAMESPACES,
+  RUN_ROUTE_CLIENT_NAMESPACES,
+} from "./clientMessages";
 
 const SRC = resolve(__dirname, "..");
 /** Namespaces the root layout forwards to the browser. */
@@ -13,6 +17,7 @@ function rootClientNamespaces(): readonly string[] {
 }
 
 function walk(dir: string): string[] {
+  if (statSync(dir).isFile()) return [dir];
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
     return statSync(p).isDirectory() ? walk(p) : [p];
@@ -95,6 +100,7 @@ test("every namespace a client component under (home) uses reaches the browser",
       "app/(home)/equipment/",
       "components/AuditView.tsx",
       "components/AuditDetail.tsx",
+      "components/AuditDetailDrawer.tsx",
       "components/DraftUploadView.tsx",
     ]),
   ).toEqual([]);
@@ -107,13 +113,35 @@ test("audit, upload, and run routes forward every namespace their client compone
   expect(
     unforwarded(SRC, join(SRC, "app", "(home)", "equipment"), [...ROOT_CLIENT_NAMESPACES, "upload"]),
   ).toEqual([]);
-  expect(unforwarded(SRC, join(SRC, "app", "(run)"), RUN_CLIENT_NAMESPACES)).toEqual([]);
+  expect(
+    unforwarded(SRC, join(SRC, "app", "(run)", "runs", "[runId]", "layout.tsx"), ROOT_CLIENT_NAMESPACES),
+  ).toEqual([]);
+  const routeDirs: Record<keyof typeof RUN_ROUTE_CLIENT_NAMESPACES, string> = {
+    matrix: join(SRC, "app", "(run)", "runs", "[runId]", "page.tsx"),
+    findings: join(SRC, "app", "(run)", "runs", "[runId]", "findings"),
+    leftOut: join(SRC, "app", "(run)", "runs", "[runId]", "left-out"),
+    eval: join(SRC, "app", "(run)", "runs", "[runId]", "eval"),
+    draft: join(SRC, "app", "(run)", "runs", "[runId]", "draft"),
+    protocol: join(SRC, "app", "(run)", "runs", "[runId]", "protocol"),
+    execution: join(SRC, "app", "(run)", "runs", "[runId]", "execution"),
+    rounds: join(SRC, "app", "(run)", "runs", "[runId]", "rounds"),
+    report: join(SRC, "app", "(run)", "runs", "[runId]", "report"),
+  };
+  for (const [route, path] of Object.entries(routeDirs) as Array<
+    [keyof typeof RUN_ROUTE_CLIENT_NAMESPACES, string]
+  >) {
+    expect(
+      unforwarded(SRC, path, [...ROOT_CLIENT_NAMESPACES, ...RUN_ROUTE_CLIENT_NAMESPACES[route]]),
+    ).toEqual([]);
+  }
 });
 
 test("every forwarded namespace exists in the messages", () => {
   for (const ns of new Set([...RUN_CLIENT_NAMESPACES, "upload", "audit"])) {
     expect(messages).toHaveProperty(ns);
   }
+  expect(messages.draft.devOnly).toMatch(/dev only/i);
+  expect(JSON.stringify(messages)).not.toContain("keterunutan");
 });
 
 /** A throwaway `src` tree: `files` maps a path under it to its text. */

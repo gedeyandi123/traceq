@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import { api } from "@/api/client";
 import { bearerHeaders } from "@/auth/session";
 import { LeftOutView } from "@/components/LeftOutView";
+import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
+import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import { fetchRun } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
@@ -25,16 +27,18 @@ export default async function LeftOutPage({ params }: { params: Promise<{ runId:
   ]);
   if (!run || !dropped.data) notFound();
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="m-0 text-lg font-bold text-ink">{t("title")}</h1>
-        <p className="mt-0.5 mb-0 text-xs text-ink-muted">{t("intro")}</p>
+    <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.leftOut}>
+      <div className="space-y-4">
+        <div>
+          <h1 className="m-0 text-lg font-bold text-ink">{t("title")}</h1>
+          <p className="mt-0.5 mb-0 text-xs text-ink-muted">{t("intro")}</p>
+        </div>
+        <LeftOutView
+          dropped={dropped.data}
+          completeness={completeness.data ?? null}
+          runId={runId}
+        />
       </div>
-      <LeftOutView
-        dropped={dropped.data}
-        completeness={completeness.data ?? null}
-        runId={runId}
-      />
-    </div>
+    </ClientMessagesScope>
   );
 }

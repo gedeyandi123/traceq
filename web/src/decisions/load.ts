@@ -2,7 +2,7 @@
 import { api } from "@/api/client";
 import { bearerHeaders, currentSession } from "@/auth/session";
 import type { DecisionError, DecisionView } from "@/components/Decisions";
-import { fetchDecisionCounts } from "@/runs/fetchers";
+import { fetchDecisionCounts, fetchDecisionCountsResult } from "@/runs/fetchers";
 
 import { decide, decideInline } from "./actions";
 
@@ -49,24 +49,17 @@ export async function loadDecisions(runId: string): Promise<DecisionView> {
 export async function loadDecisionSummary(runId: string): Promise<DecisionView> {
   const session = await currentSession();
   if (session === null) return { access: { mode: "readOnly", why: "signedOut" } };
-  try {
-    const res = await api.GET("/runs/{run_id}/decision-counts", {
-      params: { path: { run_id: runId } },
-      headers: await bearerHeaders(),
-    });
-    if (res.response.status === 404) {
-      return { access: { mode: "readOnly", why: "notImported" } };
-    }
-    if (!res.data) {
-      return { access: { mode: "readOnly", why: "unavailable" } };
-    }
-    return {
-      counts: res.data,
-      access: session.mayDecide
-        ? { mode: "decide", action: decide, inlineAction: decideInline }
-        : { mode: "readOnly", why: "noRole" },
-    };
-  } catch {
+  const res = await fetchDecisionCountsResult(runId);
+  if (res.kind === "not_found") {
+    return { access: { mode: "readOnly", why: "notImported" } };
+  }
+  if (res.kind !== "ok") {
     return { access: { mode: "readOnly", why: "unavailable" } };
   }
+  return {
+    counts: res.data,
+    access: session.mayDecide
+      ? { mode: "decide", action: decide, inlineAction: decideInline }
+      : { mode: "readOnly", why: "noRole" },
+  };
 }

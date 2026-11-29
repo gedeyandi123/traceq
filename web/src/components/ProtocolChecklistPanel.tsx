@@ -105,6 +105,7 @@ export function ProtocolChecklistPanel({
                 title={t("submitModalTitle")}
                 targetSummary={t("submitModalDesc")}
                 signatureMeaning="prepared"
+                contentHash={draftHash}
                 signingAuth={signingAuth}
                 signer={signingAuth.signer}
                 reauthNextUrl={`/runs/${encodeURIComponent(runId)}/protocol?reauth_target=protocol_submission`}

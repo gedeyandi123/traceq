@@ -6,6 +6,8 @@ import { notFound } from "next/navigation";
 import { currentSession } from "@/auth/session";
 import { RoundsWorkbench } from "@/components/RoundsWorkbench";
 import { EmptyState } from "@/components/ui/ui";
+import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
+import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import { closeReviewRound, exportPreReviewReport } from "@/rounds/actions";
 import { fetchRounds, fetchRun } from "@/runs/fetchers";
 
@@ -78,15 +80,17 @@ export default async function RoundsPage({
   }
 
   return (
-    <div className="space-y-4">
-      {heading}
-      <RoundsWorkbench
-        runId={runId}
-        data={roundsRes.data}
-        session={session}
-        closeRoundAction={closeReviewRound}
-        exportReportAction={exportPreReviewReport}
-      />
-    </div>
+    <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.rounds}>
+      <div className="space-y-4">
+        {heading}
+        <RoundsWorkbench
+          runId={runId}
+          data={roundsRes.data}
+          session={session}
+          closeRoundAction={closeReviewRound}
+          exportReportAction={exportPreReviewReport}
+        />
+      </div>
+    </ClientMessagesScope>
   );
 }

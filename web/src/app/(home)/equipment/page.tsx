@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 
+import { isOidcMode } from "@/auth/oidc";
 import { EquipmentRegistryView } from "@/components/EquipmentRegistryView";
 import { Alert } from "@/components/ui/Alert";
 import { EmptyState } from "@/components/ui/ui";
@@ -18,6 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EquipmentPage() {
   const t = await getTranslations("equipment");
   const signin = await getTranslations("signin");
+  const oidcMode = isOidcMode();
   const res = await fetchEquipmentList();
 
   return (
@@ -30,12 +32,14 @@ export default async function EquipmentPage() {
       {res.kind === "unauthorized" && (
         <Alert tone="info">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="m-0 text-info">{t("signedOutBanner")}</p>
+            <p className="m-0 text-info">
+              {oidcMode ? t("signedOutBannerOidc") : t("signedOutBanner")}
+            </p>
             <Link
               href="/signin?next=/equipment"
               className="inline-flex shrink-0 items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
             >
-              {signin("link")}
+              {oidcMode ? signin("linkOidc") : signin("link")}
             </Link>
           </div>
         </Alert>

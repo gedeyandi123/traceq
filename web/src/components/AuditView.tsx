@@ -58,7 +58,13 @@ function summarizeChange(oldValue: unknown, newValue: unknown, fallback: string)
 }
 
 /** Read-only Audit Trail screen: a server component; only the detail drawer is a client island (`/audit`, Issue #458). */
-export function AuditView({ state }: { state: AuditViewState }) {
+export function AuditView({
+  state,
+  oidcMode = false,
+}: {
+  state: AuditViewState;
+  oidcMode?: boolean;
+}) {
   const t = useTranslations("audit");
   const signin = useTranslations("signin");
 
@@ -66,12 +72,14 @@ export function AuditView({ state }: { state: AuditViewState }) {
     return (
       <Alert tone="info">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="m-0 text-info">{t("signedOutBanner")}</p>
+          <p className="m-0 text-info">
+            {oidcMode ? t("signedOutBannerOidc") : t("signedOutBanner")}
+          </p>
           <Link
             href="/signin?next=/audit"
             className="inline-flex shrink-0 items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
           >
-            {signin("link")}
+            {oidcMode ? signin("linkOidc") : signin("link")}
           </Link>
         </div>
       </Alert>

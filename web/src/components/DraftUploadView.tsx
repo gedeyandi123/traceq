@@ -92,53 +92,65 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
         stop("pollTimeout");
         return;
       }
-      if (document.visibilityState !== "hidden") {
-        const open = jobsRef.current.filter((j) => j.status === "queued" || j.status === "running");
-        const next = await Promise.all(
-          open.map(async (j) => {
-            try {
-              const res = await fetch(`/api/uploads/${j.id}`, { cache: "no-store" });
-              if (res.status === 401) return "signedOut" as const;
-              return res.ok ? ((await res.json()) as UploadJobView) : ("lost" as const);
-            } catch {
-              return "lost" as const;
-            }
-          }),
-        );
-        if (cancelled) return;
-        if (next.includes("signedOut")) {
-          stop("unauthorized");
-          return;
-        }
-        // A status that keeps failing (404, 500, no network) is not polled forever.
-        lostTicks = next.every((n) => n === "lost") ? lostTicks + 1 : 0;
-        if (lostTicks >= MAX_LOST_TICKS) {
-          stop("pollLost");
-          return;
-        }
-        const fresh = next.filter((n): n is UploadJobView => typeof n === "object");
-        // Re-render only when a status or run changed (the only columns that depend on a poll;
-        // widen this check if another polled field is ever shown).
-        setJobs((all) => {
-          let changed = false;
-          const merged = all.map((j) => {
-            const n = fresh.find((f) => f.id === j.id);
-            if (n !== undefined && (n.status !== j.status || n.run_id !== j.run_id)) {
-              changed = true;
-              return n;
-            }
-            return j;
-          });
-          return changed ? merged : all;
-        });
-        delay = Math.min(delay * BACKOFF, MAX_POLL_MS);
+      if (document.visibilityState === "hidden") return;
+      const open = jobsRef.current.filter((j) => j.status === "queued" || j.status === "running");
+      const next = await Promise.all(
+        open.map(async (j) => {
+          try {
+            const res = await fetch(`/api/uploads/${j.id}`, { cache: "no-store" });
+            if (res.status === 401) return "signedOut" as const;
+            return res.ok ? ((await res.json()) as UploadJobView) : ("lost" as const);
+          } catch {
+            return "lost" as const;
+          }
+        }),
+      );
+      if (cancelled) return;
+      if (next.includes("signedOut")) {
+        stop("unauthorized");
+        return;
       }
+      // A status that keeps failing (404, 500, no network) is not polled forever.
+      lostTicks = next.every((n) => n === "lost") ? lostTicks + 1 : 0;
+      if (lostTicks >= MAX_LOST_TICKS) {
+        stop("pollLost");
+        return;
+      }
+      const fresh = next.filter((n): n is UploadJobView => typeof n === "object");
+      // Re-render only when a status or run changed (the only columns that depend on a poll;
+      // widen this check if another polled field is ever shown).
+      setJobs((all) => {
+        let changed = false;
+        const merged = all.map((j) => {
+          const n = fresh.find((f) => f.id === j.id);
+          if (n !== undefined && (n.status !== j.status || n.run_id !== j.run_id)) {
+            changed = true;
+            return n;
+          }
+          return j;
+        });
+        return changed ? merged : all;
+      });
+      delay = Math.min(delay * BACKOFF, MAX_POLL_MS);
       if (!cancelled) timer = setTimeout(tick, delay);
     };
-    timer = setTimeout(tick, delay);
+    const onVisibilityChange = () => {
+      if (cancelled) return;
+      if (document.visibilityState === "hidden") {
+        clearTimeout(timer);
+        timer = undefined;
+      } else {
+        clearTimeout(timer);
+        timer = undefined;
+        void tick();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    if (document.visibilityState !== "hidden") timer = setTimeout(tick, delay);
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [pending, stopped, pollEpoch]);
 
@@ -265,10 +277,16 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
                   <td className="px-4 py-3 text-xs">
                     {j.status === "succeeded" && j.run_id !== null && (
                       <span className="flex flex-wrap gap-3">
-                        <Link href={`/runs/${encodeURIComponent(j.run_id)}/draft`}>
+                        <Link
+                          href={`/runs/${encodeURIComponent(j.run_id)}/draft`}
+                          className="font-semibold text-accent underline underline-offset-2 hover:text-accent-hover"
+                        >
                           {t("openDraft")}
                         </Link>
-                        <Link href={`/runs/${encodeURIComponent(j.run_id)}/rounds`}>
+                        <Link
+                          href={`/runs/${encodeURIComponent(j.run_id)}/rounds`}
+                          className="font-semibold text-accent underline underline-offset-2 hover:text-accent-hover"
+                        >
                           {t("openRounds")}
                         </Link>
                       </span>

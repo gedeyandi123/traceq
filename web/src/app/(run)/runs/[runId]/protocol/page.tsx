@@ -7,6 +7,8 @@ import { currentSession, signingAuthState } from "@/auth/session";
 import { AssembledProtocolView, type ProtocolError } from "@/components/AssembledProtocolView";
 import { EmptyState } from "@/components/ui/ui";
 import { decisionError, loadDecisionSummary } from "@/decisions/load";
+import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
+import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import {
   answerMissedNumber,
   answerMissedNumberInline,
@@ -123,39 +125,41 @@ export default async function ProtocolPage({
     );
   }
   return (
-    <div className="space-y-4">
-      {heading}
-      <AssembledProtocolView
-        protocol={protocolRes.kind === "ok" ? protocolRes.data : null}
-        runId={runId}
-        decisions={decisions}
-        controls={
-          access.mode === "decide"
-            ? {
-                start: startProtocol,
-                withdraw: withdrawProtocol,
-                write: writeTestStep,
-                remove: removeTestStep,
-                edit: editDraftedTestStep,
-                answer: answerMissedNumber,
-                submit: submitProtocol,
-                writeInline: writeTestStepInline,
-                removeInline: removeTestStepInline,
-                editInline: editDraftedTestStepInline,
-                answerInline: answerMissedNumberInline,
-                updateAttributesInline: updateRowAttributesInline,
-                mapInline: mapDraftStepInline,
-                giveReasonInline: giveFindingReasonInline,
-              }
-            : null
-        }
-        approval={session?.mayApprove ? { approve: approveProtocol, return: returnProtocol } : null}
-        signingAuth={signingAuth}
-        initialReauthTarget={reauthTarget}
-        error={PROTOCOL_ERRORS.find((e) => e === query.protocolError)}
-        initialSelected={selected}
-        hasDraft={run.review_package != null}
-      />
-    </div>
+    <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.protocol}>
+      <div className="space-y-4">
+        {heading}
+        <AssembledProtocolView
+          protocol={protocolRes.kind === "ok" ? protocolRes.data : null}
+          runId={runId}
+          decisions={decisions}
+          controls={
+            access.mode === "decide"
+              ? {
+                  start: startProtocol,
+                  withdraw: withdrawProtocol,
+                  write: writeTestStep,
+                  remove: removeTestStep,
+                  edit: editDraftedTestStep,
+                  answer: answerMissedNumber,
+                  submit: submitProtocol,
+                  writeInline: writeTestStepInline,
+                  removeInline: removeTestStepInline,
+                  editInline: editDraftedTestStepInline,
+                  answerInline: answerMissedNumberInline,
+                  updateAttributesInline: updateRowAttributesInline,
+                  mapInline: mapDraftStepInline,
+                  giveReasonInline: giveFindingReasonInline,
+                }
+              : null
+          }
+          approval={session?.mayApprove ? { approve: approveProtocol, return: returnProtocol } : null}
+          signingAuth={signingAuth}
+          initialReauthTarget={reauthTarget}
+          error={PROTOCOL_ERRORS.find((e) => e === query.protocolError)}
+          initialSelected={selected}
+          hasDraft={run.review_package != null}
+        />
+      </div>
+    </ClientMessagesScope>
   );
 }

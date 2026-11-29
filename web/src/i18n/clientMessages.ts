@@ -10,20 +10,23 @@ export const ROOT_CLIENT_NAMESPACES = [
   "signin",
 ] as const;
 
-/** Namespaces forwarded by `(run)/runs/[runId]/layout.tsx` to run workspace pages (audit P5 / #432). */
+/** Namespaces forwarded per run sub-route so each page ships only what it uses (A3-M3 / #495). */
+export const RUN_ROUTE_CLIENT_NAMESPACES = {
+  matrix: ["matrix", "decisions"],
+  findings: ["findings", "decisions", "matrix"],
+  leftOut: ["leftOut"],
+  eval: ["eval"],
+  draft: ["draft", "decisions", "matrix"],
+  protocol: ["protocol", "decisions", "draft", "matrix", "signature"],
+  execution: ["execution", "decisions", "draft", "matrix", "protocol", "signature"],
+  rounds: ["rounds", "decisions", "draft", "protocol", "signature"],
+  report: ["report", "decisions", "execution", "protocol", "signature"],
+} as const satisfies Record<string, readonly string[]>;
+
+/** Union of all run workspace client namespaces (kept for global message completeness checks). */
 export const RUN_CLIENT_NAMESPACES = [
   ...ROOT_CLIENT_NAMESPACES,
-  "matrix",
-  "decisions",
-  "findings",
-  "leftOut",
-  "eval",
-  "draft",
-  "protocol",
-  "execution",
-  "rounds",
-  "report",
-  "signature",
+  ...new Set(Object.values(RUN_ROUTE_CLIENT_NAMESPACES).flat()),
 ] as const;
 
 export function pickClientMessages(

@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 
 import { evalApi } from "@/api/client";
 import { EvalView } from "@/components/EvalView";
+import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
+import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import { fetchRun } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
@@ -24,12 +26,14 @@ export default async function EvalPage({ params }: { params: Promise<{ runId: st
   ]);
   if (!run) notFound();
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="m-0 text-lg font-bold text-ink">{t("title")}</h1>
-        <p className="mt-0.5 mb-0 text-xs text-ink-muted">{t("intro")}</p>
+    <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.eval}>
+      <div className="space-y-4">
+        <div>
+          <h1 className="m-0 text-lg font-bold text-ink">{t("title")}</h1>
+          <p className="mt-0.5 mb-0 text-xs text-ink-muted">{t("intro")}</p>
+        </div>
+        <EvalView summary={summary.data ?? null} />
       </div>
-      <EvalView summary={summary.data ?? null} />
-    </div>
+    </ClientMessagesScope>
   );
 }

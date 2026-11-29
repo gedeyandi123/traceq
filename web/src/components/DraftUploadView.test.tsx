@@ -104,6 +104,10 @@ test("a succeeded job links to its draft and rounds; a failed one shows why", ()
   expect(screen.getByRole("link", { name: "Buka draf" }).getAttribute("href")).toBe(
     "/runs/r-1/draft",
   );
+  expect(screen.getByRole("link", { name: "Buka draf" }).className).toContain("text-accent");
+  expect(screen.getByRole("link", { name: "Buka ronde tinjauan" }).className).toContain(
+    "text-accent",
+  );
   // The server's English text, which can name server paths, is never shown to the uploader.
   expect(screen.queryByText("tidak ada rekaman")).toBeNull();
   expect(screen.getByText(/Pra-tinjauan gagal/)).toBeTruthy();
@@ -173,9 +177,10 @@ test("polling does not fetch while the tab is hidden and resumes when it shows",
     expect(fetchMock).not.toHaveBeenCalled();
     state.mockReturnValue("visible");
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(2100);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
     });
-    expect(fetchMock).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     state.mockRestore();
   } finally {
     vi.useRealTimers();
