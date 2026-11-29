@@ -27,12 +27,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 import RunsPage from "./(home)/page";
+import UploadPage from "./(home)/equipment/[equipment]/upload/page";
 import RunWorkspaceLayout from "./(run)/runs/[runId]/layout";
 
 describe("signed out", () => {
   beforeEach(() => {
     session.mockResolvedValue(null);
     get.mockReset();
+    delete process.env.TRACEQ_OIDC_CLIENT_ID;
   });
 
   it("a run screen shows the sign-in prompt, not a not-found, and loads nothing", async () => {
@@ -53,5 +55,22 @@ describe("signed out", () => {
     expect(screen.getByText(messages.runs.signedOutTitle)).toBeTruthy();
     expect(screen.queryByText(messages.runs.unavailableTitle)).toBeNull();
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it("the upload page checks isOidcMode() for its sign-in CTA label", async () => {
+    get.mockResolvedValue({ response: { status: 401 }, data: undefined, error: undefined });
+    const { unmount } = render(await UploadPage({ params: Promise.resolve({ equipment: "TP-201" }) }));
+    const demoLink = screen.getByRole("link", { name: messages.signin.link });
+    expect(demoLink.getAttribute("href")).toBe("/signin?next=/equipment/TP-201/upload");
+    unmount();
+
+    process.env.TRACEQ_OIDC_CLIENT_ID = "traceq-web";
+    try {
+      render(await UploadPage({ params: Promise.resolve({ equipment: "TP-201" }) }));
+      const oidcLink = screen.getByRole("link", { name: messages.signin.linkOidc });
+      expect(oidcLink.getAttribute("href")).toBe("/signin?next=/equipment/TP-201/upload");
+    } finally {
+      delete process.env.TRACEQ_OIDC_CLIENT_ID;
+    }
   });
 });

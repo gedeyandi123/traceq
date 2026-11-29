@@ -20,6 +20,7 @@ import { FindingDecisionPanel } from "./FindingDecisionPanel";
 import { formatWhen } from "./formatWhen";
 import { formatValue } from "./MatrixTable";
 import { EditDraftForm } from "./TestStepForms";
+import { EvidenceLabelPill } from "./ui/EvidenceLabelPill";
 import { FIELD_BASE_CLASS } from "./ui/FormControls";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { DecisionStateBadge } from "./ui/StatusBadge";
@@ -85,12 +86,8 @@ const PILL = "inline-flex items-center rounded-full border px-2 py-0.5 text-[11p
 export function DraftLabels({ t, note = false }: { t: T; note?: boolean }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5" data-testid="draft-labels">
-      <span className={`${PILL} border-warn-edge bg-warn-soft text-warn`}>
-        {t("draftFlow.devOnly")}
-      </span>
-      <span className={`${PILL} border-info-edge bg-info-soft text-info`}>
-        {t("draftFlow.awaiting")}
-      </span>
+      <EvidenceLabelPill kind="devOnly">{t("draftFlow.devOnly")}</EvidenceLabelPill>
+      <EvidenceLabelPill kind="awaitingPractitioner">{t("draftFlow.awaiting")}</EvidenceLabelPill>
       {note && <span className="text-[11px] text-ink-muted">{t("draftFlow.labels")}</span>}
     </span>
   );
@@ -98,11 +95,7 @@ export function DraftLabels({ t, note = false }: { t: T; note?: boolean }) {
 
 /** The label of a finding of a type no practitioner has reviewed. */
 export function NotReviewedLabel({ t }: { t: T }) {
-  return (
-    <span className={`${PILL} border-warn-edge bg-warn-soft text-warn`}>
-      {t("draftFlow.notReviewed")}
-    </span>
-  );
+  return <EvidenceLabelPill kind="notReviewed">{t("draftFlow.notReviewed")}</EvidenceLabelPill>;
 }
 
 /** The draft the Protocol was pinned to and, when a newer revision arrived, the warning that

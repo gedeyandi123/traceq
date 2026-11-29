@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ChevronLeft, ChevronRight, XCircle } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import type { Cite, DraftFindingView, DraftTestStep, ProtocolDraftView as Draft } from "@/api/client";
@@ -8,6 +8,8 @@ import type { DecisionView } from "@/components/Decisions";
 import { FindingDecisionPanel } from "@/components/FindingDecisionPanel";
 import { DirtyGuardBanner } from "@/components/ui/DirtyGuardBanner";
 import { Drawer } from "@/components/ui/Drawer";
+import { DrawerNavHeader } from "@/components/ui/DrawerNavHeader";
+import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
 import { PdfCitationButton } from "@/components/ui/PdfCitationModal";
 
 type T = ReturnType<typeof useTranslations<"draft">>;
@@ -222,31 +224,15 @@ export function DraftStepDrawer({
           : undefined
       }
       headerExtra={
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onPrev}
-            disabled={stepIndex <= 0}
-            aria-label={t("drawer.prev")}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 text-xs font-medium text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{t("drawer.prev")}</span>
-          </button>
-          <span className="px-1.5 text-xs font-medium text-ink-muted tabular-nums">
-            {t("drawer.position", { current: stepIndex + 1, total: totalSteps })}
-          </span>
-          <button
-            type="button"
-            onClick={onNext}
-            disabled={stepIndex < 0 || stepIndex >= totalSteps - 1}
-            aria-label={t("drawer.next")}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 text-xs font-medium text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <span className="hidden sm:inline">{t("drawer.next")}</span>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
+        <DrawerNavHeader
+          index={stepIndex}
+          total={totalSteps}
+          prevLabel={t("drawer.prev")}
+          nextLabel={t("drawer.next")}
+          positionLabel={t("drawer.position", { current: stepIndex + 1, total: totalSteps })}
+          onPrev={onPrev}
+          onNext={onNext}
+        />
       }
     >
       <div className="space-y-4">
@@ -375,7 +361,9 @@ export function DraftStepDrawer({
                     {t(`types.${f.finding.type}`)}
                   </div>
                   {f.finding.label && (
-                    <div className="text-xs text-ink-muted">{t("notReviewed")}</div>
+                    <div>
+                      <EvidenceLabelPill kind="notReviewed">{t("notReviewed")}</EvidenceLabelPill>
+                    </div>
                   )}
                   <p className="m-0 text-xs leading-relaxed text-ink">{f.finding.detail}</p>
                 </div>

@@ -363,16 +363,20 @@ test("the submit dialog posts the draft hash of the page the Preparer reads", as
   expect((form.elements.namedItem("protocol_id") as HTMLInputElement).value).toBe("7");
 });
 
-test("the known limits are always shown", () => {
-  renderPage(null);
+test("the known limits are always shown without falsely claiming approval on unapproved protocols", () => {
+  const { unmount } = renderPage(null);
   const limits = within(screen.getByRole("complementary", { name: "Batas yang diketahui" }));
   expect(limits.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
     "Satu langkah uji per persyaratan.",
     "IQ dan OQ digabung dalam satu protokol.",
     "Protokol berstatus Draft atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
     "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007).",
-    "Protokol ini telah disetujui. Versi baru setelah persetujuan belum tersedia.",
   ]);
+  expect(screen.queryByText(/Protokol ini telah disetujui/)).toBeNull();
+  unmount();
+
+  renderPage(protocolView());
+  expect(screen.queryByText(/Protokol ini telah disetujui/)).toBeNull();
 });
 
 // --- Missed requirement numbers (ticket #251) ------------------------------------------

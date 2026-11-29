@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
-import Link from "next/link";
 
+import { isOidcMode } from "@/auth/oidc";
 import { DraftUploadView } from "@/components/DraftUploadView";
-import { Alert } from "@/components/ui/Alert";
-import { EmptyState } from "@/components/ui/ui";
+import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
+import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { pickClientMessages, ROOT_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { LOCALE } from "@/i18n/request";
 import { fetchDraftUploads } from "@/runs/fetchers";
@@ -25,30 +25,20 @@ export default async function UploadPage({ params }: { params: Promise<{ equipme
     getTranslations("signin"),
     getMessages(),
   ]);
+  const oidcMode = isOidcMode();
   const clientMessages = pickClientMessages(allMessages, [...ROOT_CLIENT_NAMESPACES, "upload"]);
   const res = await fetchDraftUploads(equipment);
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="m-0 text-xl font-bold tracking-tight text-ink">
-          {t("title")} · {equipment}
-        </h1>
-        <p className="mt-1 mb-0 max-w-3xl text-sm text-ink-muted">{t("lead")}</p>
-      </div>
+      <PageHeader title={`${t("title")} · ${equipment}`} lead={t("lead")} />
 
       {res.kind === "unauthorized" && (
-        <Alert tone="info">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="m-0 text-info">{t("signedOut")}</p>
-            <Link
-              href={`/signin?next=/equipment/${encodeURIComponent(equipment)}/upload`}
-              className="inline-flex shrink-0 items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
-            >
-              {signin("link")}
-            </Link>
-          </div>
-        </Alert>
+        <SignedOutAlert
+          message={t("signedOut")}
+          signInHref={`/signin?next=/equipment/${encodeURIComponent(equipment)}/upload`}
+          signInLabel={oidcMode ? signin("linkOidc") : signin("link")}
+        />
       )}
       {res.kind === "forbidden" && (
         <EmptyState title={t("forbiddenTitle")}>{t("forbidden")}</EmptyState>

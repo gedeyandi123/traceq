@@ -160,7 +160,7 @@ export function RequiredObservedUnit({
                     <span className="truncate">{`${stepLabel} · ${shortObserved(t, e)}`}</span>
                     {isAmbiguousWarn && (
                       <>
-                        <span aria-hidden="true" className="shrink-0 text-[10px] font-semibold">
+                        <span aria-hidden="true" className="shrink-0 text-[11px] font-semibold">
                           · {t("ambiguousShort")}
                         </span>
                         <span className="sr-only">{t("ambiguousConfirm")}</span>

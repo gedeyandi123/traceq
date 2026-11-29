@@ -7,26 +7,72 @@ import type { CoverageClass } from "@/api/client";
 /** A Coverage class, or `none` when the system proposed no class. */
 export type CoverageKey = CoverageClass | "none";
 
-const BUTTON_VARIANTS = {
+export type ButtonVariant = "primary" | "secondary" | "soft" | "quiet" | "danger";
+export type ButtonSize = "sm" | "md";
+
+const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: "bg-accent border-accent text-on-accent hover:bg-accent-hover hover:border-accent-hover",
+  secondary: "border-border-strong bg-surface text-ink hover:bg-sunken",
   soft: "bg-accent-soft border-accent/35 text-accent hover:bg-accent hover:border-accent hover:text-on-accent",
   quiet: "bg-transparent border-transparent text-accent hover:bg-accent-soft",
   danger: "bg-fail-soft border-fail/35 text-fail hover:bg-fail hover:border-fail hover:text-on-accent",
-} as const;
+};
 
-/** The four button variants: `primary` for the one main action of a screen, `soft` for an
- * action that repeats on every row, `quiet` for a secondary action, `danger` for destructive
- * or withdrawal actions. */
+const BUTTON_SIZES: Record<ButtonSize, string> = {
+  sm: "min-h-7 px-2.5 text-xs",
+  md: "min-h-8 px-3 text-xs",
+};
+
+/** Shared button class helper so `<Link>` CTAs and `<Button>` share one visual contract. */
+export function buttonClasses(
+  variant: ButtonVariant,
+  size: ButtonSize = "md",
+  className?: string,
+): string {
+  return `inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${BUTTON_SIZES[size]} ${BUTTON_VARIANTS[variant]} ${className ?? ""}`.trim();
+}
+
+/** The five button variants: `primary` for the one main action of a screen, `secondary` for a
+ * neutral bordered action, `soft` for an action that repeats on every row, `quiet` for a
+ * low-emphasis action, `danger` for destructive or withdrawal actions. */
 export function Button({
   variant,
+  size = "md",
   className,
   ...props
-}: { variant: "primary" | "soft" | "quiet" | "danger" } & ButtonHTMLAttributes<HTMLButtonElement>) {
+}: {
+  variant: ButtonVariant;
+  size?: ButtonSize;
+} & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button {...props} className={buttonClasses(variant, size, className)} />;
+}
+
+/** Standard screen header with `h1`, optional lead copy, and optional trailing action slot. */
+export function PageHeader({
+  title,
+  lead,
+  trailing,
+  size = "home",
+}: {
+  title: ReactNode;
+  lead?: ReactNode;
+  trailing?: ReactNode;
+  size?: "home" | "run";
+}) {
+  const titleClass =
+    size === "home"
+      ? "m-0 text-xl font-bold tracking-tight text-ink"
+      : "m-0 text-lg font-bold text-ink";
   return (
-    <button
-      {...props}
-      className={`inline-flex min-h-7 cursor-pointer items-center justify-center gap-2 rounded border px-3 text-xs font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${BUTTON_VARIANTS[variant]} ${className ?? ""}`.trim()}
-    />
+    <div className={trailing !== undefined ? "flex flex-wrap items-start justify-between gap-3" : undefined}>
+      <div>
+        <h1 className={titleClass}>{title}</h1>
+        {lead !== undefined && (
+          <p className="mt-1 mb-0 max-w-3xl text-sm text-ink-muted">{lead}</p>
+        )}
+      </div>
+      {trailing !== undefined && <div className="shrink-0">{trailing}</div>}
+    </div>
   );
 }
 
@@ -82,14 +128,23 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   );
 }
 
-/** The one data-table style that left-out and eval share.
- * The frame scrolls sideways on its own on a narrow screen, never the page. */
-export function DataTable({ className, ...props }: TableHTMLAttributes<HTMLTableElement>) {
+/** Shared data-table frame with horizontal scroll on narrow screens, never the page. */
+export function DataTable({
+  density = "comfortable",
+  className,
+  ...props
+}: {
+  density?: "dense" | "comfortable";
+} & TableHTMLAttributes<HTMLTableElement>) {
+  const densityClass =
+    density === "dense"
+      ? "text-xs [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2"
+      : "text-sm [&_td]:px-3 [&_td]:py-2.5 [&_th]:px-3 [&_th]:py-2.5";
   return (
     <div className="relative overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
       <table
         {...props}
-        className={`w-full border-collapse text-left text-sm [&_tbody_tr:hover_td]:bg-sunken/40 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0 [&_td]:border-b [&_td]:border-border [&_td]:px-3 [&_td]:py-2.5 [&_td]:align-top [&_th]:border-b [&_th]:border-border [&_th]:px-3 [&_th]:py-2.5 [&_th]:align-top [&_thead_th]:bg-sunken/70 [&_thead_th]:py-2 [&_thead_th]:text-[11px] [&_thead_th]:font-semibold [&_thead_th]:tracking-wide [&_thead_th]:whitespace-nowrap [&_thead_th]:text-ink-muted [&_thead_th]:uppercase ${className ?? ""}`.trim()}
+        className={`w-full border-collapse text-left [&_tbody_tr:hover_td]:bg-sunken/40 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0 [&_td]:border-b [&_td]:border-border [&_td]:align-top [&_th]:border-b [&_th]:border-border [&_th]:align-top [&_thead_th]:bg-sunken/70 [&_thead_th]:py-2 [&_thead_th]:text-[11px] [&_thead_th]:font-semibold [&_thead_th]:tracking-wide [&_thead_th]:whitespace-nowrap [&_thead_th]:text-ink-muted [&_thead_th]:uppercase ${densityClass} ${className ?? ""}`.trim()}
       />
     </div>
   );
