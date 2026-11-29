@@ -43,3 +43,30 @@ export async function loadDecisions(runId: string): Promise<DecisionView> {
     return { access: { mode: "readOnly", why: "unavailable" } };
   }
 }
+
+/** Lightweight variant of `loadDecisions` for screens that only need counts and access
+ * (like `/protocol`, where `ProtocolView` already carries the relevant proposals) (audit P2, #432). */
+export async function loadDecisionSummary(runId: string): Promise<DecisionView> {
+  const session = await currentSession();
+  if (session === null) return { access: { mode: "readOnly", why: "signedOut" } };
+  try {
+    const res = await api.GET("/runs/{run_id}/decision-counts", {
+      params: { path: { run_id: runId } },
+      headers: await bearerHeaders(),
+    });
+    if (res.response.status === 404) {
+      return { access: { mode: "readOnly", why: "notImported" } };
+    }
+    if (!res.data) {
+      return { access: { mode: "readOnly", why: "unavailable" } };
+    }
+    return {
+      counts: res.data,
+      access: session.mayDecide
+        ? { mode: "decide", action: decide, inlineAction: decideInline }
+        : { mode: "readOnly", why: "noRole" },
+    };
+  } catch {
+    return { access: { mode: "readOnly", why: "unavailable" } };
+  }
+}
