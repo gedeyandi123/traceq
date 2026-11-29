@@ -55,6 +55,7 @@ from traceq.reports.qualification import (
     parse_qualification_snapshot,
     qualification_snapshot_hash,
     render_qualification_pdf,
+    typesettable_payload,
     typesettable_qualification_snapshot,
 )
 from traceq.reports.reproducibility import (
@@ -113,6 +114,7 @@ __all__ = [
     "render_qualification_pdf",
     "snapshot_hash",
     "typesettable",
+    "typesettable_payload",
     "typesettable_qualification_snapshot",
     "typesettable_snapshot",
 ]
