@@ -83,13 +83,15 @@ async function openRow(u: ReturnType<typeof user>, requirement: string) {
   return within(await screen.findByRole("dialog"));
 }
 
-test("a run that read a draft offers to start the Protocol from it, posting from_draft", () => {
+test("a run that read a draft offers to start the Protocol from it, posting from_draft, with devOnly and awaitingPractitioner pills", () => {
   const { container } = render(page(null, { decisions: decider, hasDraft: true }));
   const button = screen.getByRole("button", { name: "Mulai protokol dari draf yang ditinjau" });
   const form = button.closest("form") as HTMLFormElement;
   expect((form.elements.namedItem("from_draft") as HTMLInputElement).value).toBe("true");
   expect(screen.getByRole("button", { name: "Mulai protokol dari run ini" })).toBeDefined();
   expect(container.textContent).toContain("terpaku pada revisi draf");
+  expect(within(form).getByText("Hanya pengembangan (dev only)")).toBeDefined();
+  expect(within(form).getByText("Menunggu jawaban praktisi (#245)")).toBeDefined();
 });
 
 test("a run that read no draft offers only the old start", () => {
@@ -135,13 +137,13 @@ test("the checklist lists the four checks the draft adds", () => {
   );
 });
 
-test("the table marks a draft row with its source, its finding count and its labels", () => {
+test("the table marks a draft row with its source, its finding count and not-reviewed label without repeating DraftLabels per row", () => {
   render(page(fromDraft));
   const r = within(screen.getByTestId("URS-TP201-002"));
   expect(r.getByText(/Sumber: Draf/)).toBeDefined();
   expect(r.getByText("2 temuan")).toBeDefined();
   expect(r.getByText("Belum ditinjau praktisi")).toBeDefined();
-  expect(r.getByText("Hanya pengembangan (dev only)")).toBeDefined();
+  expect(r.queryByText("Hanya pengembangan (dev only)")).toBeNull();
   expect(r.getByText(/Memblokir: ada temuan draf/)).toBeDefined();
   expect(r.getByText(/Memblokir: tetapkan tahap IQ atau OQ/)).toBeDefined();
 });
@@ -187,7 +189,7 @@ test("the row drawer shows the candidate Test Step, the finding types, and the l
   const labelled = within(drawer.getByTestId("finding-302"));
   expect(labelled.getByText("Kriteria penerimaan di luar kemampuan yang tercantum di datasheet")).toBeDefined();
   expect(labelled.getByText("Belum ditinjau praktisi")).toBeDefined();
-  expect(labelled.getByText("Hanya pengembangan (dev only)")).toBeDefined();
+  expect(labelled.queryByText("Hanya pengembangan (dev only)")).toBeNull();
 });
 
 test("the criterion is decided after its step is accepted", async () => {

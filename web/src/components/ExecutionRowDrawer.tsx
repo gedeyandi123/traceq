@@ -148,6 +148,7 @@ export function ExecutionRowDrawer({
   initialReauthTarget = null,
   open,
   onOpenChange,
+  onCloseAutoFocus,
   onRecord,
   onCorrect,
   onRetest,
@@ -168,6 +169,7 @@ export function ExecutionRowDrawer({
   initialReauthTarget?: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onRecord: () => void;
   onCorrect: (attempt: AttemptView) => void;
   onRetest: (openDeviations: DeviationView[]) => void;
@@ -178,7 +180,13 @@ export function ExecutionRowDrawer({
 
   if (!row) {
     return (
-      <Drawer open={false} onOpenChange={() => {}} title="" size="wide">
+      <Drawer
+        open={false}
+        onOpenChange={() => {}}
+        onCloseAutoFocus={onCloseAutoFocus}
+        title=""
+        size="wide"
+      >
         {null}
       </Drawer>
     );
@@ -195,6 +203,7 @@ export function ExecutionRowDrawer({
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
       size="wide"
       title={row.requirement}
       description={row.text}

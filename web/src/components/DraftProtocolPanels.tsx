@@ -23,7 +23,6 @@ import { EditDraftForm } from "./TestStepForms";
 import { EvidenceLabelPill } from "./ui/EvidenceLabelPill";
 import { FIELD_BASE_CLASS } from "./ui/FormControls";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
-import { DecisionStateBadge } from "./ui/StatusBadge";
 import { SubmitButton } from "./ui/SubmitButton";
 import { Button } from "./ui/ui";
 
@@ -549,7 +548,6 @@ function Finding({
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold text-fail">{d(`types.${f.finding.type}`)}</span>
           {f.finding.label && <NotReviewedLabel t={t} />}
-          <DraftLabels t={t} />
         </div>
         {f.finding.test_step && (
           <div className="text-[11px] text-ink-muted tabular-nums">
@@ -566,7 +564,6 @@ function Finding({
             </li>
           ))}
         </ul>
-        <DecisionStateBadge state={f.proposal.state} />
       </div>
       <FindingDecisionPanel
         proposal={f.proposal}

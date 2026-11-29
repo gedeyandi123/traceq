@@ -1060,7 +1060,9 @@
       "frozenTitle": "Salinan beku eksekusi",
       "frozenBy": "Diselesaikan oleh {name}, {when}",
       "frozenHashLabel": "Hash SHA-256 salinan beku",
-      "frozenSummary": "{rows} baris protokol · {deviations} deviasi"
+      "frozenSummary": "{rows} baris protokol · {deviations} deviasi",
+      "collapse": "Ringkas",
+      "expand": "Rincian"
     },
     "errors": {
       "conflict": "Ditolak API: perubahan tidak diizinkan pada status saat ini atau kalibrasi kedaluwarsa.",
@@ -1117,10 +1119,12 @@
       "diffRemoved": "Dihapus dari ronde",
       "removedHeading": "Dokumen yang Dihapus dari Ronde Sebelumnya",
       "previewLink": "Buka PDF",
+      "previewDocument": "Buka dokumen",
       "typeUnknown": "—",
       "sources": {
         "site": "Lokasi",
         "vendor": "Vendor",
+        "corpus": "Korpus",
         "review_package_draft": "Draf paket tinjauan"
       },
       "docTypes": {

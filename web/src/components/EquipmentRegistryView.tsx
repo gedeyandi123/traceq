@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { AlertTriangle, ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 
@@ -115,8 +115,9 @@ export function EquipmentRegistryView({ items }: { items: EquipmentSummary[] }) 
                     >
                       <ExecutionStatusBadge status={exec.status} />
                       {exec.open_deviations > 0 && (
-                        <span className="inline-flex items-center rounded-full border border-warn-edge bg-warn-soft px-2 py-0.5 text-[11px] font-semibold text-warn tabular-nums">
-                          {t("openDeviations", { count: exec.open_deviations })}
+                        <span className="inline-flex items-center gap-1 rounded-full border border-fail-edge bg-fail-soft px-2 py-0.5 text-[11px] font-semibold text-fail tabular-nums">
+                          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{t("openDeviations", { count: exec.open_deviations })}</span>
                         </span>
                       )}
                     </Link>

@@ -93,14 +93,22 @@ test("filters matrix rows by coverage and decision status, supports 1-click pill
     "URS-TP201-001",
   );
 
-  // Close drawer, then test 1-click "Semua" pill resets filter and syncs URL
+  // Close drawer, then test consolidated toolbar: "Semua 2" resets filter and syncs URL
   fireEvent.click(within(dialog).getByRole("button", { name: "Tutup panel" }));
   fireEvent.click(screen.getByRole("button", { name: /^Semua\s*2$/ }));
   expect(within(screen.getByRole("table")).getAllByRole("row").slice(1)).toHaveLength(2);
   expect(window.location.search).toBe("");
 
-  // Click "Celah 1" blocker pill
-  fireEvent.click(screen.getByRole("button", { name: /^Celah\s*1$/ }));
+  // There is only ONE coverage filter button per class (no duplicate blocker FilterBar)
+  const gapButtons = screen.getAllByRole("button", { name: /Celah/ });
+  expect(gapButtons).toHaveLength(1);
+  fireEvent.click(gapButtons[0]!);
   expect(within(screen.getByRole("table")).getAllByRole("row").slice(1)).toHaveLength(1);
   expect(window.location.search).toBe("?coverage=gap");
+
+  // Status select filters cleanly and preserves coverage query
+  const statusSelect = screen.getByRole("combobox", { name: "Status keputusan" });
+  fireEvent.change(statusSelect, { target: { value: "decided" } });
+  expect(window.location.search).toBe("?coverage=gap&status=decided");
+  expect(screen.getByText("Tidak ada persyaratan yang cocok dengan filter.")).toBeDefined();
 });

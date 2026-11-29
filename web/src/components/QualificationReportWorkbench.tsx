@@ -404,13 +404,19 @@ export function QualificationReportWorkbench({
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-ink">
-                      <div className="font-medium">{exp.name}</div>
-                      <div className="text-[11px] text-ink-muted tabular-nums">
-                        {formatWhen(when, exp.at)}
-                      </div>
-                      <div className="mt-1.5">
+                      {exp.electronic_signature ? (
                         <SignatureBadge signature={exp.electronic_signature} compact />
-                      </div>
+                      ) : (
+                        <>
+                          <div className="font-medium">{exp.name}</div>
+                          <div className="text-[11px] text-ink-muted tabular-nums">
+                            {formatWhen(when, exp.at)}
+                          </div>
+                          <div className="mt-1.5">
+                            <SignatureBadge signature={null} compact />
+                          </div>
+                        </>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-ink-muted tabular-nums">
                       {exp.next_requalification_date ?? t("unscheduled")}

@@ -338,7 +338,7 @@ export function MatrixDrawer({
 
   if (!row) {
     return (
-      <Drawer open={false} onOpenChange={() => {}} title="">
+      <Drawer open={false} onOpenChange={() => {}} onCloseAutoFocus={onCloseAutoFocus} title="">
         {null}
       </Drawer>
     );

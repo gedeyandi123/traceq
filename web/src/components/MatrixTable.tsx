@@ -10,9 +10,8 @@ import { DecisionCountsSummary, DecisionNoticeBanner } from "@/components/Findin
 import { MatrixDrawer } from "@/components/MatrixDrawer";
 import { formatValue, RequiredObservedUnit } from "@/components/RequiredObservedUnit";
 import { useRunShell } from "@/components/RunShellContext";
-import { FilterBar, type FilterPillOption } from "@/components/ui/FilterBar";
-import { shouldIgnoreRowShortcut } from "@/lib/keyboard";
 import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
+import { useTriageKeyboardNav } from "@/lib/keyboard";
 
 export { formatValue };
 import {
@@ -187,29 +186,13 @@ export function MatrixTable({
         null)
       : null;
 
-  // J/K keyboard shortcuts (disabled inside inputs/menus/combos or with modifier keys)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (shouldIgnoreRowShortcut(e)) return;
-      if (filteredRows.length === 0) return;
+  const rowIds = useMemo(() => filteredRows.map((r) => r.id), [filteredRows]);
 
-      e.preventDefault();
-      const goingDown = e.key === "j" || e.key === "J";
-      if (selectedIndex === -1) {
-        const first = filteredRows[0];
-        if (first) requestSelection(first.id);
-        return;
-      }
-      const nextIdx = goingDown
-        ? Math.min(selectedIndex + 1, filteredRows.length - 1)
-        : Math.max(selectedIndex - 1, 0);
-      const target = filteredRows[nextIdx];
-      if (target) requestSelection(target.id);
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [filteredRows, selectedIndex, requestSelection]);
+  useTriageKeyboardNav({
+    items: rowIds,
+    selectedId,
+    onSelect: requestSelection,
+  });
 
   const countsByClass = useMemo(() => {
     const map = new Map<CoverageBadgeKey, number>();
@@ -220,60 +203,10 @@ export function MatrixTable({
     return map;
   }, [matrix.requirements]);
 
-  const undecidedCount = useMemo(() => {
-    if (!decided) return 0;
-    return matrix.requirements.filter((r) => (byRequirement.get(r.id)?.state ?? "undecided") === "undecided").length;
-  }, [decided, matrix.requirements, byRequirement]);
-
   const qs = new URLSearchParams();
   if (activeCoverage) qs.set("coverage", activeCoverage);
   if (activeStatus) qs.set("status", activeStatus);
   const returnQuery = qs.toString() || undefined;
-
-  type BlockerFilterId = "all" | "conflict" | "gap" | "undecided";
-  const activeBlockerId: BlockerFilterId | null =
-    !isFiltered
-      ? "all"
-      : activeCoverage === "conflict" && activeStatus === undefined
-        ? "conflict"
-        : activeCoverage === "gap" && activeStatus === undefined
-          ? "gap"
-          : activeStatus === "undecided" && activeCoverage === undefined
-            ? "undecided"
-            : null;
-
-  const blockerOptions: FilterPillOption<BlockerFilterId>[] = [
-    { id: "all", label: t("filterBlockers.all"), count: matrix.requirements.length },
-    {
-      id: "conflict",
-      label: t("filterBlockers.conflict"),
-      count: countsByClass.get("conflict") ?? 0,
-      activeClass: "border-cov-conflict-edge bg-cov-conflict-bg text-cov-conflict-fg",
-    },
-    {
-      id: "gap",
-      label: t("filterBlockers.gap"),
-      count: countsByClass.get("gap") ?? 0,
-      activeClass: "border-cov-gap-edge bg-cov-gap-bg text-cov-gap-fg",
-    },
-    ...(decided
-      ? [
-          {
-            id: "undecided" as const,
-            label: t("filterBlockers.undecided"),
-            count: undecidedCount,
-          },
-        ]
-      : []),
-  ];
-
-  const handleBlockerSelect = (id: BlockerFilterId) => {
-    if (id === "all") applyFilters(undefined, undefined);
-    else if (id === "conflict")
-      applyFilters(activeCoverage === "conflict" ? undefined : "conflict", undefined);
-    else if (id === "gap") applyFilters(activeCoverage === "gap" ? undefined : "gap", undefined);
-    else applyFilters(undefined, activeStatus === "undecided" ? undefined : "undecided");
-  };
 
   return (
     <div className="space-y-2.5">
@@ -290,35 +223,86 @@ export function MatrixTable({
 
       <DecisionNoticeBanner view={decisions} />
 
-      {/* Compact 1-line clickable coverage summary + legend + not-read jump */}
+      {/* Consolidated single toolbar: Semua + 6 coverage class toggles on left; status filter, reset, count, not-read & legend on right */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2">
-        <ul
-          aria-label={t("summaryTitle")}
-          className="m-0 flex list-none flex-wrap items-center gap-1 p-0"
-        >
-          {RISK.map((k) => {
-            const count = countsByClass.get(k) ?? 0;
-            const active = activeCoverage === k;
-            return (
-              <li key={k}>
-                <button
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => applyFilters(active ? undefined : k, activeStatus)}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-0.5 transition-colors ${
-                    active
-                      ? "border-accent bg-accent-soft"
-                      : "border-transparent hover:bg-sunken"
-                  } ${count === 0 && !active ? "opacity-55" : ""}`}
-                >
-                  <span className="text-xs font-bold text-ink tabular-nums">{count}</span>
-                  <CoverageStatusBadge coverage={k} size="xs" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-pressed={!isFiltered}
+            onClick={() => applyFilters(undefined, undefined)}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors ${
+              !isFiltered
+                ? "border-accent bg-accent-soft text-accent"
+                : "border-border bg-canvas text-ink-muted hover:bg-sunken hover:text-ink"
+            }`}
+          >
+            <span>{t("filterBlockers.all")}</span>
+            <span className="tabular-nums">{matrix.requirements.length}</span>
+          </button>
+          <ul
+            aria-label={t("summaryTitle")}
+            className="m-0 flex list-none flex-wrap items-center gap-1 p-0"
+          >
+            {RISK.map((k) => {
+              const count = countsByClass.get(k) ?? 0;
+              const active = activeCoverage === k;
+              return (
+                <li key={k}>
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => applyFilters(active ? undefined : k, activeStatus)}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-0.5 transition-colors ${
+                      active
+                        ? "border-accent bg-accent-soft"
+                        : "border-transparent hover:bg-sunken"
+                    } ${count === 0 && !active ? "opacity-55" : ""}`}
+                  >
+                    <span className="text-xs font-bold text-ink tabular-nums">{count}</span>
+                    <CoverageStatusBadge coverage={k} size="xs" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {decided && (
+            <select
+              aria-label={t("filterStatus")}
+              value={activeStatus ?? ""}
+              onChange={(e) => {
+                const val = e.target.value as Proposal["state"] | "";
+                applyFilters(activeCoverage, val === "" ? undefined : val);
+              }}
+              className={`h-7 py-0 text-xs ${FIELD_BASE_CLASS}`}
+            >
+              <option value="">{t("filterAll")}</option>
+              {STATES.map((st) => (
+                <option key={st} value={st}>
+                  {td(`states.${st}`)}
+                </option>
+              ))}
+            </select>
+          )}
+          {isFiltered && (
+            <>
+              <button
+                type="button"
+                onClick={() => applyFilters(undefined, undefined)}
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-ink-muted hover:bg-sunken hover:text-ink"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>{t("filterReset")}</span>
+              </button>
+              <span className="text-xs text-ink-muted tabular-nums">
+                {t("filterCount", {
+                  shown: filteredRows.length,
+                  total: matrix.requirements.length,
+                })}
+              </span>
+            </>
+          )}
           {matrix.not_read.length > 0 && (
             <a
               href="#matrix-not-read"
@@ -355,54 +339,6 @@ export function MatrixTable({
           ))}
         </dl>
       )}
-
-      {/* 1-click blocker filter pills + status select */}
-      <FilterBar
-        ariaLabel={t("filterCoverage")}
-        options={blockerOptions}
-        activeId={activeBlockerId}
-        onSelect={handleBlockerSelect}
-        trailing={
-          <>
-            {decided && (
-              <select
-                aria-label={t("filterStatus")}
-                value={activeStatus ?? ""}
-                onChange={(e) => {
-                  const val = e.target.value as Proposal["state"] | "";
-                  applyFilters(activeCoverage, val === "" ? undefined : val);
-                }}
-                className={`h-8 py-0 text-xs ${FIELD_BASE_CLASS}`}
-              >
-                <option value="">{t("filterAll")}</option>
-                {STATES.map((st) => (
-                  <option key={st} value={st}>
-                    {td(`states.${st}`)}
-                  </option>
-                ))}
-              </select>
-            )}
-            {isFiltered && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => applyFilters(undefined, undefined)}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-ink-muted hover:bg-sunken hover:text-ink"
-                >
-                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                  <span>{t("filterReset")}</span>
-                </button>
-                <span className="text-xs text-ink-muted tabular-nums">
-                  {t("filterCount", {
-                    shown: filteredRows.length,
-                    total: matrix.requirements.length,
-                  })}
-                </span>
-              </>
-            )}
-          </>
-        }
-      />
 
       {/* Opsi A 4-column compact table */}
       {filteredRows.length === 0 && isFiltered ? (

@@ -9,6 +9,7 @@ import { formatValue } from "./MatrixTable";
 import { FilterBar, type FilterPillOption } from "./ui/FilterBar";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { StageBadge, VerdictBadge } from "./ui/StatusBadge";
+import { Button } from "./ui/ui";
 import { WitnessBadge } from "./ui/WitnessBadge";
 
 export type ExecutionFilter =
@@ -259,13 +260,14 @@ export function ExecutionRowsTable({
                         </div>
                       ) : canRecordRow(row) ? (
                         <div className="flex flex-wrap items-center gap-2">
-                          <button
+                          <Button
                             type="button"
+                            variant="soft"
+                            size="sm"
                             onClick={() => onRecordRow(row)}
-                            className="cursor-pointer rounded border border-accent/35 bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent hover:bg-accent hover:text-on-accent"
                           >
                             {t("recordResult")}
-                          </button>
+                          </Button>
                         </div>
                       ) : (
                         <span className="text-ink-muted">—</span>

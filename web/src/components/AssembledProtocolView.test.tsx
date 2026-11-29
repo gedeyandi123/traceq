@@ -103,6 +103,7 @@ test("a Protocol in Draft status shows its status, history tab and one row per r
   expect(
     await screen.findByText("Dimulai oleh Ayu Kartika Sari, 19/11/2026 16.00 WIB"),
   ).toBeDefined();
+  expect(screen.getByRole("heading", { level: 2, name: "Riwayat status" })).toBeDefined();
 });
 
 test("Coverage changed since it was decided blocks, with a link to the matrix", () => {
@@ -750,6 +751,18 @@ test("a reauth_required error keeps the dialog open and shows it inside", async 
   rerender(pageFor(protocol, { decisions: decider, error: "reauth_required" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByRole("alert").textContent).toContain("Autentikasi ulang diperlukan");
+});
+
+test("J/K shortcuts navigate protocol rows and closing Drawer restores focus to the row button", async () => {
+  renderPage(protocolView());
+  fireEvent.keyDown(window, { key: "j" });
+  await screen.findByRole("dialog", { name: "URS-TP201-001" });
+  fireEvent.keyDown(window, { key: "j" });
+  const dialog = await screen.findByRole("dialog", { name: "URS-TP201-002" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Tutup panel" }));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(row("URS-TP201-002").getByRole("button", { name: "URS-TP201-002" }));
+  });
 });
 
 test("J/K shortcuts do nothing while a modal dialog is open (#349)", () => {

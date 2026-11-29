@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 
 import { currentSession, signingAuthState } from "@/auth/session";
 import { ExecutionViewPanel } from "@/components/ExecutionView";
-import { EmptyState } from "@/components/ui/ui";
+import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import {
@@ -55,12 +55,7 @@ export default async function ExecutionPage({
   ]);
   if (!run) notFound();
 
-  const heading = (
-    <div>
-      <h1 className="m-0 text-lg font-bold text-ink">{t("title")}</h1>
-      <p className="mt-0.5 mb-0 text-xs text-ink-muted">{t("intro")}</p>
-    </div>
-  );
+  const heading = <PageHeader size="run" title={t("title")} lead={t("intro")} />;
 
   const signInHref = `/signin?next=${encodeURIComponent(`/runs/${encodeURIComponent(runId)}/execution`)}`;
   if (session === null) {
