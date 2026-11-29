@@ -83,6 +83,20 @@ export function decodeJwtPayload(token: string): Record<string, unknown> | null 
   }
 }
 
+/** Checks the ID token `iss` against the discovered issuer and `aud` (plus `azp` when
+ * several audiences) against this client (OIDC Core 3.1.3.7). */
+export function idTokenClaimsValid(
+  payload: Record<string, unknown>,
+  expectedIssuer: string,
+  clientId: string,
+): boolean {
+  if (payload.iss !== expectedIssuer) return false;
+  const aud = payload.aud;
+  const audiences = typeof aud === "string" ? [aud] : Array.isArray(aud) ? aud : [];
+  if (!audiences.includes(clientId)) return false;
+  return audiences.length === 1 || payload.azp === clientId;
+}
+
 export function isTokenExpired(
   payload: Record<string, unknown>,
   nowSeconds = Math.floor(Date.now() / 1000),

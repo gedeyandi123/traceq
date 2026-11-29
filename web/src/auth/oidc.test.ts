@@ -6,6 +6,7 @@ import {
   cookieOptions,
   isReauthRequiredResponse,
   isTokenExpired,
+  idTokenClaimsValid,
   parseWwwAuthenticateReauth,
   pkcePair,
   publicOrigin,
@@ -100,5 +101,25 @@ describe("pkcePair, isTokenExpired, and RFC 9470 detection", () => {
     });
     expect(isReauthRequiredResponse(reauthResp)).toBe(true);
     expect(isReauthRequiredResponse(plain401)).toBe(false);
+  });
+});
+
+describe("idTokenClaimsValid (#465)", () => {
+  const iss = "http://kc/realms/traceq";
+  it("accepts matching iss and aud string or array", () => {
+    expect(idTokenClaimsValid({ iss, aud: "traceq-web" }, iss, "traceq-web")).toBe(true);
+    expect(idTokenClaimsValid({ iss, aud: ["traceq-web"] }, iss, "traceq-web")).toBe(true);
+  });
+  it("rejects wrong or missing iss", () => {
+    expect(idTokenClaimsValid({ iss: "http://evil", aud: "traceq-web" }, iss, "traceq-web")).toBe(false);
+    expect(idTokenClaimsValid({ aud: "traceq-web" }, iss, "traceq-web")).toBe(false);
+  });
+  it("rejects wrong or missing aud", () => {
+    expect(idTokenClaimsValid({ iss, aud: "other" }, iss, "traceq-web")).toBe(false);
+    expect(idTokenClaimsValid({ iss }, iss, "traceq-web")).toBe(false);
+  });
+  it("requires azp to equal the client when aud has several entries", () => {
+    expect(idTokenClaimsValid({ iss, aud: ["traceq-web", "x"] }, iss, "traceq-web")).toBe(false);
+    expect(idTokenClaimsValid({ iss, aud: ["traceq-web", "x"], azp: "traceq-web" }, iss, "traceq-web")).toBe(true);
   });
 });
