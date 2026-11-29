@@ -183,6 +183,12 @@ class _Metered:
         return answers
 
 
+def _live_recordings(settings: UploadSettings) -> Path:
+    """Where live upload runs write their ingest cache and model recordings, keeping
+    ``settings.package_recordings`` read-only (audit S3b, #437)."""
+    return settings.store / "recordings"
+
+
 def draft_doc_id(equipment: str) -> str:
     """The id every revision of an Equipment's uploaded draft carries, so that a later upload
     is a revision of the same document."""
@@ -195,7 +201,8 @@ def has_draft_recording(settings: UploadSettings, sha256: str, rev: int) -> bool
     run computes them (draft stage version, the prompt of the package version, the document
     id, ``rev`` and the page text), from the ingest cache. ``False`` when the ingest is not
     cached (the page text is unknown) or one page is not recorded."""
-    cache = IngestCache(None, reads=[settings.package_recordings / INGEST_DIR])
+    live = _live_recordings(settings)
+    cache = IngestCache(None, reads=[live / INGEST_DIR, settings.package_recordings / INGEST_DIR])
     if (ingested := cache.get(sha256, VERSIONS["born_digital"])) is None:
         return False
     doc = CorpusDocument(
@@ -208,10 +215,10 @@ def has_draft_recording(settings: UploadSettings, sha256: str, rev: int) -> bool
         sha256=sha256,
     )
     recorder = Recorder(
-        settings.package_recordings,
+        live,
         settings.model,
         DRAFT_STAGE_VERSION,
-        reads=(settings.recordings,),
+        reads=(settings.package_recordings, settings.recordings),
     )
     requests = draft_requests(doc, ingested.pages, draft_edition(settings.package_version))
     return all(recorder.is_recorded(r) for r in requests)
@@ -321,7 +328,8 @@ class PackageRunner:
                     live=meter,
                     max_usd=float(job.reserved_usd),
                     review_package=package,
-                    package_recordings=settings.package_recordings,
+                    package_recordings=_live_recordings(settings),
+                    package_recordings_reads=(settings.package_recordings,),
                     draft_rev=job.rev,
                 )
                 return RunResult(str(out.metadata["run_id"]), float(out.metadata["live_cost_usd"]))
