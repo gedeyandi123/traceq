@@ -26,9 +26,9 @@ from sqlalchemy import Engine
 
 from traceq.audit import Actor
 from traceq.db import transaction
+from traceq.db.draft_revisions import latest_draft_revision
 from traceq.db.ranges import BIGINT_MAX
 from traceq.identity import Principal
-from traceq.rounds import latest_draft_revision
 from traceq.uploads import checks, store
 from traceq.uploads.runner import UploadSettings, draft_doc_id, has_draft_recording
 
@@ -77,7 +77,11 @@ class DraftUploads(_Model):
     live_remaining_usd: float
     cloud_notice: str
     jobs: list[UploadJobView]
-    """The Equipment's uploads, newest revision first."""
+    """The Equipment's newest uploads, newest revision first: at most ``LIST_LIMIT`` of them."""
+    total: int
+    """How many uploads the Equipment has in all."""
+    truncated: bool
+    """Whether ``jobs`` holds fewer than ``total``: the oldest uploads are not listed."""
 
 
 def _view(j: store.Job) -> UploadJobView:
@@ -167,6 +171,7 @@ def create_router(
         conf = scoped(who, equipment)
         with transaction(database()) as session:
             jobs = store.for_equipment(session, equipment)
+            total = store.count_for_equipment(session, equipment)
             reserved, spent = store.budget(session)
         ceiling = store.usd(conf.budget_usd)
         return DraftUploads(
@@ -177,6 +182,8 @@ def create_router(
             live_remaining_usd=float(max(ceiling - reserved - spent, Decimal(0))),
             cloud_notice=CLOUD_NOTICE,
             jobs=[_view(j) for j in jobs],
+            total=total,
+            truncated=total > len(jobs),
         )
 
     @router.post(

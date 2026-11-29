@@ -11,6 +11,7 @@ generated from (ADR 0003).
 from __future__ import annotations
 
 import json
+import logging
 import math
 import sys
 import threading
@@ -28,7 +29,7 @@ from sqlalchemy import URL, make_url
 from traceq.assembly import written
 from traceq.assembly.api import create_router as assembly_router
 from traceq.audit.api import create_router as audit_router
-from traceq.db import engine
+from traceq.db import engine, transaction
 from traceq.execution.api import create_router as execution_router
 from traceq.identity import IdentitySettings, Verifier
 from traceq.identity.http import authenticate, require_fresh_auth
@@ -39,7 +40,9 @@ from traceq.rounds import register_import as register_round_import
 from traceq.runs.api import create_router as runs_router
 from traceq.uploads import UploadSettings, Worker, package_runner
 from traceq.uploads import create_router as uploads_router
-from traceq.uploads.store import blob_path
+from traceq.uploads.store import blob_path, reap_queued
+
+log = logging.getLogger("traceq.app")
 
 
 def _resolve_package_document(
@@ -102,7 +105,12 @@ def create_app(
     released corpus the runs read, for opening a cited page (none: no document route).
     ``identity``: the trusted issuer; ``database``: the database, connected as the
     application role. Both or neither. ``uploads``: where drafts may be uploaded (needs the
-    database); ``run_worker``: also run the one upload worker in this process.
+    database); ``run_worker``: also run the one upload worker in this process. With a database
+    and no ``uploads``, the start of the app fails the ``queued`` uploads that have waited over
+    ``store.REAP_AFTER`` (ten minutes), while no worker holds the worker lock, and releases their
+    reservation: nothing here would ever run them, and each holds back the signature of the
+    Protocols of its Equipment (ticket #428). Do not run such a server beside one with uploads
+    on a single database.
     ``review_package``: released Review Package directory for serving its Protocol Draft."""
     if (identity is None) != (database is None):
         raise ValueError("configure both a trusted issuer and a database, or neither")
@@ -113,11 +121,23 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        if uploads is None and db is not None:
+            try:
+                with transaction(db) as session:
+                    reaped = reap_queued(session)
+                if reaped:
+                    log.warning(
+                        "uploads are off: failed %d queued upload(s) that no worker would run",
+                        len(reaped),
+                    )
+            except Exception:  # a database that is away must not stop the server from starting
+                log.exception("could not fail the queued uploads at start")
         if not run_worker or uploads is None or db is None:
             yield
             return
         stop = threading.Event()
-        worker = Worker(db, package_runner(uploads, runs), uploads.blobs, runs)
+        runner = package_runner(uploads, runs)
+        worker = Worker(db, runner, uploads.blobs, runs, idle=runner.wait_idle)
         thread = threading.Thread(
             target=worker.loop, args=(stop,), name="upload-worker", daemon=True
         )

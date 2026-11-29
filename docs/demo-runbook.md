@@ -328,6 +328,16 @@ Bagian ini menjalankan seluruh putaran tinjauan di browser pada data sintetis: u
 10. **Eksekusi, Deviasi, Laporan, & Audit Trail.** Sama dengan bagian 12 dan 14 (Eko sebagai Saksi, Dewi menutup Deviasi dan menerbitkan Laporan Kualifikasi `v3.0.0`). Lencana tanda tangan tertulis **"Hash cocok"** (netral, bukan hijau, bukan "Terverifikasi"): label tampilan saja, artinya hash konten cocok, bukan bahwa tanda tangan telah divalidasi. Seluruh peristiwa dapat ditinjau di **`/audit`** dalam waktu WIB.
 11. **Laporan Pra-Tinjauan.** Tab "Ekspor Laporan" → "Terbitkan Laporan Pra-Tinjauan (PDF)" → "Unduh PDF". Berkas memakai template **2.0.0** (`src/traceq/reports/pre_review_report_v2.typ`): menandai setiap temuan dengan status ronde (resolved, persisted, persisted-but-changed, new), memuat label "dev only" dan "not reviewed by a practitioner" untuk tiga jenis baru, dan tidak mengklaim hemat waktu atau putaran. Template 1.0.0 tetap beku agar ekspor lama tetap terverifikasi.
 
+### 16.2a Unggahan macet: membatalkan dan penjaga antrean (operator)
+
+Dipakai bila unggahan `Antre` atau `Berjalan` tidak kunjung selesai dan memblokir Ajukan atau Setujui dengan `409 pinned_behind` (`#428`, `#429`, `#430`).
+
+- **Batalkan:** isi variabel lingkungan `TRACEQ_DATABASE_URL` dengan URL role owner database, lalu `uv run traceq uploads cancel <id> --by <nama>` (`--database <URL>` tetap bisa, tetapi URL beserta kata sandinya terlihat di daftar proses mesin; pakai variabel lingkungan). Unggahan `Antre` menjadi `Gagal` dan reservasinya dilepas dengan biaya `0`; unggahan `Berjalan` menjadi `Gagal` dan dikenai seluruh reservasinya (biaya panggilan langsung belum diketahui, sama seperti `interrupted()`). Audit Trail mencatat "draft upload cancelled". `--by` hanyalah label yang diketik operator (`cli:<nama>`, issuer `traceq-cli`), bukan identitas terverifikasi; entri Audit Trail juga mencatat role database (`current_user`) dan pengguna sistem operasi yang menjalankannya. Kredensial database apa pun yang boleh `UPDATE` `upload_jobs` dan `upload_budget` dapat menjalankan perintah ini.
+- **Penjaga saat start:** server yang dinyalakan dengan database tetapi tanpa `--uploads` hanya menggagalkan unggahan `Antre` yang sudah menunggu **lebih dari 10 menit** (`REAP_AFTER`), dan hanya bila tidak ada worker yang memegang kunci worker saat itu; unggahan yang lebih muda dibiarkan, begitu pula unggahan `Berjalan` (server lain pada database yang sama mungkin sedang menjalankannya). **Jangan menjalankan server tanpa `--uploads` di samping server dengan `--uploads` pada satu database**: batas 10 menit dan kunci worker hanya pengaman, bukan izin. Unggahan `Antre` yang lebih muda dari 10 menit dan macet dibatalkan dengan perintah di atas.
+- **Batas waktu:** satu unggahan dibatasi 2700 detik sejak mulai (termasuk ingest). Lewat batas, unggahan `Gagal`.
+- **Biaya unggahan gagal:** hanya biaya yang dicatat Recorder; seluruh reservasi hanya bila batch sudah terkirim.
+- **Daftar unggahan:** API menjawab `total` dan `truncated`; daftar memuat paling banyak 200 unggahan terbaru.
+
 ### 16.3 Kasus uji gladi (kolom Hasil dari gladi 27 Nov 2026)
 
 | ID | Kasus | Langkah | Hasil yang diharapkan | Hasil |

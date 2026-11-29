@@ -35,6 +35,8 @@ const initial = (jobs: UploadJobView[] = []): DraftUploads => ({
   live_remaining_usd: 0,
   cloud_notice: "x",
   jobs,
+  total: jobs.length,
+  truncated: false,
 });
 
 function view(data: DraftUploads) {

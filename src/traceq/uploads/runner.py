@@ -7,6 +7,12 @@ with a prompt that names its revision, so a recording belongs to the bytes *and*
 they are uploaded as (``has_draft_recording``); the same bytes uploaded again are refused, not
 replayed. Only a revision with no recording goes to Mode Cloud, and only when a live adapter
 is configured and the job holds a reservation (``max_usd`` is that reservation).
+
+A job also has a deadline, counted from the moment it started (``Job.started_at``) and
+covering the whole run, ingest included (``UploadSettings.job_deadline_seconds``): a run that
+passes it fails the job, whatever it was waiting for. A failed run raises ``RunFailed``, which
+carries what the worker needs to charge it: whether a batch was sent, and the cost of the live
+calls that were answered.
 """
 
 from __future__ import annotations
@@ -15,12 +21,15 @@ import hashlib
 import json
 import math
 import shutil
-from collections.abc import Callable
+import threading
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from traceq.ai import LLM, Recorder
+from traceq.ai import LLM, LLMError, PriceTable, Recorder
+from traceq.ai.port import Request, Response
 from traceq.documents import VERSIONS, CorpusDocument
 from traceq.documents.cache import IngestCache
 from traceq.documents.package import DATASET
@@ -31,6 +40,11 @@ from traceq.uploads.store import Job
 MAX_BUDGET_USD = 1000.0
 """The highest live-spend ceiling accepted: far above any dev budget, far below the range of
 the ledger's ``numeric(12, 6)``."""
+
+
+DEFAULT_JOB_DEADLINE_SECONDS = 2700.0
+"""A job's time from ``started_at``: the live batch's own deadline (1800 s, ``traceq serve``)
+and 15 minutes more for ingest, the run's other stages and the import."""
 
 
 def _money(name: str, value: float, upper: float) -> None:
@@ -62,6 +76,9 @@ class UploadSettings:
     language: str = "id"
     max_bytes: int = 10 * 1024 * 1024
     max_pages: int = 40
+    job_deadline_seconds: float = DEFAULT_JOB_DEADLINE_SECONDS
+    """How long a job may take from ``started_at``, ingest and import included; it should be
+    longer than the live adapter's own batch deadline, so that deadline fires first."""
     estimate_per_page_usd: float = 0.002
     """What a page with no recording may cost live, as a ceiling for the reservation (one
     recorded draft run cost about USD 0.0018 for the whole draft)."""
@@ -74,6 +91,11 @@ class UploadSettings:
         _money("estimate_per_page_usd", self.estimate_per_page_usd, MAX_BUDGET_USD)
         if self.estimate_per_page_usd == 0:
             raise ValueError("estimate_per_page_usd must be above 0: it is what a live page holds")
+        if not math.isfinite(self.job_deadline_seconds) or self.job_deadline_seconds <= 0:
+            raise ValueError(
+                "job_deadline_seconds must be a finite number above 0, not"
+                f" {self.job_deadline_seconds!r}"
+            )
         for name in ("max_bytes", "max_pages"):
             value = getattr(self, name)
             if not isinstance(value, int) or value <= 0:
@@ -90,8 +112,75 @@ class RunResult:
     live_cost_usd: float
 
 
+class RunFailed(Exception):
+    """A run that failed, with what the runner knows of its live spend.
+
+    ``cause``: the error itself (the worker words the failure from it). ``batch_sent``: a
+    live batch went out, so what it cost is not known (it may have been billed whole even if
+    the run then failed): the job is charged its whole reservation. ``cost_usd``: the cost the
+    run logged for the live calls that were answered, what a job that sent nothing is charged.
+    A runner that raises anything else is charged the whole reservation, as nothing is known."""
+
+    def __init__(
+        self, cause: Exception, *, cost_usd: float = 0.0, batch_sent: bool = False
+    ) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+        self.cost_usd = cost_usd
+        self.batch_sent = batch_sent
+
+
 Runner = Callable[[Job, Path], RunResult]
-"""``(job, path of the stored PDF)`` to the run it wrote; it raises when the run fails."""
+"""``(job, path of the stored PDF)`` to the run it wrote; it raises ``RunFailed`` when the run
+fails (any other error is charged as a run that sent a batch)."""
+
+
+class _Metered:
+    """The live adapter as the run sees it: it notes that a batch went out and what the answered
+    ones cost, and refuses to send once the job has been given up on (its deadline passed),
+    so a run abandoned in a thread cannot spend after its job failed.
+
+    One lock covers the check of ``stop`` and the mark that a batch is going out, and ``stop``
+    and the read of ``batch_sent`` take it too: a send is either marked before the job is given
+    up on (and the job is charged for it) or refused after, never sent unmarked."""
+
+    def __init__(self, live: LLM, prices: PriceTable) -> None:
+        self._live = live
+        self._prices = prices
+        self._lock = threading.Lock()
+        self._stopped = False
+        self._batch_sent = False
+        self._cost_usd = 0.0
+
+    @property
+    def model(self) -> str:
+        return self._live.model
+
+    @property
+    def batch_sent(self) -> bool:
+        with self._lock:
+            return self._batch_sent
+
+    @property
+    def cost_usd(self) -> float:
+        with self._lock:
+            return self._cost_usd
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+
+    def complete(self, requests: Sequence[Request]) -> list[Response]:
+        with self._lock:
+            if self._stopped:
+                raise LLMError("the upload job passed its deadline; nothing more is sent")
+            if requests:
+                self._batch_sent = True
+        answers = self._live.complete(requests)
+        cost = self._prices.response_cost_usd(answers)
+        with self._lock:
+            self._cost_usd += cost
+        return answers
 
 
 def draft_doc_id(equipment: str) -> str:
@@ -169,28 +258,102 @@ def write_package(settings: UploadSettings, job: Job, pdf: Path, dest: Path) -> 
     return dest
 
 
-def package_runner(settings: UploadSettings, runs: Path) -> Runner:
-    """The production runner: a Review Package run over the job's revision, into ``runs``."""
+def _remaining(settings: UploadSettings, job: Job) -> float:
+    """Seconds of the job's deadline left: the deadline less the time since it started, as the
+    database counted it when it handed the job over (``Job.elapsed_seconds``), so the clock of
+    this server is never compared with the database's."""
+    return settings.job_deadline_seconds - job.elapsed_seconds
 
-    def go(job: Job, pdf: Path) -> RunResult:
-        package = write_package(settings, job, pdf, settings.store / "packages" / str(job.id))
-        live = (
-            settings.live()
-            if settings.live is not None and job.reserved_usd > 0 and settings.budget_usd > 0
-            else None
-        )
-        out = run(
-            settings.corpus,
-            runs,
-            settings.recordings,
-            settings.model,
-            equipment=settings.equipment,
-            live=live,
-            max_usd=float(job.reserved_usd),
-            review_package=package,
-            package_recordings=settings.package_recordings,
-            draft_rev=job.rev,
-        )
-        return RunResult(str(out.metadata["run_id"]), float(out.metadata["live_cost_usd"]))
 
-    return go
+class PackageRunner:
+    """The production runner: a Review Package run over the job's revision, into ``runs``.
+
+    The run is made in a thread the job waits for until its deadline (``_remaining``). A run
+    that hangs, in ingest or anywhere else, cannot be stopped from outside: it is abandoned
+    (a daemon thread; its live adapter is closed to further sends) and the job fails with
+    ``TimeoutError``, so the queue goes on. The thread keeps running, though, and a draft read
+    is heavy: ``wait_idle`` tells the worker whether one is still alive, so that it takes no
+    next job over it."""
+
+    def __init__(self, settings: UploadSettings, runs: Path) -> None:
+        self._settings = settings
+        self._runs = runs
+        self._lock = threading.Lock()
+        self._abandoned: list[threading.Thread] = []
+
+    def wait_idle(self, timeout: float) -> bool:
+        """Waits up to ``timeout`` seconds for the threads of timed-out jobs to end; whether
+        none is left alive."""
+        end = time.monotonic() + timeout
+        with self._lock:
+            threads = list(self._abandoned)
+        for thread in threads:
+            thread.join(max(0.0, end - time.monotonic()))
+        with self._lock:
+            self._abandoned = [t for t in self._abandoned if t.is_alive()]
+            return not self._abandoned
+
+    def __call__(self, job: Job, pdf: Path) -> RunResult:
+        settings, runs = self._settings, self._runs
+        meter: _Metered | None = None
+        try:
+            left = _remaining(settings, job)
+            if left <= 0:
+                raise TimeoutError("the upload job passed its deadline before its run started")
+            live = (
+                settings.live()
+                if settings.live is not None and job.reserved_usd > 0 and settings.budget_usd > 0
+                else None
+            )
+            meter = None if live is None else _Metered(live, PriceTable.load())
+            outcome: list[RunResult | Exception] = []
+
+            def work() -> RunResult:
+                package = write_package(
+                    settings, job, pdf, settings.store / "packages" / str(job.id)
+                )
+                out = run(
+                    settings.corpus,
+                    runs,
+                    settings.recordings,
+                    settings.model,
+                    equipment=settings.equipment,
+                    live=meter,
+                    max_usd=float(job.reserved_usd),
+                    review_package=package,
+                    package_recordings=settings.package_recordings,
+                    draft_rev=job.rev,
+                )
+                return RunResult(str(out.metadata["run_id"]), float(out.metadata["live_cost_usd"]))
+
+            def target() -> None:
+                try:
+                    outcome.append(work())
+                except Exception as e:  # handed to the job's own thread below
+                    outcome.append(e)
+
+            thread = threading.Thread(target=target, name=f"upload-run-{job.id}", daemon=True)
+            thread.start()
+            thread.join(left)
+            if not outcome:
+                with self._lock:
+                    self._abandoned.append(thread)
+                if meter is not None:
+                    meter.stop()
+                raise TimeoutError(
+                    f"the upload job passed its deadline of {settings.job_deadline_seconds:g} s"
+                )
+            if isinstance(outcome[0], Exception):
+                raise outcome[0]
+            return outcome[0]
+        except Exception as e:
+            raise RunFailed(
+                e,
+                cost_usd=0.0 if meter is None else meter.cost_usd,
+                batch_sent=meter is not None and meter.batch_sent,
+            ) from e
+
+
+def package_runner(settings: UploadSettings, runs: Path) -> PackageRunner:
+    """The production runner (``PackageRunner``) for ``settings``, writing runs into ``runs``."""
+    return PackageRunner(settings, runs)

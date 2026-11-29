@@ -71,7 +71,20 @@ def test_package_runner_passes_a_live_adapter_only_for_a_reserved_job(
         return SimpleNamespace(metadata={"run_id": "r", "live_cost_usd": 0.0})
 
     monkeypatch.setattr(runner, "run", fake_run)
-    sentinel: Any = object()
+
+    class Live:
+        """The adapter the settings build; the runner hands the run a metering view of it."""
+
+        model = "m"
+
+        def __init__(self) -> None:
+            self.asked: list[Any] = []
+
+        def complete(self, requests: Any) -> list[Any]:
+            self.asked.append(list(requests))
+            return []
+
+    sentinel = Live()
     settings = UploadSettings(
         equipment="TP-201",
         store=tmp_path / "store",
@@ -83,8 +96,11 @@ def test_package_runner_passes_a_live_adapter_only_for_a_reserved_job(
         live=lambda: sentinel,
     )
     package_runner(settings, tmp_path / "runs")(_job(reserved), pdf)
-    assert (seen["live"] is sentinel) is expect_live
-    assert seen["live"] is None or seen["live"] is sentinel
+    assert (seen["live"] is not None) is expect_live
+    if expect_live:  # the run's adapter is the settings' adapter, seen through a meter
+        assert seen["live"].model == "m"
+        seen["live"].complete([])
+        assert sentinel.asked == [[]]
 
 
 # --- The batch deadline -----------------------------------------------------------------

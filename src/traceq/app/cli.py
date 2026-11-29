@@ -12,6 +12,7 @@ Usage::
         [--issuer URL --database URL [--audience traceq] [--role-claim roles]]
         [--uploads DIR --upload-equipment TAG --recordings DIR --package-recordings DIR
             [--model M] [--upload-budget-usd 0]]
+    traceq uploads cancel ID --by NAME [--database URL]   # else $TRACEQ_DATABASE_URL
     traceq demo-issuer [--port 9000] [--audience traceq] [--role-claim roles]
 
 Without ``--live`` every LLM call is replayed from ``--recordings`` and nothing is sent.
@@ -71,6 +72,19 @@ nothing is ever sent, and an upload is accepted only when every page of its draf
 recording as the revision it would become (the prompt names the revision). Above 0 the Mode
 Cloud adapter reads a revision with no recording, within the ceiling.
 
+``traceq uploads cancel ID`` is the owner's way to stop an upload that no worker will finish
+(the server restarted without ``--uploads``, or died while the job ran): the ``queued`` or
+``running`` job ``ID`` fails as cancelled, its reservation is released (a running one is charged
+its whole reservation, as its live cost is not known) and the Audit Trail names ``--by`` as who
+cancelled it. ``--by`` is a label the operator types, not a verified identity: the entry also
+records the database role (``current_user``) and the operating-system user that ran it, and any
+database credential able to ``UPDATE`` ``upload_jobs`` and ``upload_budget`` can run the command.
+The database is a SQLAlchemy URL connecting as the owner role, read from the environment
+variable ``TRACEQ_DATABASE_URL`` (``--database`` also works, but a command line is visible to
+every user of the machine in its process list, password included). Exit code 0 on success, 2
+when the job does not exist or is already over. A server started without ``--uploads`` fails,
+by itself, the ``queued`` uploads that have waited over ten minutes.
+
 ``traceq demo-issuer`` starts the demo OIDC issuer on ``http://127.0.0.1:PORT`` (never
 another interface): demo identities without a password, for the demo only.
 """
@@ -97,6 +111,58 @@ DEFAULT_MODEL = "claude-haiku-5-5"
 
 UPLOAD_BATCH_DEADLINE_SECONDS = 1800.0
 """How long a live batch of an upload may run before it is cancelled and the job fails."""
+
+
+DATABASE_ENV = "TRACEQ_DATABASE_URL"
+"""The environment variable ``traceq uploads cancel`` reads the database URL from."""
+
+
+def _os_user() -> str:
+    import getpass
+
+    try:
+        return getpass.getuser()
+    except Exception:  # no user name in the environment (some containers)
+        return "unknown"
+
+
+def _cancel_upload(job_id: int, database: str | None, by: str) -> int:
+    """``traceq uploads cancel``: the exit code, with the outcome on stdout or stderr."""
+    import os
+
+    from sqlalchemy import make_url, text
+
+    from traceq.audit import Actor
+    from traceq.db import engine, transaction
+    from traceq.uploads import store
+
+    name = by.strip()
+    if not name:
+        print("traceq uploads cancel: --by must name who cancels the upload", file=sys.stderr)
+        return 2
+    url = database or os.environ.get(DATABASE_ENV, "")
+    if not url:
+        print(
+            f"traceq uploads cancel: set the environment variable {DATABASE_ENV} (or pass"
+            " --database)",
+            file=sys.stderr,
+        )
+        return 2
+    actor = Actor(subject=f"cli:{name}", issuer="traceq-cli", name=name)
+    try:
+        with transaction(engine(make_url(url))) as session:
+            role = str(session.execute(text("SELECT current_user")).scalar_one())
+            job = store.cancel(
+                session, job_id, actor, operator={"db_user": role, "os_user": _os_user()}
+            )
+    except (store.UnknownJob, store.NotCancellable) as e:
+        print(f"traceq uploads cancel: {e}", file=sys.stderr)
+        return 2
+    print(
+        f"upload {job.id} ({job.equipment} revision {job.rev}) cancelled; charged"
+        f" USD {job.cost_usd}, reservation of USD {job.reserved_usd} released"
+    )
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -190,6 +256,32 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="released Review Package directory for opening its Protocol Draft PDF",
     )
+    u = commands.add_parser("uploads", help="operate on browser uploads")
+    uploads_commands = u.add_subparsers(dest="uploads_command", required=True)
+    c = uploads_commands.add_parser(
+        "cancel",
+        help="fail a queued or running upload and release its reservation",
+        epilog=(
+            "--by is a label you type, not a verified identity: the Audit Trail entry also"
+            " records the database role (current_user) and the operating-system user. Any"
+            " database credential able to UPDATE upload_jobs and upload_budget can run this"
+            f" command. The database URL is read from ${DATABASE_ENV}; --database works too but"
+            " leaks the URL, password included, through the process list."
+        ),
+    )
+    c.add_argument("job", type=int, help="the upload's id")
+    c.add_argument(
+        "--database",
+        help=(
+            f"database URL, connecting as the owner role (default: ${DATABASE_ENV}; passed here"
+            " it is visible in the process list)"
+        ),
+    )
+    c.add_argument(
+        "--by",
+        required=True,
+        help="a label for who cancels it, written to the Audit Trail; not a verified identity",
+    )
     i = commands.add_parser(
         "demo-issuer", help="start the demo OIDC issuer (demo identities, local machine only)"
     )
@@ -207,6 +299,9 @@ def main(argv: list[str] | None = None) -> int:
         app = create_issuer(url, audience=args.audience, role_claim=args.role_claim)
         uvicorn.run(app, host="127.0.0.1", port=args.port)
         return 0
+
+    if args.command == "uploads":
+        return _cancel_upload(args.job, args.database, args.by)
 
     if args.command == "serve":
         from traceq.uploads.runner import MAX_BUDGET_USD

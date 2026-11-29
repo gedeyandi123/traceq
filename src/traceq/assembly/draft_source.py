@@ -31,9 +31,7 @@ from sqlalchemy import (
     RowMapping,
     Table,
     Text,
-    func,
     select,
-    text,
 )
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -41,6 +39,7 @@ from sqlalchemy.orm import Session
 from traceq import audit
 from traceq.assembly import lifecycle
 from traceq.assembly.lifecycle import AssembledProtocol, Conflict, NotFound, Refused
+from traceq.db import draft_revisions
 from traceq.db.locks import lock_equipment
 from traceq.proposals import decisions
 from traceq.proposals.store import PROPOSALS, RUN_PROPOSALS
@@ -60,22 +59,6 @@ MAPPINGS = Table(
     Column("issuer", Text),
     Column("name", Text),
 )
-DOCUMENT_VERSIONS = Table(
-    "document_versions",
-    _META,
-    Column("id", BigInteger, primary_key=True),
-    Column("equipment", Text),
-    Column("doc_id", Text),
-    Column("rev", Integer),
-    Column("doc_type", Text),
-    Column("source", Text),
-    Column("sha256", Text),
-    Column("subject", Text),
-    Column("issuer", Text),
-    Column("name", Text),
-)
-"""The documents the Equipment's runs read (``rounds`` owns it; read here for the latest
-revision of the Protocol Draft and for who registered the pinned one)."""
 REASONS = Table(
     "protocol_finding_reasons",
     _META,
@@ -232,13 +215,7 @@ def latest_revision(session: Session, protocol: AssembledProtocol) -> int | None
     Equipment's runs have read; ``None`` for a Protocol not started from the draft."""
     if protocol.draft is None:
         return None
-    return session.execute(
-        select(func.max(DOCUMENT_VERSIONS.c.rev)).where(
-            DOCUMENT_VERSIONS.c.equipment == protocol.equipment,
-            DOCUMENT_VERSIONS.c.doc_id == protocol.draft.doc,
-            DOCUMENT_VERSIONS.c.doc_type == "protocol_draft",
-        )
-    ).scalar_one()
+    return draft_revisions.latest_draft_revision(session, protocol.equipment, protocol.draft.doc)
 
 
 def upload_revision_being_read(session: Session, protocol: AssembledProtocol) -> int | None:
@@ -247,13 +224,13 @@ def upload_revision_being_read(session: Session, protocol: AssembledProtocol) ->
     yet. ``None`` when there is none (a failed or finished upload does not count)."""
     if protocol.draft is None:
         return None
-    return session.execute(
-        text(
-            "SELECT MAX(rev) FROM upload_jobs WHERE equipment = :equipment"
-            " AND status IN ('queued', 'running') AND rev > :pinned"
-        ),
-        {"equipment": protocol.equipment, "pinned": protocol.draft.rev},
-    ).scalar_one()
+    return draft_revisions.open_upload_revision_above(
+        session, protocol.equipment, protocol.draft.rev
+    )
+
+
+def _actor(person: draft_revisions.Person) -> audit.Actor:
+    return audit.Actor(subject=person.subject, issuer=person.issuer, name=person.name)
 
 
 def uploaders_of_pinned(session: Session, protocol: AssembledProtocol) -> list[audit.Actor]:
@@ -266,19 +243,12 @@ def uploaders_of_pinned(session: Session, protocol: AssembledProtocol) -> list[a
     than an upload."""
     if protocol.draft is None:
         return []
-    rows = (
-        session.execute(
-            text(
-                "SELECT DISTINCT subject, issuer, name FROM upload_jobs"
-                " WHERE equipment = :equipment AND sha256 = :sha"
-                " ORDER BY subject, issuer, name"
-            ),
-            {"equipment": protocol.equipment, "sha": protocol.draft.sha256},
+    return [
+        _actor(p)
+        for p in draft_revisions.uploaders_of_bytes(
+            session, protocol.equipment, protocol.draft.sha256
         )
-        .mappings()
-        .all()
-    )
-    return [audit.actor_of_row(r) for r in rows]
+    ]
 
 
 def importer_of_pinned(session: Session, protocol: AssembledProtocol) -> audit.Actor | None:
@@ -288,26 +258,14 @@ def importer_of_pinned(session: Session, protocol: AssembledProtocol) -> audit.A
     revision registered before registrants were recorded (migration 0024)."""
     if protocol.draft is None:
         return None
-    row = (
-        session.execute(
-            select(
-                DOCUMENT_VERSIONS.c.subject, DOCUMENT_VERSIONS.c.issuer, DOCUMENT_VERSIONS.c.name
-            )
-            .where(
-                DOCUMENT_VERSIONS.c.equipment == protocol.equipment,
-                DOCUMENT_VERSIONS.c.doc_id == protocol.draft.doc,
-                DOCUMENT_VERSIONS.c.rev == protocol.draft.rev,
-                DOCUMENT_VERSIONS.c.sha256 == protocol.draft.sha256,
-                DOCUMENT_VERSIONS.c.source == "review_package_draft",
-                DOCUMENT_VERSIONS.c.subject.is_not(None),
-            )
-            .order_by(DOCUMENT_VERSIONS.c.id)
-            .limit(1)
-        )
-        .mappings()
-        .first()
+    person = draft_revisions.draft_registrant(
+        session,
+        protocol.equipment,
+        protocol.draft.doc,
+        protocol.draft.rev,
+        protocol.draft.sha256,
     )
-    return None if row is None else audit.actor_of_row(row)
+    return None if person is None else _actor(person)
 
 
 class PinnedBehind(Conflict):

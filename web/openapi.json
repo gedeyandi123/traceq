@@ -5092,6 +5092,14 @@
             },
             "type": "array",
             "title": "Jobs"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
           }
         },
         "additionalProperties": false,
@@ -5103,7 +5111,9 @@
           "live_budget_usd",
           "live_remaining_usd",
           "cloud_notice",
-          "jobs"
+          "jobs",
+          "total",
+          "truncated"
         ],
         "title": "DraftUploads"
       },
