@@ -772,6 +772,45 @@ def test_an_upload_queued_or_running_for_the_equipment_counts_as_a_newer_revisio
     assert read(client, decider)["status"] == "draft"
 
 
+@pytest.mark.parametrize("status", ["queued", "running"])
+def test_cancelling_the_stuck_upload_reopens_submit_and_approve(
+    client: TestClient,
+    decider: dict[str, str],
+    approver: dict[str, str],
+    protocol: Any,
+    fresh_database: Databases,
+    status: str,
+) -> None:
+    """A job nobody will run held the signature back for good (ticket #428): cancelling it
+    makes it a failed upload, which the check does not count."""
+    ready(client, decider, protocol)
+    view = submitted(client, decider, protocol)
+    _queue_upload(fresh_database, 1, status)
+    assert post_approve(client, approver, protocol, view, 0).status_code == 409
+    with transaction(engine(fresh_database.app)) as session:
+        stuck = session.execute(text("SELECT id FROM upload_jobs")).scalar_one()
+        store.cancel(session, stuck, Actor(subject="cli:ayu", issuer="traceq-cli", name="Ayu"))
+    approved = post_approve(client, approver, protocol, view, 0)
+    assert approved.status_code == 200, approved.text
+
+
+@pytest.mark.parametrize("status", ["queued", "running"])
+def test_cancelling_the_stuck_upload_reopens_submit(
+    client: TestClient,
+    decider: dict[str, str],
+    protocol: Any,
+    fresh_database: Databases,
+    status: str,
+) -> None:
+    ready(client, decider, protocol)
+    _queue_upload(fresh_database, 1, status)
+    assert post_submit(client, decider, protocol, 0).status_code == 409
+    with transaction(engine(fresh_database.app)) as session:
+        stuck = session.execute(text("SELECT id FROM upload_jobs")).scalar_one()
+        store.cancel(session, stuck, Actor(subject="cli:ayu", issuer="traceq-cli", name="Ayu"))
+    assert post_submit(client, decider, protocol, 0).status_code == 200
+
+
 def test_a_failed_upload_does_not_hold_a_signature_back(
     client: TestClient,
     decider: dict[str, str],

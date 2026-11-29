@@ -4,8 +4,11 @@ Serialised: a Postgres session lock is held while a job runs, so two workers (al
 processes) never run at once and a heavy draft read never overlaps another. A job runs in
 order of upload; its run is imported as Proposals and opens its Review Round in the same
 transaction that marks it ``succeeded``, so a job is never done without its round. A failed
-job keeps its message and releases its reservation; a live job that failed is charged its
-whole reservation, since what it spent before failing is not known.
+job keeps its message and releases its reservation. What a failed job is charged comes from
+its ``RunFailed``: the whole reservation when a live batch was sent (what it cost is not
+known), else the cost its run logged (nothing, for a run that sent nothing); a failure that is
+not a ``RunFailed`` is charged the whole reservation. A job cancelled while it runs is over
+already: what the worker ends is dropped (``store.NotRunning``).
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ from traceq.proposals.store import import_run
 from traceq.rounds import register_import
 from traceq.runs.api import find_run
 from traceq.uploads import store
-from traceq.uploads.runner import Runner
+from traceq.uploads.runner import RunFailed, Runner
 
 log = logging.getLogger("traceq.uploads")
 FAILURE_MESSAGES: dict[type[Exception], str] = {
@@ -37,6 +40,9 @@ FAILURE_MESSAGES: dict[type[Exception], str] = {
     OcrUnavailable: "a page of this draft needs OCR, which this server does not have",
     FileNotFoundError: "a file the run needs is missing; the server log has the detail",
     ValueError: "the run could not read this draft; the server log has the detail",
+    TimeoutError: (
+        "reading this draft took longer than the server allows for one upload; it was stopped"
+    ),
 }
 """What the page shows of a failure, one fixed text per kind: the error's own text may hold a
 server path or a validation dump, so it goes to the log only (audit S5)."""
@@ -49,6 +55,14 @@ def _message(e: Exception) -> str:
         if isinstance(e, kind):
             return words
     return f"the run failed ({type(e).__name__}); the server log has the detail"
+
+
+def _charge(job: store.Job, e: Exception) -> tuple[Exception, Decimal]:
+    """The error to word the failure from, and what the failed job is charged."""
+    if isinstance(e, RunFailed):
+        cost = job.reserved_usd if e.batch_sent else min(store.usd(e.cost_usd), job.reserved_usd)
+        return e.cause, cost
+    return e, job.reserved_usd
 
 
 class Worker:
@@ -89,10 +103,11 @@ class Worker:
             result = self._runner(job, store.blob_path(self._blobs, job.sha256))
         except Exception as e:  # a failed run must not stop the worker
             log.exception("upload job %s failed", job.id)
-            self._finish(job, run_id=None, cost=job.reserved_usd, message=_message(e))
+            cause, cost = _charge(job, e)
+            self._end(job, run_id=None, cost=cost, message=_message(cause))
             return self._reload(job.id)
         try:
-            self._finish(
+            self._end(
                 job,
                 run_id=result.run_id,
                 cost=store.usd(result.live_cost_usd),
@@ -100,7 +115,7 @@ class Worker:
             )
         except Exception as e:
             log.exception("upload job %s could not be imported", job.id)
-            self._finish(
+            self._end(
                 job,
                 run_id=None,
                 cost=store.usd(result.live_cost_usd),
@@ -111,6 +126,16 @@ class Worker:
     def _reload(self, job_id: int) -> store.Job | None:
         with transaction(self._db) as session:
             return store.get(session, job_id)
+
+    def _end(
+        self, job: store.Job, *, run_id: str | None, cost: Decimal, message: str | None
+    ) -> None:
+        """Ends the job, unless it was cancelled while it ran: then it is over already, charged
+        as the cancellation did, and what the run made is not imported."""
+        try:
+            self._finish(job, run_id=run_id, cost=cost, message=message)
+        except store.NotRunning:
+            log.warning("upload job %s was cancelled while it ran; its run is dropped", job.id)
 
     def _finish(
         self, job: store.Job, *, run_id: str | None, cost: Decimal, message: str | None
