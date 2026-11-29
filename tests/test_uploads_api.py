@@ -130,7 +130,7 @@ def decider(demo_issuer: DemoIssuer) -> dict[str, str]:
 
 @pytest.fixture
 def worker(fresh_database: Databases, runs: Path, settings: UploadSettings) -> Worker:
-    return Worker(engine(fresh_database.app), Fake(runs), settings.blobs, runs)
+    return Worker(engine(fresh_database.worker), Fake(runs), settings.blobs, runs)
 
 
 def upload(
@@ -155,7 +155,7 @@ def test_an_upload_is_queued_run_by_the_worker_and_opens_its_review_round(
     settings: UploadSettings,
 ) -> None:
     fake = Fake(runs)
-    worker = Worker(engine(fresh_database.app), fake, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), fake, settings.blobs, runs)
     first, second = pdf(1, "rev 0"), pdf(2, "rev 1")
 
     r = upload(client, decider, first)
@@ -231,7 +231,7 @@ def test_bytes_whose_upload_failed_may_be_uploaded_again(
     fresh_database: Databases,
 ) -> None:
     fake = Fake(runs)
-    worker = Worker(engine(fresh_database.app), fake, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), fake, settings.blobs, runs)
     fake.error = MissingRecording("gone")
     data = pdf(1, "retry")
     assert upload(client, decider, data).status_code == 202
@@ -253,7 +253,7 @@ def test_a_failed_revision_recorded_for_replay_can_be_uploaded_again_in_replay(
     """The recordings exist only for the revision the bytes were given: replay could never
     retry a failed upload if the retry got the next number (audit C1)."""
     fake = Fake(runs)
-    worker = Worker(engine(fresh_database.app), fake, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), fake, settings.blobs, runs)
     data = pdf(2, "recorded, fails once")
     record_draft(settings, data, pages=2, rev=0)
     c = replay_only_client(runs, settings, fresh_database, demo_issuer)
@@ -275,7 +275,7 @@ def test_a_failed_revision_below_a_live_one_is_not_given_again(
     fresh_database: Databases,
 ) -> None:
     fake = Fake(runs)
-    worker = Worker(engine(fresh_database.app), fake, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), fake, settings.blobs, runs)
     assert upload(client, decider, pdf(1, "a")).json()["rev"] == 0
     assert upload(client, decider, pdf(1, "b")).json()["rev"] == 1
     fake.error = MissingRecording("gone")
@@ -309,7 +309,7 @@ def test_two_live_jobs_never_share_a_revision_but_a_failed_one_may(
 
     with pytest.raises(Exception, match="upload_jobs_live_rev"):
         queue("a")
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.worker)) as session:
         session.execute(
             text(
                 "UPDATE upload_jobs SET status = 'running' WHERE status = 'queued';"
@@ -418,7 +418,12 @@ def test_the_upload_worker_thread_does_not_block_process_exit(
 ) -> None:
     identity = IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience)
     app = create_app(
-        runs, identity=identity, database=fresh_database.app, uploads=settings, run_worker=True
+        runs,
+        identity=identity,
+        database=fresh_database.app,
+        worker_database=fresh_database.worker,
+        uploads=settings,
+        run_worker=True,
     )
     with TestClient(app):
         threads = [t for t in threading.enumerate() if t.name == "upload-worker"]
@@ -543,7 +548,7 @@ def test_a_failed_job_releases_its_reservation_and_charges_a_live_one_in_full(
     fresh_database: Databases,
 ) -> None:
     fake = Fake(runs)
-    worker = Worker(engine(fresh_database.app), fake, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), fake, settings.blobs, runs)
     fake.error = MissingRecording("no recording for page 1 of the draft")
     upload(client, decider, pdf(2, "will fail"))
     assert ledger(fresh_database) == (Decimal("0.02"), Decimal(0))
@@ -562,7 +567,7 @@ def test_a_failure_the_worker_did_not_expect_shows_only_its_kind(
     fresh_database: Databases,
 ) -> None:
     fake = Fake(runs)
-    worker = Worker(engine(fresh_database.app), fake, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), fake, settings.blobs, runs)
     fake.error = RuntimeError("C:/secret/path/token=abc")
     job = upload(client, decider, pdf(1, "boom")).json()
     assert worker.run_once() is not None
@@ -585,7 +590,7 @@ def test_the_worker_records_the_cost_of_a_live_run_and_frees_the_rest(
 ) -> None:
     fake = Fake(runs)
     fake.live_cost = 0.0018
-    worker = Worker(engine(fresh_database.app), fake, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), fake, settings.blobs, runs)
     upload(client, decider, pdf(2, "live"))
     done = worker.run_once()
     assert done is not None and done.cost_usd == Decimal("0.001800")
@@ -620,7 +625,7 @@ def test_a_job_left_running_by_a_dead_worker_fails_and_is_charged_its_reservatio
     client: TestClient, decider: dict[str, str], worker: Worker, fresh_database: Databases
 ) -> None:
     job = upload(client, decider, pdf(2, "orphan")).json()
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.worker)) as session:
         assert store.claim_next(session) is not None  # taken, never finished
     assert ledger(fresh_database) == (Decimal("0.02"), Decimal(0))
     upload(client, decider, pdf(1, "next"))
@@ -639,14 +644,14 @@ def test_a_job_never_moves_backward_or_changes_what_it_holds(
     assert worker.run_once() is not None
     with (
         pytest.raises(Exception, match="does not move"),
-        transaction(engine(fresh_database.app)) as session,
+        transaction(engine(fresh_database.worker)) as session,
     ):
         session.execute(
             text("UPDATE upload_jobs SET status = 'queued' WHERE id = :id"), {"id": job["id"]}
         )
     with (
         pytest.raises(Exception, match="does not change"),
-        transaction(engine(fresh_database.app)) as session,
+        transaction(engine(fresh_database.worker)) as session,
     ):
         session.execute(
             text("UPDATE upload_jobs SET sha256 = repeat('a', 64) WHERE id = :id"),
@@ -683,7 +688,7 @@ def test_the_real_runner_replays_the_recorded_revision_and_a_wrong_revision_is_f
     assert not has_draft_recording(real, sha, 1)  # the revision is in the prompt
     # The recorded ingest answers the run, so the bytes themselves are never read.
     store.save_blob(real.blobs, sha, b"%PDF-1.7 placeholder, the ingest is cached")
-    worker = Worker(engine(fresh_database.app), package_runner(real, runs), real.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), package_runner(real, runs), real.blobs, runs)
 
     def queue(rev: int) -> None:
         with transaction(engine(fresh_database.app)) as session:
@@ -747,7 +752,7 @@ def test_the_end_of_a_job_and_its_cost_are_in_the_audit_trail_by_the_worker(
 ) -> None:
     fake = Fake(runs)
     fake.live_cost = 0.0018
-    worker = Worker(engine(fresh_database.app), fake, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), fake, settings.blobs, runs)
     ok = upload(client, decider, pdf(2, "ends well")).json()
     done = worker.run_once()
     assert done is not None and done.status == "succeeded"
@@ -777,7 +782,7 @@ def test_an_interrupted_job_is_in_the_audit_trail_as_the_worker(
     client: TestClient, decider: dict[str, str], worker: Worker, fresh_database: Databases
 ) -> None:
     job = upload(client, decider, pdf(2, "orphan")).json()
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.worker)) as session:
         assert store.claim_next(session) is not None
     assert worker.run_once() is None  # no queued job left: only the interruption is recorded
     with transaction(engine(fresh_database.app)) as session:
@@ -803,7 +808,7 @@ def test_a_finished_job_keeps_its_run_cost_and_message(
     ):
         with (
             pytest.raises(Exception, match="finished upload job"),
-            transaction(engine(fresh_database.app)) as session,
+            transaction(engine(fresh_database.worker)) as session,
         ):
             session.execute(
                 text(f"UPDATE upload_jobs SET {column} = {value} WHERE id = :id"),
@@ -815,11 +820,11 @@ def test_a_job_cannot_be_marked_finished_without_its_cost_and_time(
     client: TestClient, decider: dict[str, str], fresh_database: Databases
 ) -> None:
     job = upload(client, decider, pdf(1, "half")).json()
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.worker)) as session:
         assert store.claim_next(session) is not None
     with (
         pytest.raises(Exception, match="upload_jobs_finished_complete"),
-        transaction(engine(fresh_database.app)) as session,
+        transaction(engine(fresh_database.worker)) as session,
     ):
         session.execute(
             text("UPDATE upload_jobs SET status = 'failed' WHERE id = :id"), {"id": job["id"]}
@@ -833,12 +838,12 @@ def test_the_spent_ledger_never_goes_down_and_its_id_is_not_updatable(
     assert worker.run_once() is not None
     with (
         pytest.raises(Exception, match="spent"),
-        transaction(engine(fresh_database.app)) as session,
+        transaction(engine(fresh_database.worker)) as session,
     ):
         session.execute(text("UPDATE upload_budget SET spent_usd = spent_usd - 0.01 WHERE id = 1"))
     with (
         pytest.raises(Exception, match="permission denied"),
-        transaction(engine(fresh_database.app)) as session,
+        transaction(engine(fresh_database.worker)) as session,
     ):
         session.execute(text("UPDATE upload_budget SET id = 2 WHERE id = 1"))
 
@@ -904,7 +909,7 @@ def test_a_failed_job_shows_a_fixed_message_per_kind_never_the_error_text(
 ) -> None:
     """A server path or a validation dump stays in the log (audit S5)."""
     fake = Fake(runs)
-    worker = Worker(engine(fresh_database.app), fake, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), fake, settings.blobs, runs)
     fake.error = error
     job = upload(client, decider, pdf(1, f"fails with {type(error).__name__}")).json()
     assert worker.run_once() is not None
@@ -930,7 +935,7 @@ def test_the_uploads_sharing_a_revision_are_listed_newest_first(
     fresh_database: Databases,
 ) -> None:
     fake = Fake(runs)
-    worker = Worker(engine(fresh_database.app), fake, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), fake, settings.blobs, runs)
     fake.error = MissingRecording("gone")
     first = upload(client, decider, pdf(1, "one")).json()
     assert worker.run_once() is not None
@@ -1019,7 +1024,7 @@ def test_cancelling_a_queued_upload_fails_it_frees_its_reservation_and_names_who
     data = pdf(2, "stuck in the queue")
     job = upload(client, decider, data).json()
     assert ledger(fresh_database) == (Decimal("0.02"), Decimal(0))
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.owner)) as session:
         cancelled = store.cancel(session, job["id"], CANCELLER)
     assert cancelled.status == "failed" and cancelled.cost_usd == Decimal(0)
     assert cancelled.message is not None and "cancelled" in cancelled.message
@@ -1044,9 +1049,9 @@ def test_cancelling_a_running_upload_charges_its_whole_reservation(
 ) -> None:
     """Whether a live call went out is not known: charged as ``interrupted`` charges."""
     job = upload(client, decider, pdf(2, "hangs in ingest")).json()
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.worker)) as session:
         assert store.claim_next(session) is not None
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.owner)) as session:
         cancelled = store.cancel(session, job["id"], CANCELLER)
     assert cancelled.status == "failed" and cancelled.cost_usd == Decimal("0.02")
     assert ledger(fresh_database) == (Decimal(0), Decimal("0.02"))
@@ -1061,12 +1066,12 @@ def test_a_finished_or_unknown_upload_cannot_be_cancelled(
     assert done is not None and done.status == "succeeded"
     with (
         pytest.raises(store.NotCancellable, match="succeeded"),
-        transaction(engine(fresh_database.app)) as session,
+        transaction(engine(fresh_database.owner)) as session,
     ):
         store.cancel(session, job["id"], CANCELLER)
     with (
         pytest.raises(store.UnknownJob),
-        transaction(engine(fresh_database.app)) as session,
+        transaction(engine(fresh_database.owner)) as session,
     ):
         store.cancel(session, 999_999, CANCELLER)
     assert ledger(fresh_database) == (Decimal(0), Decimal(0))
@@ -1086,11 +1091,11 @@ def test_a_worker_whose_job_was_cancelled_meanwhile_imports_nothing_and_goes_on(
     fake = Fake(runs)
 
     def cancel_then_finish(job: Job, path: Path) -> RunResult:
-        with transaction(engine(fresh_database.app)) as session:
+        with transaction(engine(fresh_database.owner)) as session:
             store.cancel(session, job.id, CANCELLER)
         return fake(job, path)
 
-    worker = Worker(engine(fresh_database.app), cancel_then_finish, settings.blobs, runs)
+    worker = Worker(engine(fresh_database.worker), cancel_then_finish, settings.blobs, runs)
     job = upload(client, decider, pdf(2, "cancelled while it runs")).json()
     ended = worker.run_once()
     assert ended is not None and ended.status == "failed"
@@ -1115,7 +1120,7 @@ def test_the_cli_cancels_an_upload_as_the_named_operator(
     from traceq.app import cli
 
     job = upload(client, decider, pdf(2, "cli")).json()
-    url = fresh_database.app.render_as_string(hide_password=False)
+    url = fresh_database.owner.render_as_string(hide_password=False)
     rc = cli.main(["uploads", "cancel", str(job["id"]), "--database", url, "--by", "Ayu Operator"])
     assert rc == 0, capsys.readouterr().err
     assert f"upload {job['id']}" in capsys.readouterr().out
@@ -1127,7 +1132,7 @@ def test_the_cli_cancels_an_upload_as_the_named_operator(
     assert last.actor.name == "Ayu Operator" and last.actor.subject.startswith("cli:")
     assert isinstance(last.new_value, dict)
     operator: dict[str, str] = last.new_value["operator"]  # who ran it, besides the label ``--by``
-    assert operator["db_user"] == fresh_database.app.username
+    assert operator["db_user"] == fresh_database.owner.username
     assert operator["os_user"] == getpass.getuser()
 
     # A job that is already over, or that does not exist, is refused with a message.
@@ -1155,7 +1160,7 @@ def test_the_cli_reads_the_database_from_the_environment_and_documents_its_limit
     from traceq.app import cli
 
     job = upload(client, decider, pdf(2, "cancelled through the environment")).json()
-    url = fresh_database.app.render_as_string(hide_password=False)
+    url = fresh_database.owner.render_as_string(hide_password=False)
     monkeypatch.delenv(cli.DATABASE_ENV, raising=False)
     assert cli.main(["uploads", "cancel", str(job["id"]), "--by", "Ayu"]) == 2
     assert cli.DATABASE_ENV in capsys.readouterr().err  # no URL anywhere: says where to put it
@@ -1213,7 +1218,7 @@ def test_the_worker_takes_no_next_job_while_an_abandoned_run_is_alive(
         return not alive["yes"]
 
     paused = Worker(
-        engine(fresh_database.app),
+        engine(fresh_database.worker),
         Fake(runs),
         settings.blobs,
         runs,
@@ -1237,7 +1242,7 @@ def test_the_database_counts_the_seconds_since_a_job_started(
     client: TestClient, decider: dict[str, str], fresh_database: Databases
 ) -> None:
     upload(client, decider, pdf(2, "elapsed"))
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.worker)) as session:
         waiting = store.claim_next(session)
     assert waiting is not None and 0 <= waiting.elapsed_seconds < 5
     with transaction(engine(fresh_database.owner)) as session:
@@ -1302,11 +1307,11 @@ def test_the_reaper_takes_the_age_as_a_parameter(
     client: TestClient, decider: dict[str, str], fresh_database: Databases
 ) -> None:
     upload(client, decider, pdf(2, "waiting"))
-    _age_the_queue(fresh_database, minutes=3)
+    _age_the_queue(fresh_database, minutes=15)
     with transaction(engine(fresh_database.app)) as session:
-        assert store.reap_queued(session, older_than=timedelta(minutes=5)) == []
+        assert store.reap_queued(session, older_than=timedelta(minutes=20)) == []
     with transaction(engine(fresh_database.app)) as session:
-        assert len(store.reap_queued(session, older_than=timedelta(minutes=2))) == 1
+        assert len(store.reap_queued(session, older_than=timedelta(minutes=12))) == 1
 
 
 def test_a_server_with_uploads_leaves_the_queue_alone_at_start(
@@ -1333,7 +1338,7 @@ def test_the_start_of_a_server_without_uploads_leaves_a_running_job_to_its_worke
 ) -> None:
     """Another server of the same database may be running it right now."""
     upload(client, decider, pdf(2, "running elsewhere"))
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.worker)) as session:
         assert store.claim_next(session) is not None
     identity = IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience)
     with TestClient(create_app(runs, identity=identity, database=fresh_database.app)):
@@ -1347,7 +1352,7 @@ def _failing_worker(
     def runner(job: Job, path: Path) -> RunResult:
         raise error
 
-    return Worker(engine(fresh_database.app), runner, settings.blobs, settings.store)
+    return Worker(engine(fresh_database.worker), runner, settings.blobs, settings.store)
 
 
 def test_a_failed_live_job_that_sent_no_batch_is_charged_nothing(
@@ -1509,9 +1514,9 @@ def test_the_ledger_cannot_drift_from_the_open_jobs(
     assert upload(client, decider, pdf(2, "reserved")).status_code == 202
     assert ledger(fresh_database) == (Decimal("0.02"), Decimal(0))
 
-    def refused(sql: str) -> bool:
+    def refused(sql: str, *, role: Any = None) -> bool:
         try:
-            with transaction(engine(fresh_database.app)) as session:
+            with transaction(engine(role or fresh_database.app)) as session:
                 session.execute(text(sql))
         except Exception as e:
             assert "open upload jobs" in str(e), e
@@ -1525,7 +1530,8 @@ def test_the_ledger_cannot_drift_from_the_open_jobs(
         " subject, issuer, name) VALUES ('TP-201', 9, repeat('d', 64), 1, 1, 1, 's', 'i', 'n')"
     )
     assert refused(  # a job that ends without releasing its reservation
-        "UPDATE upload_jobs SET status = 'failed', cost_usd = 0, finished_at = now()"
+        "UPDATE upload_jobs SET status = 'failed', cost_usd = 0, finished_at = now()",
+        role=fresh_database.worker,
     )
     assert ledger(fresh_database) == (Decimal("0.02"), Decimal(0))
 
@@ -1539,7 +1545,7 @@ def test_the_ledger_follows_the_open_jobs_through_cancel_and_finish(
     first = upload(client, decider, pdf(1, "one")).json()
     upload(client, decider, pdf(2, "two"))
     assert ledger(fresh_database) == (Decimal("0.03"), Decimal(0))
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.owner)) as session:
         store.cancel(session, first["id"], CANCELLER)
     assert ledger(fresh_database) == (Decimal("0.02"), Decimal(0))
     assert worker.run_once() is not None  # finishes the second
@@ -1607,7 +1613,7 @@ def test_the_spent_ledger_is_the_cost_of_the_finished_jobs(
 
     def refused(*statements: str) -> bool:
         try:
-            with transaction(engine(fresh_database.app)) as session:
+            with transaction(engine(fresh_database.worker)) as session:
                 for sql in statements:
                     session.execute(text(sql))
         except Exception as e:
@@ -1906,3 +1912,104 @@ def test_upload_route_rate_limit_returns_429_with_retry_after_and_recovers(
         # After first timestamp expires (t=40.1), alice can upload again
         now[0] = 40.1
         assert upload(c, alice, pdf(1, "r3")).status_code == 202
+
+
+# --- Separate worker DB role & run_id FK (#480) -------------------------------------------
+
+
+def test_app_role_cannot_update_upload_jobs_or_spent_usd(
+    client: TestClient, decider: dict[str, str], fresh_database: Databases
+) -> None:
+    from sqlalchemy.exc import ProgrammingError
+
+    job_id = upload(client, decider, pdf(1, "app-role")).json()["id"]
+    with pytest.raises(ProgrammingError), transaction(engine(fresh_database.app)) as session:
+        session.execute(
+            text("UPDATE upload_jobs SET status = 'running' WHERE id = :id"),
+            {"id": job_id},
+        )
+    with pytest.raises(ProgrammingError), transaction(engine(fresh_database.app)) as session:
+        session.execute(text("UPDATE upload_budget SET spent_usd = 1 WHERE id = 1"))
+
+
+def test_reap_stale_queued_uploads_refuses_short_interval(
+    client: TestClient, decider: dict[str, str], fresh_database: Databases
+) -> None:
+    from sqlalchemy.exc import DatabaseError
+
+    upload(client, decider, pdf(1, "fresh"))
+    with pytest.raises(DatabaseError), transaction(engine(fresh_database.app)) as session:
+        store.reap_queued(session, older_than=timedelta(minutes=2))
+
+
+def test_worker_role_is_least_privilege_and_run_id_fk_enforces_imported_run_and_equipment(
+    client: TestClient,
+    decider: dict[str, str],
+    runs: Path,
+    fresh_database: Databases,
+) -> None:
+    from sqlalchemy.exc import IntegrityError, ProgrammingError
+
+    job_id = upload(client, decider, pdf(1, "fk-check")).json()["id"]
+    with transaction(engine(fresh_database.worker)) as session:
+        claimed = store.claim_next(session)
+        assert claimed is not None and claimed.id == job_id
+
+    # Worker role cannot read/write unrelated tables (decisions or signatures)
+    with pytest.raises(ProgrammingError), transaction(engine(fresh_database.worker)) as session:
+        session.execute(text("SELECT 1 FROM proposal_decisions LIMIT 1"))
+    with pytest.raises(ProgrammingError), transaction(engine(fresh_database.worker)) as session:
+        session.execute(text("SELECT 1 FROM electronic_signatures LIMIT 1"))
+
+    # Forged run_id not in imported_runs is refused by FK
+    with pytest.raises(IntegrityError), transaction(engine(fresh_database.worker)) as session:
+        session.execute(
+            text(
+                "UPDATE upload_jobs SET status = 'succeeded', run_id = 'forged-run',"
+                " cost_usd = 0, finished_at = clock_timestamp() WHERE id = :id"
+            ),
+            {"id": job_id},
+        )
+
+    # Real run_id belonging to a DIFFERENT equipment is refused by composite FK
+    other_run = "20261127T090500Z-oth001"
+    add_run(runs, other_run)
+    with transaction(engine(fresh_database.owner)) as session:
+        session.execute(
+            text(
+                "INSERT INTO imported_runs (run_id, equipment, created, model, mode,"
+                " pipeline_version, prompts, documents)"
+                " VALUES (:run, 'OTHER-EQ', now(), 'm', 'replay', 'p', '{}', '[]')"
+            ),
+            {"run": other_run},
+        )
+    with pytest.raises(IntegrityError), transaction(engine(fresh_database.worker)) as session:
+        session.execute(
+            text(
+                "UPDATE upload_jobs SET status = 'succeeded', run_id = :run,"
+                " cost_usd = 0, finished_at = clock_timestamp() WHERE id = :id"
+            ),
+            {"id": job_id, "run": other_run},
+        )
+
+
+def test_migration_0027_downgrade_and_upgrade_roundtrip(fresh_database: Databases) -> None:
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(traceq_db.__file__).parent / "migrations"))
+    cfg.attributes["url"] = fresh_database.owner
+    command.downgrade(cfg, "0026")
+    command.upgrade(cfg, "head")
+
+
+def test_create_app_with_run_worker_requires_worker_database(
+    runs: Path, settings: UploadSettings, demo_issuer: DemoIssuer, fresh_database: Databases
+) -> None:
+    identity = IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience)
+    with pytest.raises(ValueError, match="worker_database"):
+        create_app(
+            runs,
+            identity=identity,
+            database=fresh_database.app,
+            uploads=settings,
+            run_worker=True,
+        )

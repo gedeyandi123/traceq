@@ -9,10 +9,19 @@ idempotently, and never dropped.
 from traceq.db.database import (
     APP_ROLE,
     OWNER_ROLE,
+    WORKER_ROLE,
     engine,
     ensure_roles,
     transaction,
     upgrade,
 )
 
-__all__ = ["APP_ROLE", "OWNER_ROLE", "engine", "ensure_roles", "transaction", "upgrade"]
+__all__ = [
+    "APP_ROLE",
+    "OWNER_ROLE",
+    "WORKER_ROLE",
+    "engine",
+    "ensure_roles",
+    "transaction",
+    "upgrade",
+]
