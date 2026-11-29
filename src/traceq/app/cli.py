@@ -105,11 +105,11 @@ from traceq.ai.pabrik_settings import (
     THINKING_PARAMS,
 )
 from traceq.documents import OcrUnavailable
+from traceq.uploads.runner import DEFAULT_BATCH_DEADLINE_SECONDS
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 
-
-UPLOAD_BATCH_DEADLINE_SECONDS = 1800.0
+UPLOAD_BATCH_DEADLINE_SECONDS = DEFAULT_BATCH_DEADLINE_SECONDS
 """How long a live batch of an upload may run before it is cancelled and the job fails."""
 
 
