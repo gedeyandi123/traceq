@@ -77,6 +77,7 @@ export async function listPersonas(): Promise<Persona[] | null> {
 /** Asks the demo issuer for a persona's token (no password: demo identities only) and keeps
  * it in an httpOnly cookie. Returns false when the issuer refuses or is unreachable. */
 export async function signIn(username: string): Promise<boolean> {
+  if (isOidcMode()) return false;
   try {
     const r = await fetch(`${ISSUER_URL}/demo/token`, {
       method: "POST",

@@ -327,3 +327,55 @@ def test_job_runner_main_writes_result_on_success_and_failure(
     assert res["error_type"] == "MissingRecording"
     assert res["batch_sent"] is False
     assert isinstance(subprocess_runner(settings, tmp_path / "runs"), SubprocessRunner)
+
+
+def test_subprocess_runner_cleans_up_package_dir_on_success_and_failure(tmp_path: Path) -> None:
+    ok_script = (
+        "import json, pathlib, sys;"
+        "spec = json.loads(pathlib.Path(sys.argv[1]).read_text());"
+        "pathlib.Path(spec['result_path']).write_text("
+        "json.dumps({'ok': True, 'run_id': 'run-1', 'live_cost_usd': 0.0}))"
+    )
+    settings = _settings(tmp_path, deadline=5.0)
+    runner_ok = SubprocessRunner(settings, tmp_path / "runs", command=_py_cmd(ok_script))
+    res = runner_ok(_job(11), _pdf(tmp_path))
+    assert res.run_id == "run-1"
+    assert not (settings.store / "packages" / "11").exists()
+
+    fail_script = "import sys; sys.exit(2)"
+    runner_fail = SubprocessRunner(settings, tmp_path / "runs", command=_py_cmd(fail_script))
+    with pytest.raises(RunFailed):
+        runner_fail(_job(12), _pdf(tmp_path))
+    assert not (settings.store / "packages" / "12").exists()
+
+
+def test_package_runner_cleans_up_package_dir_on_success_and_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from traceq.uploads import runner as runner_mod
+
+    settings = _settings(tmp_path, deadline=5.0)
+    pkg_runner = runner_mod.package_runner(settings, tmp_path / "runs")
+
+    def fake_write_package(_s: Any, _j: Any, _pdf: Path, target: Path) -> Path:
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "manifest.json").write_text("{}", encoding="utf-8")
+        return target
+
+    monkeypatch.setattr(runner_mod, "write_package", fake_write_package)
+    monkeypatch.setattr(
+        runner_mod,
+        "run",
+        lambda *_a, **_kw: SimpleNamespace(metadata={"run_id": "run-99", "live_cost_usd": 0.0}),
+    )
+    res = pkg_runner(_job(21), _pdf(tmp_path))
+    assert res.run_id == "run-99"
+    assert not (settings.store / "packages" / "21").exists()
+
+    def boom(*_a: Any, **_kw: Any) -> Any:
+        raise MissingRecording("missing p1")
+
+    monkeypatch.setattr(runner_mod, "run", boom)
+    with pytest.raises(RunFailed):
+        pkg_runner(_job(22), _pdf(tmp_path))
+    assert not (settings.store / "packages" / "22").exists()

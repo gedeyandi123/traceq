@@ -60,6 +60,15 @@ export function strictReturnTo(raw: string | null | undefined): string {
   return /^\/(?!\/|\\)/.test(trimmed) ? trimmed : "/";
 }
 
+/** Like `strictReturnTo`, but returns `undefined` instead of `"/"` when missing or rejected. */
+export function optionalReturnTo(raw: string | string[] | null | undefined): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const candidate = strictReturnTo(trimmed);
+  return candidate === "/" && trimmed !== "/" ? undefined : candidate;
+}
+
 export function pkcePair(): { codeVerifier: string; codeChallenge: string } {
   const codeVerifier = randomBytes(32).toString("base64url");
   const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
