@@ -740,17 +740,28 @@ def _queue_upload(
             estimate=Decimal(0),
             ceiling=Decimal(0),
         )
-        for step in () if status == "queued" else ("running", status):
-            session.execute(
-                text(
-                    "UPDATE upload_jobs SET status = :s,"
-                    " cost_usd = CASE WHEN :s = 'running' THEN NULL ELSE 0 END,"
-                    " run_id = CASE WHEN :s = 'succeeded' THEN 'a-run' END,"
-                    " finished_at = CASE WHEN :s = 'running' THEN NULL ELSE clock_timestamp() END"
-                    " WHERE id = :id"
-                ),
-                {"s": step, "id": job.id},
-            )
+    if status != "queued":
+        with transaction(engine(fresh_database.worker)) as session:
+            if status == "succeeded":
+                session.execute(
+                    text(
+                        "INSERT INTO imported_runs (run_id, equipment, created, model, mode,"
+                        " pipeline_version, prompts, documents) VALUES ('a-run', 'TP-201', now(),"
+                        " 'm', 'replay', 'p', '{}', '[]') ON CONFLICT (run_id) DO NOTHING"
+                    )
+                )
+            for step in ("running", status):
+                session.execute(
+                    text(
+                        "UPDATE upload_jobs SET status = :s,"
+                        " cost_usd = CASE WHEN :s = 'running' THEN NULL ELSE 0 END,"
+                        " run_id = CASE WHEN :s = 'succeeded' THEN 'a-run' END,"
+                        " finished_at = CASE WHEN :s = 'running' THEN NULL"
+                        " ELSE clock_timestamp() END"
+                        " WHERE id = :id"
+                    ),
+                    {"s": step, "id": job.id},
+                )
 
 
 @pytest.mark.parametrize("status", ["queued", "running"])
@@ -787,7 +798,7 @@ def test_cancelling_the_stuck_upload_reopens_submit_and_approve(
     view = submitted(client, decider, protocol)
     _queue_upload(fresh_database, 1, status)
     assert post_approve(client, approver, protocol, view, 0).status_code == 409
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.owner)) as session:
         stuck = session.execute(text("SELECT id FROM upload_jobs")).scalar_one()
         store.cancel(session, stuck, Actor(subject="cli:ayu", issuer="traceq-cli", name="Ayu"))
     approved = post_approve(client, approver, protocol, view, 0)
@@ -805,7 +816,7 @@ def test_cancelling_the_stuck_upload_reopens_submit(
     ready(client, decider, protocol)
     _queue_upload(fresh_database, 1, status)
     assert post_submit(client, decider, protocol, 0).status_code == 409
-    with transaction(engine(fresh_database.app)) as session:
+    with transaction(engine(fresh_database.owner)) as session:
         stuck = session.execute(text("SELECT id FROM upload_jobs")).scalar_one()
         store.cancel(session, stuck, Actor(subject="cli:ayu", issuer="traceq-cli", name="Ayu"))
     assert post_submit(client, decider, protocol, 0).status_code == 200
@@ -1203,7 +1214,7 @@ def test_end_to_end_real_worker_upload_import_and_uploader_approval_refused(
         )
         return RunResult(RUN_ID, 0.0)
 
-    worker = Worker(engine(fresh_database.app), runner, settings.blobs, runs_dir)
+    worker = Worker(engine(fresh_database.worker), runner, settings.blobs, runs_dir)
     uploader = both_roles(demo_issuer, "uploader-e2e", "Dian Sari")
     up = app_client.post(
         "/equipment/TP-201/drafts",
