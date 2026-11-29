@@ -5,14 +5,23 @@ revision number assigned under a lock per Equipment, files stored under their ha
 """
 
 from traceq.uploads.api import create_router
-from traceq.uploads.runner import Runner, RunResult, UploadSettings, package_runner
+from traceq.uploads.runner import (
+    Runner,
+    RunResult,
+    SubprocessRunner,
+    UploadSettings,
+    package_runner,
+    subprocess_runner,
+)
 from traceq.uploads.worker import Worker
 
 __all__ = [
     "RunResult",
     "Runner",
+    "SubprocessRunner",
     "UploadSettings",
     "Worker",
     "create_router",
     "package_runner",
+    "subprocess_runner",
 ]

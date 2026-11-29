@@ -17,25 +17,34 @@ calls that were answered.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import logging
 import math
+import os
 import shutil
+import signal
+import subprocess
+import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from traceq.ai import LLM, LLMError, PriceTable, Recorder
+from traceq.ai import LLM, BudgetExceeded, LLMError, MissingRecording, PriceTable, Recorder
 from traceq.ai.port import Request, Response
-from traceq.documents import VERSIONS, CorpusDocument
+from traceq.documents import VERSIONS, CorpusDocument, OcrUnavailable
 from traceq.documents.cache import IngestCache
 from traceq.documents.package import DATASET
 from traceq.review.draft import DRAFT_STAGE_VERSION, draft_edition, draft_requests
 from traceq.runs.run import INGEST_DIR, run
 from traceq.uploads.store import Job
+
+log = logging.getLogger("traceq.uploads")
 
 MAX_BUDGET_USD = 1000.0
 """The highest live-spend ceiling accepted: far above any dev budget, far below the range of
@@ -46,6 +55,7 @@ DEFAULT_JOB_DEADLINE_SECONDS = 2700.0
 """A job's time from ``started_at``: the live batch's own deadline (1800 s, ``traceq serve``)
 and 15 minutes more for ingest, the run's other stages and the import."""
 
+DEFAULT_BATCH_DEADLINE_SECONDS = 1800.0
 DEFAULT_MAX_OPEN_JOBS_PER_USER = 2
 DEFAULT_MAX_RESERVED_USD_PER_USER = 0.25
 DEFAULT_RATE_LIMIT_REQUESTS = 10
@@ -84,6 +94,7 @@ class UploadSettings:
     job_deadline_seconds: float = DEFAULT_JOB_DEADLINE_SECONDS
     """How long a job may take from ``started_at``, ingest and import included; it should be
     longer than the live adapter's own batch deadline, so that deadline fires first."""
+    batch_deadline_seconds: float = DEFAULT_BATCH_DEADLINE_SECONDS
     estimate_per_page_usd: float = 0.002
     """What a page with no recording may cost live, as a ceiling for the reservation (one
     recorded draft run cost about USD 0.0018 for the whole draft)."""
@@ -105,6 +116,11 @@ class UploadSettings:
             raise ValueError(
                 "job_deadline_seconds must be a finite number above 0, not"
                 f" {self.job_deadline_seconds!r}"
+            )
+        if not math.isfinite(self.batch_deadline_seconds) or self.batch_deadline_seconds <= 0:
+            raise ValueError(
+                "batch_deadline_seconds must be a finite number above 0, not"
+                f" {self.batch_deadline_seconds!r}"
             )
         if not math.isfinite(self.rate_limit_window_seconds) or self.rate_limit_window_seconds <= 0:
             raise ValueError(
@@ -150,7 +166,7 @@ Runner = Callable[[Job, Path], RunResult]
 fails (any other error is charged as a run that sent a batch)."""
 
 
-class _Metered:
+class Metered:
     """The live adapter as the run sees it: it notes that a batch went out and what the answered
     ones cost, and refuses to send once the job has been given up on (its deadline passed),
     so a run abandoned in a thread cannot spend after its job failed.
@@ -159,9 +175,16 @@ class _Metered:
     and the read of ``batch_sent`` take it too: a send is either marked before the job is given
     up on (and the job is charged for it) or refused after, never sent unmarked."""
 
-    def __init__(self, live: LLM, prices: PriceTable) -> None:
+    def __init__(
+        self,
+        live: LLM,
+        prices: PriceTable,
+        *,
+        on_change: Callable[[bool, float], None] | None = None,
+    ) -> None:
         self._live = live
         self._prices = prices
+        self._on_change = on_change
         self._lock = threading.Lock()
         self._stopped = False
         self._batch_sent = False
@@ -189,16 +212,28 @@ class _Metered:
         with self._lock:
             if self._stopped:
                 raise LLMError("the upload job passed its deadline; nothing more is sent")
-            if requests:
+            send_marked = False
+            if requests and not self._batch_sent:
                 self._batch_sent = True
+                send_marked = True
+            cost_before = self._cost_usd
+        if send_marked and self._on_change is not None:
+            self._on_change(True, cost_before)
         answers = self._live.complete(requests)
         cost = self._prices.response_cost_usd(answers)
         with self._lock:
             self._cost_usd += cost
+            batch_sent = self._batch_sent
+            total_cost = self._cost_usd
+        if self._on_change is not None:
+            self._on_change(batch_sent, total_cost)
         return answers
 
 
-def _live_recordings(settings: UploadSettings) -> Path:
+_Metered = Metered
+
+
+def live_recordings(settings: UploadSettings) -> Path:
     """Where live upload runs write their ingest cache and model recordings, keeping
     ``settings.package_recordings`` read-only (audit S3b, #437)."""
     return settings.store / "recordings"
@@ -216,7 +251,7 @@ def has_draft_recording(settings: UploadSettings, sha256: str, rev: int) -> bool
     run computes them (draft stage version, the prompt of the package version, the document
     id, ``rev`` and the page text), from the ingest cache. ``False`` when the ingest is not
     cached (the page text is unknown) or one page is not recorded."""
-    live = _live_recordings(settings)
+    live = live_recordings(settings)
     cache = IngestCache(None, reads=[live / INGEST_DIR, settings.package_recordings / INGEST_DIR])
     if (ingested := cache.get(sha256, VERSIONS["born_digital"])) is None:
         return False
@@ -343,7 +378,7 @@ class PackageRunner:
                     live=meter,
                     max_usd=float(job.reserved_usd),
                     review_package=package,
-                    package_recordings=_live_recordings(settings),
+                    package_recordings=live_recordings(settings),
                     package_recordings_reads=(settings.package_recordings,),
                     draft_rev=job.rev,
                 )
@@ -378,5 +413,371 @@ class PackageRunner:
 
 
 def package_runner(settings: UploadSettings, runs: Path) -> PackageRunner:
-    """The production runner (``PackageRunner``) for ``settings``, writing runs into ``runs``."""
+    """The in-process runner (``PackageRunner``) for ``settings``, writing runs into ``runs``."""
     return PackageRunner(settings, runs)
+
+
+_ALLOWED_ENV_KEYS: tuple[str, ...] = (
+    "PATH",
+    "PATHEXT",
+    "SYSTEMROOT",
+    "COMSPEC",
+    "WINDIR",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "HOME",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+    "HF_HOME",
+    "HF_HUB_OFFLINE",
+    "TRANSFORMERS_OFFLINE",
+    "TORCH_HOME",
+    "DOCLING_ARTIFACTS_PATH",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "REQUESTS_CA_BUNDLE",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "PYTHONHOME",
+    "PYTHONPATH",
+    "PYTHONUTF8",
+    "VIRTUAL_ENV",
+    "LANG",
+    "LC_ALL",
+    "TZ",
+)
+
+_ERROR_CLASSES: dict[str, type[Exception]] = {
+    "MissingRecording": MissingRecording,
+    "BudgetExceeded": BudgetExceeded,
+    "OcrUnavailable": OcrUnavailable,
+    "FileNotFoundError": FileNotFoundError,
+    "ValueError": ValueError,
+    "TimeoutError": TimeoutError,
+    "LLMError": LLMError,
+}
+
+_TAIL_BYTES = 16 * 1024
+
+
+def write_json_atomic(path: Path, payload: dict[str, Any], *, private: bool = False) -> None:
+    """Writes ``payload`` as JSON atomically (flush + fsync + os.replace)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if private and os.name != "nt":
+        os.chmod(path.parent, 0o700)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, suffix=".part")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        if private and os.name != "nt":
+            os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _child_env(live_enabled: bool) -> dict[str, str]:
+    """Allowlisted environment for the isolated upload child process (no DB URLs or server
+    secrets); ``ANTHROPIC_API_KEY`` is forwarded only when ``live_enabled`` is true."""
+    env = {k: v for k in _ALLOWED_ENV_KEYS if (v := os.environ.get(k)) is not None}
+    if live_enabled and (api_key := os.environ.get("ANTHROPIC_API_KEY")) is not None:
+        env["ANTHROPIC_API_KEY"] = api_key
+    return env
+
+
+def _terminate_process_tree(proc: subprocess.Popen[Any], grace_seconds: float = 5.0) -> bool:
+    """Terminates ``proc`` and its descendants. Returns ``True`` if the process exited."""
+    if proc.poll() is not None:
+        return True
+    if os.name == "nt":
+        system_root = os.environ.get("SYSTEMROOT") or r"C:\Windows"
+        taskkill = str(Path(system_root) / "System32" / "taskkill.exe")
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            subprocess.run(
+                [taskkill, "/F", "/T", "/PID", str(proc.pid)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=False,
+            )
+        if proc.poll() is None:
+            with contextlib.suppress(OSError):
+                proc.kill()
+        try:
+            proc.wait(timeout=grace_seconds)
+            return True
+        except subprocess.TimeoutExpired:
+            return proc.poll() is not None
+
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        with contextlib.suppress(OSError):
+            proc.terminate()
+    try:
+        proc.wait(timeout=grace_seconds)
+        return True
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        with contextlib.suppress(OSError):
+            proc.kill()
+    try:
+        proc.wait(timeout=grace_seconds)
+        return True
+    except subprocess.TimeoutExpired:
+        return proc.poll() is not None
+
+
+def _read_meter(path: Path) -> tuple[bool, float]:
+    """Reads ``meter.json``; fail-safe ``(True, 0.0)`` when missing or unreadable."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return True, 0.0
+        data = cast(dict[str, Any], raw)
+        batch_sent = bool(data["batch_sent"])
+        cost_usd = float(data["cost_usd"])
+        if not math.isfinite(cost_usd) or cost_usd < 0:
+            return True, 0.0
+        return batch_sent, cost_usd
+    except (OSError, ValueError, KeyError, TypeError):
+        return True, 0.0
+
+
+def _read_tail(path: Path, limit: int = _TAIL_BYTES) -> str:
+    try:
+        size = path.stat().st_size
+        with path.open("rb") as f:
+            if size > limit:
+                f.seek(size - limit)
+            return f.read().decode("utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def _reconstruct_error(error_type: str, message: str) -> Exception:
+    cls = _ERROR_CLASSES.get(error_type)
+    if cls is not None:
+        return cls(message)
+    return RuntimeError(f"{error_type}: {message}" if message else error_type)
+
+
+class SubprocessRunner:
+    """Production runner: executes each upload job in an isolated child process so timed-out
+    runs can be killed and their RAM reclaimed."""
+
+    def __init__(
+        self,
+        settings: UploadSettings,
+        runs: Path,
+        *,
+        command: Sequence[str] | None = None,
+        grace_seconds: float = 5.0,
+    ) -> None:
+        self._settings = settings
+        self._runs = runs
+        self._command = (
+            list(command)
+            if command is not None
+            else [sys.executable, "-m", "traceq.uploads.job_runner"]
+        )
+        self._grace_seconds = grace_seconds
+        self._lock = threading.Lock()
+        self._closing = False
+        self._active: subprocess.Popen[Any] | None = None
+        self._lingering: list[subprocess.Popen[Any]] = []
+
+    def wait_idle(self, timeout: float) -> bool:
+        """Waits up to ``timeout`` seconds for any lingering post-kill processes to exit."""
+        end = time.monotonic() + timeout
+        with self._lock:
+            procs = list(self._lingering)
+        for proc in procs:
+            left = max(0.0, end - time.monotonic())
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                proc.wait(timeout=left)
+        with self._lock:
+            self._lingering = [p for p in self._lingering if p.poll() is None]
+            return not self._lingering
+
+    def close(self) -> None:
+        """Terminates any active child subprocess on server shutdown."""
+        with self._lock:
+            self._closing = True
+            active = self._active
+        if active is not None:
+            exited = _terminate_process_tree(active, self._grace_seconds)
+            if not exited:
+                with self._lock:
+                    self._lingering.append(active)
+
+    def __call__(self, job: Job, pdf: Path) -> RunResult:
+        settings, runs = self._settings, self._runs
+        left = _remaining(settings, job)
+        if left <= 0:
+            raise RunFailed(
+                TimeoutError("the upload job passed its deadline before its run started"),
+                cost_usd=0.0,
+                batch_sent=False,
+            )
+        job_dir = settings.store / "packages" / str(job.id)
+        job_dir.mkdir(parents=True, exist_ok=True)
+        if os.name != "nt":
+            os.chmod(job_dir, 0o700)
+        meter_path = job_dir / "meter.json"
+        result_path = job_dir / "result.json"
+        spec_path = job_dir / "spec.json"
+        output_log = job_dir / "output.log"
+        result_path.unlink(missing_ok=True)
+        write_json_atomic(meter_path, {"batch_sent": False, "cost_usd": 0.0})
+
+        live_enabled = (
+            settings.live is not None and job.reserved_usd > 0 and settings.budget_usd > 0
+        )
+        spec = {
+            "job": {
+                "id": job.id,
+                "rev": job.rev,
+                "sha256": job.sha256,
+                "size_bytes": job.size_bytes,
+                "pages": job.pages,
+                "reserved_usd": float(job.reserved_usd),
+            },
+            "pdf": str(pdf),
+            "runs": str(runs),
+            "package_dir": str(job_dir),
+            "meter_path": str(meter_path),
+            "result_path": str(result_path),
+            "live_enabled": live_enabled,
+            "settings": {
+                "equipment": settings.equipment,
+                "store": str(settings.store),
+                "corpus": str(settings.corpus),
+                "recordings": str(settings.recordings),
+                "package_recordings": str(settings.package_recordings),
+                "model": settings.model,
+                "budget_usd": settings.budget_usd,
+                "package_version": settings.package_version,
+                "language": settings.language,
+                "batch_deadline_seconds": settings.batch_deadline_seconds,
+            },
+        }
+        write_json_atomic(spec_path, spec, private=True)
+
+        proc: subprocess.Popen[Any] | None = None
+        with output_log.open("wb") as log_file, self._lock:
+            if self._closing:
+                raise RunFailed(
+                    RuntimeError("upload runner is shutting down"),
+                    cost_usd=0.0,
+                    batch_sent=False,
+                )
+            popen_kwargs: dict[str, Any] = {
+                "stdin": subprocess.DEVNULL,
+                "stdout": log_file,
+                "stderr": subprocess.STDOUT,
+                "env": _child_env(live_enabled),
+            }
+            if os.name == "nt":
+                popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+            else:
+                popen_kwargs["start_new_session"] = True
+            proc = subprocess.Popen([*self._command, str(spec_path)], **popen_kwargs)
+            self._active = proc
+
+        assert proc is not None
+        try:
+            proc.wait(timeout=left)
+        except subprocess.TimeoutExpired as exc:
+            exited = _terminate_process_tree(proc, self._grace_seconds)
+            with self._lock:
+                if self._active is proc:
+                    self._active = None
+                if not exited:
+                    self._lingering.append(proc)
+            tail = _read_tail(output_log)
+            if tail:
+                log.warning("upload job %s timed out; subprocess output:\n%s", job.id, tail)
+            batch_sent, cost_usd = _read_meter(meter_path)
+            raise RunFailed(
+                TimeoutError(
+                    f"the upload job passed its deadline of {settings.job_deadline_seconds:g} s"
+                ),
+                cost_usd=cost_usd,
+                batch_sent=batch_sent,
+            ) from exc
+
+        with self._lock:
+            if self._active is proc:
+                self._active = None
+
+        try:
+            raw_res = json.loads(result_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            tail = _read_tail(output_log)
+            if tail:
+                log.error(
+                    "upload job %s exited (%s) without result.json; subprocess output:\n%s",
+                    job.id,
+                    proc.returncode,
+                    tail,
+                )
+            batch_sent, cost_usd = _read_meter(meter_path)
+            raise RunFailed(
+                RuntimeError(f"upload subprocess exited with code {proc.returncode}"),
+                cost_usd=cost_usd,
+                batch_sent=batch_sent,
+            ) from exc
+
+        if not isinstance(raw_res, dict):
+            batch_sent, cost_usd = _read_meter(meter_path)
+            raise RunFailed(
+                RuntimeError("upload subprocess wrote an invalid result"),
+                cost_usd=cost_usd,
+                batch_sent=batch_sent,
+            )
+        res = cast(dict[str, Any], raw_res)
+        if res.get("ok") is True:
+            return RunResult(str(res["run_id"]), float(res["live_cost_usd"]))
+
+        tail = _read_tail(output_log)
+        if tail:
+            log.error("upload job %s failed in subprocess; output:\n%s", job.id, tail)
+        cause = _reconstruct_error(
+            str(res.get("error_type", "RuntimeError")),
+            str(res.get("error_message", "")),
+        )
+        raise RunFailed(
+            cause,
+            cost_usd=float(res.get("cost_usd", 0.0)),
+            batch_sent=bool(res.get("batch_sent", True)),
+        )
+
+
+def subprocess_runner(settings: UploadSettings, runs: Path) -> SubprocessRunner:
+    """The production runner (``SubprocessRunner``) for ``settings``, writing runs into
+    ``runs``."""
+    return SubprocessRunner(settings, runs)

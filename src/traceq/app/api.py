@@ -38,7 +38,7 @@ from traceq.registry import create_router as registry_router
 from traceq.rounds import create_router as rounds_router
 from traceq.rounds import register_import as register_round_import
 from traceq.runs.api import create_router as runs_router
-from traceq.uploads import UploadSettings, Worker, package_runner
+from traceq.uploads import UploadSettings, Worker, subprocess_runner
 from traceq.uploads import create_router as uploads_router
 from traceq.uploads.store import blob_path, reap_queued
 
@@ -136,7 +136,7 @@ def create_app(
             yield
             return
         stop = threading.Event()
-        runner = package_runner(uploads, runs)
+        runner = subprocess_runner(uploads, runs)
         worker = Worker(db, runner, uploads.blobs, runs, idle=runner.wait_idle)
         thread = threading.Thread(
             target=worker.loop, args=(stop,), name="upload-worker", daemon=True
@@ -146,6 +146,7 @@ def create_app(
             yield
         finally:
             stop.set()
+            runner.close()
             thread.join(timeout=5)
 
     app = FastAPI(
