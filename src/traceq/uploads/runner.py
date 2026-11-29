@@ -46,6 +46,11 @@ DEFAULT_JOB_DEADLINE_SECONDS = 2700.0
 """A job's time from ``started_at``: the live batch's own deadline (1800 s, ``traceq serve``)
 and 15 minutes more for ingest, the run's other stages and the import."""
 
+DEFAULT_MAX_OPEN_JOBS_PER_USER = 2
+DEFAULT_MAX_RESERVED_USD_PER_USER = 0.25
+DEFAULT_RATE_LIMIT_REQUESTS = 10
+DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60.0
+
 
 def _money(name: str, value: float, upper: float) -> None:
     if not math.isfinite(value) or value < 0 or value > upper:
@@ -82,6 +87,10 @@ class UploadSettings:
     estimate_per_page_usd: float = 0.002
     """What a page with no recording may cost live, as a ceiling for the reservation (one
     recorded draft run cost about USD 0.0018 for the whole draft)."""
+    max_open_jobs_per_user: int = DEFAULT_MAX_OPEN_JOBS_PER_USER
+    max_reserved_usd_per_user: float = DEFAULT_MAX_RESERVED_USD_PER_USER
+    rate_limit_requests: int = DEFAULT_RATE_LIMIT_REQUESTS
+    rate_limit_window_seconds: float = DEFAULT_RATE_LIMIT_WINDOW_SECONDS
 
     def __post_init__(self) -> None:
         """Refuses a setting that would fail later as a 500 (or never refuse at all): a
@@ -89,6 +98,7 @@ class UploadSettings:
         stores ``numeric(12, 6)``), a per-page estimate likewise, a cap that is not positive."""
         _money("budget_usd", self.budget_usd, MAX_BUDGET_USD)
         _money("estimate_per_page_usd", self.estimate_per_page_usd, MAX_BUDGET_USD)
+        _money("max_reserved_usd_per_user", self.max_reserved_usd_per_user, MAX_BUDGET_USD)
         if self.estimate_per_page_usd == 0:
             raise ValueError("estimate_per_page_usd must be above 0: it is what a live page holds")
         if not math.isfinite(self.job_deadline_seconds) or self.job_deadline_seconds <= 0:
@@ -96,9 +106,14 @@ class UploadSettings:
                 "job_deadline_seconds must be a finite number above 0, not"
                 f" {self.job_deadline_seconds!r}"
             )
-        for name in ("max_bytes", "max_pages"):
+        if not math.isfinite(self.rate_limit_window_seconds) or self.rate_limit_window_seconds <= 0:
+            raise ValueError(
+                "rate_limit_window_seconds must be a finite number above 0, not"
+                f" {self.rate_limit_window_seconds!r}"
+            )
+        for name in ("max_bytes", "max_pages", "max_open_jobs_per_user", "rate_limit_requests"):
             value = getattr(self, name)
-            if not isinstance(value, int) or value <= 0:
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise ValueError(f"{name} must be a positive whole number, not {value!r}")
 
     @property

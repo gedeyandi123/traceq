@@ -52,7 +52,7 @@ describe("POST /api/equipment/[equipment]/drafts", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
-  it.each([402, 403, 413, 422])("preserves upstream %i", async (status) => {
+  it.each([402, 403, 413, 422, 429])("preserves upstream %i", async (status) => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response('{"detail":"no"}', { status })),
@@ -66,5 +66,29 @@ describe("POST /api/equipment/[equipment]/drafts", () => {
       ctx("TP-201"),
     );
     expect(res.status).toBe(status);
+    expect(res.headers.get("retry-after")).toBeNull();
+  });
+
+  it("forwards retry-after header on 429 when upstream sets it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response('{"detail":"slow down"}', {
+            status: 429,
+            headers: { "retry-after": "15" },
+          }),
+      ),
+    );
+    const res = await POST(
+      new Request("http://localhost/x", {
+        method: "POST",
+        headers: { "content-type": "application/pdf" },
+        body: "x",
+      }),
+      ctx("TP-201"),
+    );
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("15");
   });
 });

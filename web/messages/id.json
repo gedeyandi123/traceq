@@ -1318,6 +1318,7 @@
       "pollLost": "Status unggahan tidak dapat dimuat lagi, jadi pembaruan otomatis dihentikan. Muat ulang halaman.",
       "pollTimeout": "Tidak ada kabar baru untuk unggahan ini setelah {minutes} menit, jadi pembaruan otomatis dihentikan. Muat ulang halaman; jika masih tertunda, hubungi pengelola.",
       "conflict": "Unggahan ditolak: revisi draf ini tidak dapat dibuat sekarang. Muat ulang halaman; jika berulang, hubungi pengelola.",
+      "tooManyRequests": "Batas unggahan tercapai: Anda memiliki unggahan yang masih aktif atau mengirim terlalu banyak permintaan. Tunggu sebentar atau tunggu unggahan sebelumnya selesai, lalu coba lagi.",
       "failed": "Unggahan gagal. Coba lagi."
     },
     "devOnly": "Hanya data pengembangan (dev only): data sintetis, belum ada jawaban praktisi. Jenis temuan baru belum ditinjau praktisi. Ini bukan klaim waktu yang dihemat atau kepatuhan.",

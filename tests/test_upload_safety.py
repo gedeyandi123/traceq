@@ -136,3 +136,101 @@ def test_a_batch_past_its_deadline_is_cancelled_and_fails() -> None:
 
 def test_the_serve_adapter_has_a_deadline() -> None:
     assert 0 < cli.UPLOAD_BATCH_DEADLINE_SECONDS <= 3600
+
+
+# --- Per-user caps & rate limiter (#479) --------------------------------------------------
+
+
+def _base_settings(tmp_path: Path, **overrides: Any) -> UploadSettings:
+    defaults: dict[str, Any] = {
+        "equipment": "TP-201",
+        "store": tmp_path / "store",
+        "corpus": tmp_path / "corpus",
+        "recordings": tmp_path / "rec",
+        "package_recordings": tmp_path / "prec",
+        "model": "m",
+    }
+    defaults.update(overrides)
+    return UploadSettings(**defaults)
+
+
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [
+        ("max_open_jobs_per_user", 0),
+        ("max_open_jobs_per_user", -1),
+        ("max_open_jobs_per_user", True),
+        ("rate_limit_requests", 0),
+        ("rate_limit_requests", -2),
+        ("rate_limit_requests", False),
+        ("max_reserved_usd_per_user", -0.01),
+        ("max_reserved_usd_per_user", float("nan")),
+        ("max_reserved_usd_per_user", float("inf")),
+        ("rate_limit_window_seconds", 0.0),
+        ("rate_limit_window_seconds", -1.0),
+        ("rate_limit_window_seconds", float("nan")),
+        ("rate_limit_window_seconds", float("inf")),
+    ],
+)
+def test_upload_settings_refuses_invalid_cap_or_rate_limit(
+    tmp_path: Path, field: str, bad: Any
+) -> None:
+    with pytest.raises(ValueError):
+        _base_settings(tmp_path, **{field: bad})
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        "--upload-max-open-jobs-per-user=0",
+        "--upload-max-reserved-usd-per-user=-1",
+        "--upload-rate-limit-requests=0",
+        "--upload-rate-limit-window-seconds=0",
+    ],
+)
+def test_serve_refuses_invalid_upload_limit_flags(
+    tmp_path: Path, flag: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = cli.main(
+        [
+            "serve",
+            "--issuer=https://issuer.example",
+            "--database=postgresql://u:p@localhost/db",
+            f"--uploads={tmp_path / 'up'}",
+            f"--corpus={tmp_path / 'corpus'}",
+            "--upload-equipment=TP-201",
+            f"--package-recordings={tmp_path / 'prec'}",
+            flag,
+        ]
+    )
+    assert rc == 2
+    assert "traceq serve:" in capsys.readouterr().err
+
+
+def test_rate_limiter_sliding_window_does_not_extend_lockout_and_sweeps() -> None:
+    from traceq.uploads.api import _RateLimiter
+
+    now = [100.0]
+    limiter = _RateLimiter(2, 10.0, clock=lambda: now[0], max_buckets=3)
+    alice = ("alice", "https://issuer")
+    bob = ("bob", "https://issuer")
+
+    assert limiter.check(alice) is None
+    now[0] = 102.0
+    assert limiter.check(alice) is None
+    # Rejected at t=103 -> Retry-After = ceil(100 + 10 - 103) = 7; must not extend lockout
+    now[0] = 103.0
+    assert limiter.check(alice) == 7
+    now[0] = 109.0
+    assert limiter.check(alice) == 1
+    assert limiter.check(bob) is None  # other user unaffected
+
+    # Once t=100 expires (t=110.1), alice can send again (the rejected retries were not recorded)
+    now[0] = 110.1
+    assert limiter.check(alice) is None
+
+    # Capacity eviction & sweep bound the bucket map
+    for i in range(5):
+        now[0] += 0.1
+        assert limiter.check((f"u{i}", "https://issuer")) is None
+    assert len(limiter._buckets) <= 3  # pyright: ignore[reportPrivateUsage]

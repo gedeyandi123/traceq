@@ -339,3 +339,22 @@ test("a new upload after the polling deadline is polled again", async () => {
     vi.useRealTimers();
   }
 });
+
+test("a 429 refusal shows the Indonesian rate/cap message without leaking detail", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "you already have 2 open upload job(s)" }), {
+        status: 429,
+        headers: { "retry-after": "12" },
+      }),
+    ),
+  );
+  view(initial());
+  const file = new File([new Uint8Array(10)], "d.pdf", { type: "application/pdf" });
+  fireEvent.change(screen.getByLabelText("Berkas PDF"), { target: { files: [file] } });
+  fireEvent.click(screen.getByRole("button", { name: /Unggah/ }));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toMatch(/Batas unggahan tercapai/);
+  expect(alert.textContent).not.toMatch(/open upload job/);
+});

@@ -33,11 +33,16 @@ export async function POST(
   } catch {
     return NextResponse.json({ detail: "Upstream API unavailable" }, { status: 502 });
   }
+  const headers: Record<string, string> = {
+    "content-type": upstream.headers.get("content-type") ?? "application/json",
+    "cache-control": "no-store",
+  };
+  const retryAfter = upstream.headers.get("retry-after");
+  if (retryAfter !== null) {
+    headers["retry-after"] = retryAfter;
+  }
   return new NextResponse(await upstream.text(), {
     status: upstream.status,
-    headers: {
-      "content-type": upstream.headers.get("content-type") ?? "application/json",
-      "cache-control": "no-store",
-    },
+    headers,
   });
 }
