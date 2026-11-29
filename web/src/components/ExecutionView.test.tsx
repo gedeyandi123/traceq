@@ -142,6 +142,8 @@ test("renders started Execution with status, history, frozen rows in order, and 
   expect(screen.getByRole("heading", { name: "Batas yang diketahui" })).toBeDefined();
   expect(screen.getByText(/IQ dan OQ digabung dalam satu eksekusi/)).toBeDefined();
   expect(screen.getByText(/zona waktu UTC/)).toBeDefined();
+  expect(screen.queryByText(/Belum ada langkah uji yang mewajibkan Saksi/)).toBeNull();
+  expect(screen.getByText(/rentang eksklusif dan pita toleransi/)).toBeDefined();
   expect(
     screen.getByText(
       "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007). Penyelesaian eksekusi dan penutupan ronde adalah status tercatat tanpa tanda tangan.",
@@ -569,7 +571,7 @@ test("displays Witness status and restricts Konfirmasi sebagai Saksi by role and
     }),
   );
   expect(
-    await screen.findByText("Belum dikonfirmasi Saksi (tidak ada langkah uji yang mewajibkan Saksi)."),
+    await screen.findByText("Belum dikonfirmasi Saksi."),
   ).toBeDefined();
   await user.click(screen.getByRole("button", { name: "Konfirmasi sebagai Saksi" }));
   expect((await screen.findByTestId("signature-signer")).textContent).toBe("Dewi Lestari(dewi)");

@@ -108,6 +108,9 @@ describe("ElectronicSignatureDialog", () => {
       ),
     );
 
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
     expect(screen.getByText(/50 detik tersisa/i)).toBeTruthy();
     expect(action).not.toHaveBeenCalled();
 
@@ -126,6 +129,39 @@ describe("ElectronicSignatureDialog", () => {
     expect(screen.getByText(/Jendela autentikasi ulang \(60 detik\) telah berakhir/i)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Terbitkan Laporan" })).toBeNull();
     expect(screen.getByRole("button", { name: /Autentikasi Ulang dengan Keycloak/i })).toBeTruthy();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("renders deterministically from reauthAuthTime before post-mount sync without Date.now() drift (A3-H2)", () => {
+    vi.useFakeTimers();
+    const fixedAuthTime = 1_700_000_000;
+    vi.setSystemTime((fixedAuthTime + 55) * 1000);
+
+    render(
+      wrap(
+        <ElectronicSignatureDialog
+          open
+          onOpenChange={vi.fn()}
+          title="Setujui Laporan"
+          targetSummary="Laporan Kualifikasi · Eksekusi #12"
+          signatureMeaning="approved"
+          contentHash={"b".repeat(64)}
+          signingAuth={{ oidcMode: true, reauthAuthTime: fixedAuthTime, signer: SIGNER }}
+          signer={SIGNER}
+          reauthNextUrl="/runs/r7/report?reauth_target=qualification_report"
+          action={vi.fn()}
+          confirmLabel="Terbitkan Laporan"
+        />,
+      ),
+    );
+
+    // Initial render uses nowSeconds = reauthAuthTime, so remainingSeconds = 60 before post-mount sync.
+    expect(screen.getByText(/60 detik tersisa/i)).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(screen.getByText(/5 detik tersisa/i)).toBeTruthy();
   });
 
   it("surfaces reauth_required errors distinctly from unauthorized", () => {
