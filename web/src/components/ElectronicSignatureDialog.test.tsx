@@ -44,7 +44,7 @@ describe("ElectronicSignatureDialog", () => {
     expect(screen.getAllByText("Protokol #7 · r7 TP/201").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Disetujui \(approved\)/i)).toBeTruthy();
     expect(screen.getByTitle("f".repeat(64)).textContent).toBe("ffffffffffffffff…");
-    expect(screen.getByText(/Demo signature/i)).toBeTruthy();
+    expect(screen.getByText(/Tanda tangan demo — identitas demo tanpa autentikasi ulang/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Setujui" })).toBeTruthy();
   });
 
@@ -71,7 +71,7 @@ describe("ElectronicSignatureDialog", () => {
       ),
     );
 
-    expect(screen.getByText(/21 CFR Part 11/i)).toBeTruthy();
+    expect(screen.getByText(/Tanda Tangan Elektronik — dirancang untuk 21 CFR Part 11/i)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Terbitkan Laporan" })).toBeNull();
 
     const reauthBtn = screen.getByRole("button", { name: /Autentikasi Ulang dengan Keycloak/i });

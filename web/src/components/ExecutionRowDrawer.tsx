@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ShieldCheck } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
 
@@ -20,6 +20,7 @@ import { Drawer } from "./ui/Drawer";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { VerdictBadge } from "./ui/StatusBadge";
 import { Button } from "./ui/ui";
+import { WitnessBadge } from "./ui/WitnessBadge";
 
 type T = ReturnType<typeof useTranslations<"execution">>;
 type MatrixT = ReturnType<typeof useTranslations<"matrix">>;
@@ -306,11 +307,11 @@ export function ExecutionRowDrawer({
                                 }`}
                               >
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="rounded bg-sunken px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink tabular-nums">
+                                  <span className="rounded bg-sunken px-1.5 py-0.5 font-mono text-[11px] font-bold text-ink tabular-nums">
                                     v{ver.version}
                                   </span>
                                   {isCurrentResult && (
-                                    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
+                                    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
                                       {t("currentResultBadge")}
                                     </span>
                                   )}
@@ -320,7 +321,7 @@ export function ExecutionRowDrawer({
                                   </span>
                                   <code
                                     title={ver.version_hash}
-                                    className="rounded bg-sunken px-1.5 py-0.5 font-mono text-[10px] text-ink-muted tabular-nums"
+                                    className="rounded bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-ink-muted tabular-nums"
                                   >
                                     {ver.version_hash.slice(0, 12)}
                                   </code>
@@ -369,20 +370,14 @@ export function ExecutionRowDrawer({
                                       {confirmations.map((w) => (
                                         <li key={w.id} className="space-y-0.5 text-[11px]">
                                           <div className="flex flex-wrap items-center gap-1.5">
-                                            <span
-                                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                            <WitnessBadge
+                                              kind={w.voided ? "voided" : "confirmed"}
+                                              label={
                                                 w.voided
-                                                  ? "border-warn-edge bg-warn-soft text-warn"
-                                                  : "border-pass-edge bg-pass-soft text-pass"
-                                              }`}
-                                            >
-                                              <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                              <span>
-                                                {w.voided
                                                   ? t("witnessVoidedBadge")
-                                                  : t("witnessConfirmedBadge")}
-                                              </span>
-                                            </span>
+                                                  : t("witnessConfirmedBadge")
+                                              }
+                                            />
                                             <span className="text-ink tabular-nums">
                                               {t("witnessedBy", {
                                                 name: w.name,

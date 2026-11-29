@@ -27,10 +27,11 @@ export function Alert({
   tone?: AlertTone;
   role?: "alert" | "status";
   title?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
 }) {
   const Icon = TONE_ICONS[tone];
+  const hasBody = children !== undefined && children !== null && children !== false;
   return (
     <div
       role={role}
@@ -39,9 +40,11 @@ export function Alert({
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         {title !== undefined && <p className="m-0 font-semibold text-ink">{title}</p>}
-        <div className={title !== undefined ? "mt-0.5 text-ink-muted" : "text-ink"}>
-          {children}
-        </div>
+        {hasBody && (
+          <div className={title !== undefined ? "mt-0.5 text-ink-muted" : "text-ink"}>
+            {children}
+          </div>
+        )}
       </div>
     </div>
   );

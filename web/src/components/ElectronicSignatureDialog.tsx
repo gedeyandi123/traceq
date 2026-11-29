@@ -1,11 +1,12 @@
 "use client";
 
-import { AlertCircle, Clock, Info, KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { SignatureMeaning } from "@/api/client";
 import type { Signer, SigningAuthState } from "@/auth/session";
+import { Alert } from "./ui/Alert";
 import { Modal } from "./ui/Modal";
 import { SubmitButton } from "./ui/SubmitButton";
 
@@ -106,12 +107,11 @@ export function ElectronicSignatureDialog({
       description={targetSummary}
     >
       <div className="space-y-3 text-xs">
-        <div
-          className="flex items-start gap-2 rounded-md border border-border bg-sunken px-3 py-2 text-[11px] leading-relaxed text-ink-muted"
-        >
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{signingAuth.oidcMode ? t("oidcHonestNote") : t("demoHonestNote")}</span>
-        </div>
+        <Alert tone="info">
+          <span className="leading-relaxed">
+            {signingAuth.oidcMode ? t("oidcHonestNote") : t("demoHonestNote")}
+          </span>
+        </Alert>
 
         <dl className="m-0 space-y-2 rounded-md border border-border bg-sunken p-3">
           <div>
@@ -155,23 +155,18 @@ export function ElectronicSignatureDialog({
         </dl>
 
         {error && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-md border border-fail-edge bg-fail-soft px-3 py-2 text-xs text-fail"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
+          <Alert tone="fail" role="alert">
+            {error}
+          </Alert>
         )}
 
         {signingAuth.oidcMode ? (
           isReauthFresh ? (
             <form action={action} className="space-y-3">
               {children}
-              <div className="flex items-center gap-2 rounded-md border border-pass-edge bg-pass-soft px-3 py-2 text-[11px] font-semibold text-pass tabular-nums">
-                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{t("reauthVerified", { seconds: remainingSeconds })}</span>
-              </div>
+              <Alert tone="pass" className="font-semibold tabular-nums">
+                {t("reauthVerified", { seconds: remainingSeconds })}
+              </Alert>
               <p className="m-0 text-[11px] text-ink-muted">{t("oidcConfirmHint")}</p>
               <div className="flex justify-end gap-2">
                 <button
@@ -189,10 +184,9 @@ export function ElectronicSignatureDialog({
             </form>
           ) : (
             <div className="space-y-3">
-              <div className="flex items-start gap-2 rounded-md border border-warn-edge bg-warn-soft px-3 py-2 text-[11px] text-warn">
-                <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{reauthExpired ? t("reauthExpired") : t("reauthPrompt")}</span>
-              </div>
+              <Alert tone="warn">
+                {reauthExpired ? t("reauthExpired") : t("reauthPrompt")}
+              </Alert>
               <div className="flex flex-wrap justify-end gap-2">
                 <button
                   type="button"

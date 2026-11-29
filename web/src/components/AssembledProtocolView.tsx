@@ -68,7 +68,7 @@ export type ApprovalControls = { approve: Action; return: Action } | null;
 
 type T = ReturnType<typeof useTranslations<"protocol">>;
 
-const LIMITS = ["oneStep", "combined", "noPrint", "notSignature", "noNewVersion"] as const;
+const LIMITS = ["oneStep", "combined", "noPrint", "notSignature"] as const;
 
 /** The known limits of the Protocol assembled in TraceQ (ADR 0012), always shown. */
 function Limits({ t }: { t: T }) {

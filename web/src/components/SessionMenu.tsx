@@ -50,7 +50,7 @@ export function SessionMenu({
   return (
     <div className="flex items-center gap-2">
       {!oidcMode && (
-        <span className="inline-flex items-center rounded border border-warn-edge bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn">
+        <span className="inline-flex items-center rounded border border-warn-edge bg-warn-soft px-1.5 py-0.5 text-[11px] font-semibold text-warn">
           {t("demoModeBadge")}
         </span>
       )}
@@ -62,14 +62,14 @@ export function SessionMenu({
           >
             <span
               aria-hidden="true"
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[10px] font-bold text-accent"
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent"
             >
               {initials(session.name)}
             </span>
             <span title={session.name} className="hidden max-w-[160px] truncate font-semibold sm:inline">
               {session.name}
             </span>
-            <span className="hidden rounded border border-border bg-sunken px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted md:inline">
+            <span className="hidden rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted md:inline">
               {roleLabel}
             </span>
             <ChevronDown className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />

@@ -228,9 +228,7 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
       <p className="m-0 text-[11px] text-ink-muted">{t("devOnly")}</p>
 
       {problem !== null && (
-        <Alert tone="fail" role="alert" title={t(`problem.${problem.kind}`)}>
-          {null}
-        </Alert>
+        <Alert tone="fail" role="alert" title={t(`problem.${problem.kind}`)} />
       )}
 
       {jobs.length === 0 ? (
@@ -305,9 +303,7 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
           tone="fail"
           role="alert"
           title={t(`problem.${pollProblem}`, { minutes: POLL_DEADLINE_MS / 60_000 })}
-        >
-          {null}
-        </Alert>
+        />
       )}
     </div>
   );

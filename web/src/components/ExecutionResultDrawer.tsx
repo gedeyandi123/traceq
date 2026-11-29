@@ -9,6 +9,7 @@ import type { ExecutionActionState } from "@/execution/actions";
 import { formatValue } from "./MatrixTable";
 import { DirtyGuardBanner } from "./ui/DirtyGuardBanner";
 import { Drawer } from "./ui/Drawer";
+import { FieldInput, FieldSelect, FieldTextarea } from "./ui/FormControls";
 import { SubmitButton } from "./ui/SubmitButton";
 import { Button } from "./ui/ui";
 
@@ -252,14 +253,14 @@ export function ExecutionResultDrawer({
             >
               {t("notPerformableReason")}
             </label>
-            <textarea
+            <FieldTextarea
               id={`not-perf-${row.requirement}`}
               name="not_performable_reason"
               rows={2}
               required
               value={notPerformableReason}
               onChange={(e) => setNotPerformableReason(e.target.value)}
-              className="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+              className="w-full text-xs"
             />
           </div>
         ) : (
@@ -276,7 +277,7 @@ export function ExecutionResultDrawer({
                   {t("observedValue")}
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <FieldInput
                     id={`num-val-${row.requirement}`}
                     name="numeric_value"
                     type="number"
@@ -284,7 +285,7 @@ export function ExecutionResultDrawer({
                     required
                     value={numericValue}
                     onChange={(e) => setNumericValue(e.target.value)}
-                    className="w-44 rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink tabular-nums"
+                    className="w-44 text-xs tabular-nums"
                   />
                   <span
                     data-testid="ac-unit-label"
@@ -333,14 +334,14 @@ export function ExecutionResultDrawer({
                     >
                       {t("oneOfObserved")}
                     </label>
-                    <input
+                    <FieldInput
                       id={`one-of-obs-${row.requirement}`}
                       name="one_of_observed"
                       type="text"
                       required
                       value={oneOfObserved}
                       onChange={(e) => setOneOfObserved(e.target.value)}
-                      className="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                      className="w-full text-xs"
                     />
                   </div>
                 )}
@@ -412,7 +413,7 @@ export function ExecutionResultDrawer({
                       >
                         {t("instrumentId")}
                       </label>
-                      <input
+                      <FieldInput
                         id={`inst-id-${inst.key}`}
                         name="instrument_id"
                         type="text"
@@ -424,7 +425,7 @@ export function ExecutionResultDrawer({
                             prev.map((p) => (p.key === inst.key ? { ...p, identifier: v } : p)),
                           );
                         }}
-                        className="w-full rounded-md border border-border-strong bg-surface px-2 py-1 text-xs text-ink"
+                        className="w-full px-2 py-1 text-xs"
                       />
                     </div>
                     <div className="space-y-1">
@@ -434,7 +435,7 @@ export function ExecutionResultDrawer({
                       >
                         {t("calibrationDueDate")}
                       </label>
-                      <input
+                      <FieldInput
                         id={`inst-due-${inst.key}`}
                         name="instrument_due"
                         type="date"
@@ -446,7 +447,7 @@ export function ExecutionResultDrawer({
                             prev.map((p) => (p.key === inst.key ? { ...p, dueDate: v } : p)),
                           );
                         }}
-                        className="rounded-md border border-border-strong bg-surface px-2 py-1 text-xs text-ink tabular-nums"
+                        className="px-2 py-1 text-xs tabular-nums"
                       />
                     </div>
                     {idx > 0 && (
@@ -474,14 +475,14 @@ export function ExecutionResultDrawer({
                 >
                   {t("noCalibratedInstrumentReason")}
                 </label>
-                <textarea
+                <FieldTextarea
                   id={`no-inst-${row.requirement}`}
                   name="no_calibrated_instrument_reason"
                   rows={2}
                   required
                   value={noInstReason}
                   onChange={(e) => setNoInstReason(e.target.value)}
-                  className="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                  className="w-full text-xs"
                 />
               </div>
             )}
@@ -498,7 +499,7 @@ export function ExecutionResultDrawer({
           </div>
           {evidenceItems.map((ev) => (
             <div key={ev.key} className="flex items-center gap-2">
-              <input
+              <FieldInput
                 name="evidence_ref"
                 type="text"
                 aria-label={t("evidenceTitle")}
@@ -510,7 +511,7 @@ export function ExecutionResultDrawer({
                     prev.map((p) => (p.key === ev.key ? { ...p, value: v } : p)),
                   );
                 }}
-                className="flex-1 rounded-md border border-border-strong bg-surface px-2.5 py-1 text-xs text-ink"
+                className="flex-1 py-1 text-xs"
               />
               <Button
                 type="button"
@@ -531,13 +532,13 @@ export function ExecutionResultDrawer({
           >
             {t("observation")}
           </label>
-          <textarea
+          <FieldTextarea
             id={`obs-${row.requirement}`}
             name="observation"
             rows={2}
             value={observation}
             onChange={(e) => setObservation(e.target.value)}
-            className="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+            className="w-full text-xs"
           />
         </div>
 
@@ -549,7 +550,7 @@ export function ExecutionResultDrawer({
             >
               {t("reasonForChangeLabel")}
             </label>
-            <textarea
+            <FieldTextarea
               id={`rfc-${row.requirement}`}
               name="reason_for_change"
               rows={2}
@@ -557,7 +558,7 @@ export function ExecutionResultDrawer({
               placeholder={t("reasonForChangePlaceholder")}
               value={reasonForChange}
               onChange={(e) => setReasonForChange(e.target.value)}
-              className="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+              className="w-full text-xs"
             />
           </div>
         )}
@@ -571,13 +572,13 @@ export function ExecutionResultDrawer({
               >
                 {t("retestDeviationLabel")}
               </label>
-              <select
+              <FieldSelect
                 id={`retest-dev-${row.requirement}`}
                 name="deviation_id"
                 required
                 value={selectedDeviationId}
                 onChange={(e) => setSelectedDeviationId(e.target.value)}
-                className="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                className="w-full text-xs"
               >
                 {mode.openDeviations.map((d) => (
                   <option key={d.id} value={String(d.id)}>
@@ -587,7 +588,7 @@ export function ExecutionResultDrawer({
                     })}
                   </option>
                 ))}
-              </select>
+              </FieldSelect>
             </div>
             <div className="space-y-1">
               <label
@@ -596,7 +597,7 @@ export function ExecutionResultDrawer({
               >
                 {t("retestReasonLabel")}
               </label>
-              <textarea
+              <FieldTextarea
                 id={`retest-reason-${row.requirement}`}
                 name="retest_reason"
                 rows={2}
@@ -604,7 +605,7 @@ export function ExecutionResultDrawer({
                 placeholder={t("retestReasonPlaceholder")}
                 value={retestReason}
                 onChange={(e) => setRetestReason(e.target.value)}
-                className="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                className="w-full text-xs"
               />
             </div>
           </div>

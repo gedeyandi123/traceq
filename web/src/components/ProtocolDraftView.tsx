@@ -22,6 +22,7 @@ import {
   FindingDecisionPanel,
 } from "@/components/FindingDecisionPanel";
 import { useRunShell } from "@/components/RunShellContext";
+import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
 import { FilterBar } from "@/components/ui/FilterBar";
 import { DecisionStateBadge } from "@/components/ui/StatusBadge";
 import { shouldIgnoreRowShortcut } from "@/lib/keyboard";
@@ -64,7 +65,7 @@ function CompactComparators({
                 {facts.map((f) => `${f.name}: ${f.printed}`).join(", ")}
               </span>
             ) : (
-              <span className="inline-block rounded bg-sunken px-1.5 py-0.5 text-[10px] text-ink-muted">
+              <span className="inline-block rounded bg-sunken px-1.5 py-0.5 text-[11px] text-ink-muted">
                 {t("noComparators")}
               </span>
             )}
@@ -427,7 +428,11 @@ export function ProtocolDraftView({
                                       {t(`types.${f.finding.type}`)}
                                     </div>
                                     {f.finding.label && (
-                                      <div className="text-xs text-ink-muted">{t("notReviewed")}</div>
+                                      <div>
+                                        <EvidenceLabelPill kind="notReviewed">
+                                          {t("notReviewed")}
+                                        </EvidenceLabelPill>
+                                      </div>
                                     )}
                                     {f.proposal && <DecisionStateBadge state={f.proposal.state} />}
                                   </div>
@@ -492,7 +497,11 @@ export function ProtocolDraftView({
                           {t(`types.${f.finding.type}`)}
                         </div>
                         {f.finding.label && (
-                          <div className="text-xs text-ink-muted">{t("notReviewed")}</div>
+                          <div>
+                            <EvidenceLabelPill kind="notReviewed">
+                              {t("notReviewed")}
+                            </EvidenceLabelPill>
+                          </div>
                         )}
                         <p className="m-0 text-ink">{f.finding.detail}</p>
                       </div>

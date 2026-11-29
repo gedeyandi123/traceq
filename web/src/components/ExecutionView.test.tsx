@@ -971,3 +971,18 @@ test("displays stage/witness_required badges and unconfirmed_witness_rows blocke
   expect(within(rowEl).getByText("OQ")).toBeDefined();
   expect(within(rowEl).getByText("Wajib Saksi")).toBeDefined();
 });
+
+test("ExecutionResultDrawer controls use WCAG 1.4.11 border-input-border rather than border-border-strong", async () => {
+  const user = userEvent.setup();
+  renderExecution(executionFixture(), approved, true);
+  await user.click(screen.getByRole("button", { name: "Catat hasil" }));
+  const dialog = await screen.findByRole("dialog");
+  const controls = dialog.querySelectorAll(
+    'input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]), select, textarea',
+  );
+  expect(controls.length).toBeGreaterThanOrEqual(4);
+  for (const el of controls) {
+    expect(el.className).toContain("border-input-border");
+    expect(el.className).not.toContain("border-border-strong");
+  }
+});

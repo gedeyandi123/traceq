@@ -1,4 +1,3 @@
-import { Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import type { Persona } from "@/auth/session";
@@ -10,6 +9,7 @@ import {
 } from "@/decisions/vocabulary";
 import { initials, resolveRoleKey } from "@/lib/persona";
 
+import { Alert } from "./ui/Alert";
 import { Button, EmptyState } from "./ui/ui";
 
 /** The sign-in screen: the demo personas as cards, each with its role as a label and labelled
@@ -54,10 +54,9 @@ export function SignInView({
         <p className="mt-1 mb-0 text-sm text-ink-muted">{t("lead")}</p>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-lg border border-info-edge bg-info-soft px-4 py-3 text-xs leading-relaxed text-ink">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden="true" />
-        <p className="m-0">{t("demoNote")}</p>
-      </div>
+      <Alert tone="info">
+        <p className="m-0 leading-relaxed">{t("demoNote")}</p>
+      </Alert>
 
       {personas === null && <EmptyState title={t("unavailable")} />}
       {personas?.length === 0 && <EmptyState title={t("empty")} />}
