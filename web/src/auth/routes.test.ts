@@ -131,6 +131,7 @@ describe("OIDC auth routes, session, and signature bearer headers", () => {
             id_token: fakeJwt({
               sub: "u-1",
               iss: "http://127.0.0.1:8080/realms/traceq",
+              aud: "traceq-web",
               nonce: tx.nonce,
             }),
             expires_in: 3600,
@@ -190,7 +191,7 @@ describe("OIDC auth routes, session, and signature bearer headers", () => {
       return new Response(
         JSON.stringify({
           access_token: fakeJwt({ sub: "u-1", iss: "http://127.0.0.1:8080/realms/traceq", auth_time: 123 }),
-          id_token: fakeJwt({ sub: "u-1", iss: "http://127.0.0.1:8080/realms/traceq", nonce: tx.nonce }),
+          id_token: fakeJwt({ sub: "u-1", iss: "http://127.0.0.1:8080/realms/traceq", aud: "traceq-web", nonce: tx.nonce }),
         }),
         { status: 200 },
       );
@@ -216,6 +217,75 @@ describe("OIDC auth routes, session, and signature bearer headers", () => {
     expect(cbResp.headers.get("location")).toBe("http://127.0.0.1:3000/runs/r1/protocol");
     expect(cbResp.cookies.get("traceq_reauth_token")?.value).toBeDefined();
     expect(cbResp.cookies.get("traceq_token")).toBeUndefined();
+  });
+
+  async function runCallback(
+    mode: "login" | "reauth",
+    access: Record<string, unknown>,
+    idOverrides: Record<string, unknown>,
+  ): Promise<NextResponse> {
+    const ISS = "http://127.0.0.1:8080/realms/traceq";
+    cookieStore.set(
+      "traceq_token",
+      fakeJwt({ sub: "u-1", iss: ISS, name: "Ayu", preferred_username: "ayu", exp: Math.floor(Date.now() / 1000) + 600 }),
+    );
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/.well-known/openid-configuration")) {
+        return new Response(
+          JSON.stringify({
+            issuer: ISS,
+            authorization_endpoint: `${ISS}/protocol/openid-connect/auth`,
+            token_endpoint: `${ISS}/protocol/openid-connect/token`,
+          }),
+          { status: 200 },
+        );
+      }
+      const tx = JSON.parse(cookieStore.get("traceq_oidc_tx") ?? "{}") as { nonce: string };
+      return new Response(
+        JSON.stringify({
+          access_token: fakeJwt(access),
+          id_token: fakeJwt({ sub: "u-1", iss: ISS, aud: "traceq-web", nonce: tx.nonce, ...idOverrides }),
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+    const startPath = mode === "reauth" ? "reauth" : "login";
+    const start =
+      mode === "reauth"
+        ? await import("@/app/api/auth/reauth/route")
+        : await import("@/app/api/auth/login/route");
+    const startResp = (await start.GET(
+      new Request(`http://127.0.0.1:3000/api/auth/${startPath}?next=/runs/r1`),
+    )) as NextResponse;
+    const setTx = startResp.cookies.get("traceq_oidc_tx")!;
+    cookieStore.set("traceq_oidc_tx", setTx.value);
+    const tx = JSON.parse(setTx.value) as { state: string };
+    const { GET } = await import("@/app/api/auth/callback/route");
+    return (await GET(
+      new Request(`http://127.0.0.1:3000/api/auth/callback?code=c&state=${tx.state}`),
+    )) as NextResponse;
+  }
+
+  it("rejects an ID token with the wrong iss (#465)", async () => {
+    const r = await runCallback("login", { sub: "u-1" }, { iss: "http://evil/realms/x" });
+    expect(r.headers.get("location")).toContain("/signin?error=oidc_id_token_invalid");
+    expect(r.cookies.get("traceq_token")?.value ?? "").toBe("");
+  });
+
+  it("rejects an ID token whose aud is not this client (#465)", async () => {
+    const r = await runCallback("login", { sub: "u-1" }, { aud: "account" });
+    expect(r.headers.get("location")).toContain("/signin?error=oidc_id_token_invalid");
+    expect(r.cookies.get("traceq_token")?.value ?? "").toBe("");
+  });
+
+  it("reauth reads sub/iss from the verified ID token, not the access token (#465)", async () => {
+    const r = await runCallback(
+      "reauth",
+      { sub: "u-1", iss: "http://127.0.0.1:8080/realms/traceq" },
+      { sub: "u-2" },
+    );
+    expect(r.cookies.get("traceq_reauth_token")).toBeUndefined();
   });
 
   it("signOutAction redirects to Keycloak end_session_endpoint with id_token_hint", async () => {
