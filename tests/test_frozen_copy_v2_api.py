@@ -1151,6 +1151,97 @@ def test_the_uploader_of_the_pinned_bytes_is_refused_when_another_job_shares_the
     assert refused.headers["X-TraceQ-Conflict"] == "uploader_approves"
 
 
+def test_end_to_end_real_worker_upload_import_and_uploader_approval_refused(
+    tmp_path: Path,
+    demo_issuer: DemoIssuer,
+    decider: dict[str, str],
+    approver: dict[str, str],
+    fresh_database: Databases,
+) -> None:
+    """End-to-end uploader refusal without injecting ``_pinned_sha`` (audit S8, #437):
+    upload PDF -> real Worker runs & imports -> another user starts & submits Protocol ->
+    uploader's approval is refused with 409 ``uploader_approves``."""
+    from test_upload_checks import pdf
+
+    from traceq.app.api import create_app
+    from traceq.identity import IdentitySettings
+    from traceq.uploads import RunResult, UploadSettings, Worker
+    from traceq.uploads.runner import draft_doc_id
+    from traceq.uploads.store import Job
+
+    runs_dir = tmp_path / "e2e-runs"
+    runs_dir.mkdir()
+    settings = UploadSettings(
+        equipment="TP-201",
+        store=tmp_path / "uploads",
+        corpus=tmp_path / "corpus",
+        recordings=tmp_path / "recordings",
+        package_recordings=tmp_path / "package-recordings",
+        model="m",
+        budget_usd=0.05,
+        max_bytes=50_000,
+        max_pages=3,
+        estimate_per_page_usd=0.01,
+        live=lambda: (_ for _ in ()).throw(AssertionError("live should not be called")),
+    )
+    identity = IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience)
+    app_client = TestClient(
+        create_app(runs_dir, identity=identity, database=fresh_database.app, uploads=settings)
+    )
+
+    def runner(job: Job, _path: Path) -> RunResult:
+        draft_run(
+            runs_dir,
+            RUN_ID,
+            edit_draft=lambda d: d["document"].update(
+                {
+                    "doc_id": draft_doc_id(settings.equipment),
+                    "rev": job.rev,
+                    "sha256": job.sha256,
+                }
+            ),
+        )
+        return RunResult(RUN_ID, 0.0)
+
+    worker = Worker(engine(fresh_database.app), runner, settings.blobs, runs_dir)
+    uploader = both_roles(demo_issuer, "uploader-e2e", "Dian Sari")
+    up = app_client.post(
+        "/equipment/TP-201/drafts",
+        content=pdf(1, "e2e-draft"),
+        headers={**uploader, "content-type": "application/pdf"},
+    )
+    assert up.status_code == 202, up.text
+    done = worker.run_once()
+    assert done is not None and done.status == "succeeded" and done.run_id == RUN_ID
+
+    decide_coverage(app_client, decider)
+    proto = start_from_draft(app_client, decider)
+    put_mapping(app_client, decider, proto, "OQ-26", R026)
+    ps = proposals(app_client, decider, RUN_ID)
+    decide(
+        app_client,
+        decider,
+        of_kind(ps, "draft")[0],
+        decision="rejected",
+        reason="not a defect",
+    )
+    for s in ("OQ-26", "OQ-40", "OQ-50"):
+        decide(
+            app_client,
+            decider,
+            step_proposal(ps, "draft_step", s),
+            decision="rejected",
+            reason="r",
+        )
+    _finish_without_finding(app_client, decider, proto)
+    view = submitted(app_client, decider, proto)
+
+    refused = post_approve(app_client, uploader, proto, view, 0)
+    assert refused.status_code == 409, refused.text
+    assert refused.headers["X-TraceQ-Conflict"] == "uploader_approves"
+    assert post_approve(app_client, approver, proto, view, 0).status_code == 200
+
+
 # --- Ids and revisions beyond the database range are a 422, not a 500 (audit C9/S8) ------
 
 _TOO_BIG = 2**63

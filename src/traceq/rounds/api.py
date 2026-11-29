@@ -10,11 +10,13 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Engine
 
 from traceq.audit import Actor
 from traceq.db import transaction
+from traceq.db.ranges import BIGINT_MAX
 from traceq.identity import Principal
 from traceq.reports import ReportNotReproducible
 from traceq.rounds import store
@@ -35,6 +37,10 @@ from traceq.rounds.store import (
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+RoundId = Annotated[int, PathParam(ge=1, le=BIGINT_MAX)]
+ExportId = Annotated[int, PathParam(ge=1, le=BIGINT_MAX)]
 
 
 class DocumentVersionView(_Model):
@@ -249,7 +255,7 @@ def create_router(
 
     @router.post("/rounds/{round_id}/close", operation_id="closeReviewRound")
     def close_review_round(
-        round_id: int,
+        round_id: RoundId,
         body: CloseRoundRequest,
         who: Annotated[Principal, Depends(principal)],
     ) -> ReviewRoundView:
@@ -275,7 +281,7 @@ def create_router(
         status_code=201,
     )
     def export_pre_review_report(
-        round_id: int,
+        round_id: RoundId,
         who: Annotated[Principal, Depends(principal)],
     ) -> ReportExportView:
         """Generates and stores an immutable Pre-Review Report PDF export."""
@@ -296,8 +302,8 @@ def create_router(
         responses={200: {"content": {"application/pdf": {}}}},
     )
     def download_pre_review_report_pdf(
-        round_id: int,
-        export_id: int,
+        round_id: RoundId,
+        export_id: ExportId,
         who: Annotated[Principal, Depends(principal)],
     ) -> Response:
         """Re-renders and returns the stored Pre-Review Report PDF without DB writes."""
