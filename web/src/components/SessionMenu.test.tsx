@@ -7,8 +7,10 @@ import type { Session } from "@/auth/session";
 import messages from "../../messages/id.json";
 import { SessionMenu } from "./SessionMenu";
 
+let mockPathname = "/runs/r1/protocol";
+
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/runs/r1/protocol",
+  usePathname: () => mockPathname,
 }));
 
 const switchPersonaAction = vi.fn(async (_next: string) => {});
@@ -67,4 +69,19 @@ test("SessionMenu hides Demo badge and shows neutral sign-in link when oidcMode 
     </NextIntlClientProvider>,
   );
   expect(screen.queryByText("Demo")).toBeNull();
+});
+
+test("SessionMenu hides redundant sign-in button when already on /signin", () => {
+  mockPathname = "/signin";
+  try {
+    const { container } = render(
+      <NextIntlClientProvider locale="id" messages={messages}>
+        <SessionMenu session={null} signOutAction={async () => {}} oidcMode={false} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByRole("link", { name: "Masuk (identitas demo)" })).toBeNull();
+    expect(container.innerHTML).toBe("");
+  } finally {
+    mockPathname = "/runs/r1/protocol";
+  }
 });

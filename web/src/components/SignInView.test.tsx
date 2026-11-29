@@ -71,3 +71,38 @@ test("renders OIDC sign-in button in oidcMode without demo persona cards", () =>
   expect(link.getAttribute("href")).toBe("/api/auth/login?next=%2Fruns%2Fr1");
   expect(document.querySelector("input[type=password]")).toBeNull();
 });
+
+test("renders all active role chips and non-conflated role descriptions for multi-role personas", () => {
+  render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <SignInView
+        personas={[
+          {
+            username: "ayu",
+            name: "Ayu Kartika Sari",
+            roles: ["qualification-decider", "qualification-executor"],
+          },
+          {
+            username: "rani",
+            name: "Rani Putri",
+            roles: ["qualification-decider"],
+          },
+        ]}
+        action={() => {}}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  const items = screen.getAllByRole("listitem");
+  const ayuCard = items[0]!;
+  expect(ayuCard.textContent).toContain("Dapat memutuskan");
+  expect(ayuCard.textContent).toContain("Dapat mengeksekusi");
+  expect(ayuCard.textContent).toContain(messages.signin.roleDesc.canDecide);
+  expect(ayuCard.textContent).toContain(messages.signin.roleDesc.canExecute);
+
+  const raniCard = items[1]!;
+  expect(raniCard.textContent).toContain("Dapat memutuskan");
+  expect(raniCard.textContent).not.toContain("Dapat mengeksekusi");
+  expect(raniCard.textContent).toContain(messages.signin.roleDesc.canDecide);
+  expect(raniCard.textContent).not.toContain("eksekusi");
+});

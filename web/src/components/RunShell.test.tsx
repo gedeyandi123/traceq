@@ -108,18 +108,20 @@ test("includes Draf protokol and review_package metadata when review_package is 
   expect(screen.getByText("OQ-TP201 rev 0 (TP-201-OQ-draft 0.1.0)")).toBeDefined();
 });
 
-test("renders round badge in sidebar and protocol nextAction on rounds segment", () => {
+test("renders compact round badge in sidebar and blocker-aware protocol nextAction on rounds segment", () => {
   mockSegment = "rounds";
   renderShell({ badges: { roundBadge: { roundNumber: 2, status: "open" } } });
 
   const nav = screen.getByRole("navigation", { name: "Layar run" });
   const roundsLink = within(nav).getByRole("link", { name: /Dokumen & Ronde/ });
   expect(roundsLink.getAttribute("aria-current")).toBe("page");
-  expect(roundsLink.textContent).toContain("R2 · Terbuka");
+  const roundPill = within(roundsLink).getByLabelText("R2 · Terbuka");
+  expect(roundPill.textContent).toBe("R2");
+  expect(roundPill.getAttribute("title")).toBe("R2 · Terbuka");
 
-  expect(
-    screen.getByRole("link", { name: /Lanjut ke Protokol \(disusun di TraceQ\)/ }).getAttribute("href"),
-  ).toBe("/runs/r7%20TP%2F201/protocol");
+  const nextLink = screen.getByRole("link", { name: "Ke Protokol" });
+  expect(nextLink.getAttribute("href")).toBe("/runs/r7%20TP%2F201/protocol");
+  expect(nextLink.className).toContain("bg-accent-soft");
 });
 
 test("shows toReport CTA on execution segment when executionStatus is completed and equipment breadcrumb", () => {
@@ -129,9 +131,10 @@ test("shows toReport CTA on execution segment when executionStatus is completed 
   expect(screen.getByRole("link", { name: "Daftar Equipment" }).getAttribute("href")).toBe(
     "/equipment",
   );
-  expect(
-    screen.getByRole("link", { name: /Buka Laporan Kualifikasi/ }).getAttribute("href"),
-  ).toBe("/runs/r7%20TP%2F201/report");
+  const reportLink = screen.getByRole("link", { name: "Ke Laporan" });
+  expect(reportLink.getAttribute("href")).toBe("/runs/r7%20TP%2F201/report");
+  expect(reportLink.className).toContain("bg-accent");
+  expect(reportLink.className).not.toContain("bg-accent-soft");
 });
 
 test("context bar renders equipment, next-action CTA, and persona dropdown menu", async () => {
@@ -139,7 +142,7 @@ test("context bar renders equipment, next-action CTA, and persona dropdown menu"
   renderShell();
 
   expect(screen.getByText("TP-201")).toBeDefined();
-  expect(screen.getByRole("link", { name: /Lanjut ke Temuan pra-tinjauan/ }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "Ke Temuan" }).getAttribute("href")).toBe(
     "/runs/r7%20TP%2F201/findings",
   );
 
@@ -150,6 +153,93 @@ test("context bar renders equipment, next-action CTA, and persona dropdown menu"
 
   expect(await screen.findByRole("menuitem", { name: /Ganti persona/ })).toBeDefined();
   expect(await screen.findByRole("menuitem", { name: /Keluar/ })).toBeDefined();
+});
+
+test("nextAction uses soft variant while blockers remain and primary variant once ready", () => {
+  mockSegment = null;
+  const { signOutAction } = renderShell({ badges: { matrix: 4 } });
+  const matrixBlocked = screen.getByRole("link", { name: "Ke Temuan" });
+  expect(matrixBlocked.className).toContain("bg-accent-soft");
+  expect(signOutAction).toBeDefined();
+});
+
+test("nextAction transitions across findings, draft, rounds, and protocol segments with ready state", () => {
+  mockSegment = "findings";
+  const r1 = render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <RunShell
+        run={run}
+        badges={{ findings: 0 }}
+        session={session}
+        signOutAction={async () => {}}
+      >
+        <div>Isi</div>
+      </RunShell>
+    </NextIntlClientProvider>,
+  );
+  const findingsToRounds = screen.getByRole("link", { name: "Ke Ronde" });
+  expect(findingsToRounds.getAttribute("href")).toBe("/runs/r7%20TP%2F201/rounds");
+  expect(findingsToRounds.className).toContain("bg-accent");
+  expect(findingsToRounds.className).not.toContain("bg-accent-soft");
+  r1.unmount();
+
+  mockSegment = "draft";
+  const r2 = render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <RunShell
+        run={{
+          ...run,
+          review_package: { package: "TP-201-OQ-draft", version: "0.1.0", doc_id: "OQ-TP201", rev: 0 },
+        }}
+        badges={{ draft: 2 }}
+        session={session}
+        signOutAction={async () => {}}
+      >
+        <div>Isi</div>
+      </RunShell>
+    </NextIntlClientProvider>,
+  );
+  const draftToRounds = screen.getByRole("link", { name: "Ke Ronde" });
+  expect(draftToRounds.getAttribute("href")).toBe("/runs/r7%20TP%2F201/rounds");
+  expect(draftToRounds.className).toContain("bg-accent-soft");
+  r2.unmount();
+
+  mockSegment = "rounds";
+  const r3 = render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <RunShell
+        run={run}
+        badges={{ roundBadge: { roundNumber: 1, status: "ready_for_protocol" } }}
+        session={session}
+        signOutAction={async () => {}}
+      >
+        <div>Isi</div>
+      </RunShell>
+    </NextIntlClientProvider>,
+  );
+  const readyProtocol = screen.getByRole("link", { name: "Ke Protokol" });
+  expect(readyProtocol.className).toContain("bg-accent");
+  expect(readyProtocol.className).not.toContain("bg-accent-soft");
+  r3.unmount();
+
+  mockSegment = "protocol";
+  const r4 = render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <RunShell
+        run={run}
+        protocolStatus="approved"
+        session={session}
+        signOutAction={async () => {}}
+      >
+        <div>Isi</div>
+      </RunShell>
+    </NextIntlClientProvider>,
+  );
+  const toExec = screen.getByRole("link", { name: "Ke Eksekusi" });
+  expect(toExec.getAttribute("href")).toBe("/runs/r7%20TP%2F201/execution");
+  expect(toExec.className).toContain("bg-accent");
+  expect(toExec.className).not.toContain("bg-accent-soft");
+  r4.unmount();
 });
 
 test("mobile navigation dialog opens on button click and closes on Escape", async () => {

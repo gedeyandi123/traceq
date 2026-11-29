@@ -26,6 +26,7 @@
     "copied": "Disalin",
     "resetFilter": "Atur ulang filter",
     "undecidedCount": "{count} belum diputuskan",
+    "openDeviationsCount": "{count} deviasi terbuka",
     "nonPdfNotice": "Berkas ini bukan PDF dan tidak dapat dipratinjau langsung di dalam modal.",
     "mobilePdfNotice": "Pratinjau PDF inline tersedia di layar desktop. Buka dokumen di tab baru untuk membacanya.",
     "switchPersona": "Ganti persona",
@@ -53,6 +54,10 @@
     },
     "executionStatuses": {
       "in_progress": "Sedang berjalan",
+      "completed": "Selesai"
+    },
+    "executionStatusesShort": {
+      "in_progress": "Berjalan",
       "completed": "Selesai"
     },
     "verdicts": {
@@ -99,11 +104,12 @@
     "eval": "Hasil evaluasi",
     "draft": "Draf protokol",
     "handoffTitle": "Langkah berikutnya",
-    "toFindings": "Lanjut ke Temuan pra-tinjauan",
-    "toDraft": "Lanjut ke Draf protokol",
-    "toProtocol": "Lanjut ke Protokol (disusun di TraceQ)",
-    "toExecution": "Buka Eksekusi & Deviasi",
-    "toReport": "Buka Laporan Kualifikasi",
+    "toFindings": "Ke Temuan",
+    "toDraft": "Ke Draf",
+    "toRounds": "Ke Ronde",
+    "toProtocol": "Ke Protokol",
+    "toExecution": "Ke Eksekusi",
+    "toReport": "Ke Laporan",
     "equipmentRegistry": "Daftar Equipment",
     "auditTrail": "Audit Trail",
     "report": "Laporan Kualifikasi",
@@ -148,7 +154,7 @@
     "canWitness": "Dapat menyaksikan",
     "empty": "Belum ada persona demo yang tersedia.",
     "roleDesc": {
-      "canDecide": "Dapat memutuskan matriks, temuan, draf, menyusun dan mengajukan protokol, serta melaksanakan eksekusi dan mencatat hasil.",
+      "canDecide": "Dapat memutuskan matriks, temuan, dan draf, serta menyusun dan mengajukan protokol.",
       "canApprove": "Dapat meninjau salinan beku, menyetujui atau mengembalikan protokol, serta menutup atau mengembalikan deviasi.",
       "canExecute": "Dapat memulai eksekusi protokol, mencatat hasil langkah uji, serta mengajukan deviasi dan investigasi.",
       "canWitness": "Dapat mengonfirmasi hasil eksekusi sebagai Saksi.",
