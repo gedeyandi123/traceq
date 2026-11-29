@@ -649,9 +649,11 @@ def test_a_job_never_moves_backward_or_changes_what_it_holds(
         session.execute(
             text("UPDATE upload_jobs SET status = 'queued' WHERE id = :id"), {"id": job["id"]}
         )
+    # Owner bypasses column-level RBAC so this exercises the BEFORE UPDATE trigger directly;
+    # traceq_worker is already refused at the privilege layer (migration 0028).
     with (
         pytest.raises(Exception, match="does not change"),
-        transaction(engine(fresh_database.worker)) as session,
+        transaction(engine(fresh_database.owner)) as session,
     ):
         session.execute(
             text("UPDATE upload_jobs SET sha256 = repeat('a', 64) WHERE id = :id"),
@@ -923,7 +925,6 @@ def test_the_worker_lock_has_a_namespace_of_its_own() -> None:
     """Not the namespace of the per-Equipment upload lock (an Equipment whose hash is 1 would
     hold the worker lock), nor one of the transaction lock namespaces (audit C14)."""
     ns = store.WORKER_LOCK[0]
-    assert ns != store.UPLOAD_REV_LOCK_NS
     assert ns not in {1, 2, 3, 4, 5, 6, locks.EQUIPMENT_LOCK_NS}
 
 
@@ -2013,3 +2014,92 @@ def test_create_app_with_run_worker_requires_worker_database(
             uploads=settings,
             run_worker=True,
         )
+
+
+def test_worker_role_cannot_update_immutable_upload_jobs_columns(
+    client: TestClient,
+    decider: dict[str, str],
+    fresh_database: Databases,
+) -> None:
+    import psycopg
+    from sqlalchemy.exc import ProgrammingError
+
+    job_id = upload(client, decider, pdf(1, "worker-cols")).json()["id"]
+    with transaction(engine(fresh_database.worker)) as session:
+        claimed = store.claim_next(session)
+        assert claimed is not None and claimed.id == job_id
+
+    forbidden_updates = [
+        ("subject", "'forged'"),
+        ("issuer", "'https://forged.example'"),
+        ("name", "'Forged'"),
+        ("reserved_usd", "0"),
+        ("equipment", "'OTHER-EQ'"),
+        ("rev", "99"),
+        ("sha256", f"'{chr(97) * 64}'"),
+        ("size_bytes", "1"),
+        ("pages", "1"),
+    ]
+    for col, expr in forbidden_updates:
+        with (
+            pytest.raises(ProgrammingError) as exc_info,
+            transaction(engine(fresh_database.worker)) as session,
+        ):
+            session.execute(
+                text(f"UPDATE upload_jobs SET {col} = {expr} WHERE id = :id"),
+                {"id": job_id},
+            )
+        assert isinstance(exc_info.value.orig, psycopg.errors.InsufficientPrivilege)
+
+    with transaction(engine(fresh_database.worker)) as session:
+        store.finish(session, claimed, run_id=None, cost=Decimal("0"), message="done")
+
+
+def test_migration_0028_downgrade_and_upgrade_roundtrip(fresh_database: Databases) -> None:
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(traceq_db.__file__).parent / "migrations"))
+    cfg.attributes["url"] = fresh_database.owner
+    command.downgrade(cfg, "0027")
+    command.upgrade(cfg, "head")
+
+
+def test_reserve_uses_shared_equipment_lock_and_saves_blob_outside_transaction(
+    client: TestClient,
+    decider: dict[str, str],
+    settings: UploadSettings,
+    fresh_database: Databases,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from traceq.db.locks import EQUIPMENT_LOCK_NS
+
+    # 1. store.lock_equipment acquires EQUIPMENT_LOCK_NS (5), matching traceq.db.locks.
+    with transaction(engine(fresh_database.app)) as s1:
+        store.lock_equipment(s1, "TP-201")
+        with transaction(engine(fresh_database.owner)) as s2:
+            acquired = s2.execute(
+                text("SELECT pg_try_advisory_xact_lock(:ns, hashtext(:eq))"),
+                {"ns": EQUIPMENT_LOCK_NS, "eq": "TP-201"},
+            ).scalar_one()
+            assert acquired is False
+
+    # 2. save_blob runs before the DB transaction / store.accept acquires the lock.
+    events: list[str] = []
+    real_save_blob = store.save_blob
+    real_accept = store.accept
+
+    def spy_save_blob(directory: Path, sha256: str, data: bytes) -> Path:
+        events.append("save_blob")
+        return real_save_blob(directory, sha256, data)
+
+    def spy_accept(*args: Any, **kwargs: Any) -> store.Job:
+        events.append("accept")
+        # Blob must already be on disk before the DB job row is accepted.
+        assert store.blob_path(settings.blobs, kwargs["sha256"]).is_file()
+        return real_accept(*args, **kwargs)
+
+    monkeypatch.setattr(store, "save_blob", spy_save_blob)
+    monkeypatch.setattr(store, "accept", spy_accept)
+
+    resp = upload(client, decider, pdf(1, "lock-and-blob"))
+    assert resp.status_code == 202
+    assert events == ["save_blob", "accept"]
