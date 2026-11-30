@@ -13,15 +13,24 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, insert, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 
+from traceq import audit
 from traceq.assembly import lifecycle as assembly_lifecycle
 from traceq.assembly.lifecycle import EVENTS as PROTOCOL_EVENTS
 from traceq.assembly.lifecycle import PROTOCOLS
 from traceq.db import transaction
-from traceq.db.vault_queries import list_registered_equipment
+from traceq.db.vault_queries import (
+    EQUIPMENT,
+    EQUIPMENT_EVENTS,
+    EQUIPMENT_TAG_RE,
+    VAULT_DOCUMENTS,
+    get_registered_equipment,
+    list_registered_equipment,
+)
 from traceq.execution import lifecycle as execution_lifecycle
 from traceq.execution.lifecycle import EVENTS as EXECUTION_EVENTS
 from traceq.execution.lifecycle import EXECUTIONS
@@ -78,12 +87,28 @@ class EquipmentSummary(_Model):
     name: str | None = None
     category: str | None = None
     notes: str | None = None
+    vault_document_count: int = 0
+    has_urs: bool = False
     run_count: int
     latest_run: RunSummary | None = None
     latest_round: LatestRoundSummary | None = None
     latest_protocol: LatestProtocolSummary | None = None
     latest_execution: LatestExecutionSummary | None = None
     latest_qualification_report: LatestQualificationReportSummary | None = None
+
+
+class RegisterEquipmentRequest(_Model):
+    tag: str
+    name: str
+    category: str | None = None
+    notes: str | None = None
+
+
+class UpdateEquipmentRequest(_Model):
+    name: str
+    category: str | None = None
+    notes: str | None = None
+    reason: str
 
 
 def create_router(runs: Path, db: Engine | None, principal: Callable[..., Principal]) -> APIRouter:
@@ -109,10 +134,28 @@ def create_router(runs: Path, db: Engine | None, principal: Callable[..., Princi
         latest_proto_by_eq: dict[str, LatestProtocolSummary] = {}
         latest_exec_by_eq: dict[str, LatestExecutionSummary] = {}
         latest_qual_by_eq: dict[str, LatestQualificationReportSummary] = {}
+        vault_stats_by_eq: dict[str, tuple[int, bool]] = {}
 
         with transaction(database()) as session:
             # 0. Registered Equipment + latest metadata event (1 batched query)
             registered_by_eq = list_registered_equipment(session)
+
+            # 0b. Vault document counts and URS presence per Equipment (1 batched query)
+            for vr in (
+                session.execute(
+                    select(
+                        VAULT_DOCUMENTS.c.equipment,
+                        func.count(func.distinct(VAULT_DOCUMENTS.c.doc_id)).label("doc_count"),
+                        func.bool_or(VAULT_DOCUMENTS.c.doc_type == "urs").label("has_urs"),
+                    ).group_by(VAULT_DOCUMENTS.c.equipment)
+                )
+                .mappings()
+                .all()
+            ):
+                vault_stats_by_eq[str(vr["equipment"])] = (
+                    int(vr["doc_count"]),
+                    bool(vr["has_urs"]),
+                )
 
             # 1. Latest Review Round + latest event per Equipment (1 batched query)
             latest_round_ev = (
@@ -357,6 +400,8 @@ def create_router(runs: Path, db: Engine | None, principal: Callable[..., Princi
                 name=registered_by_eq[eq].name if eq in registered_by_eq else None,
                 category=registered_by_eq[eq].category if eq in registered_by_eq else None,
                 notes=registered_by_eq[eq].notes if eq in registered_by_eq else None,
+                vault_document_count=vault_stats_by_eq.get(eq, (0, False))[0],
+                has_urs=vault_stats_by_eq.get(eq, (0, False))[1],
                 run_count=len(runs_by_eq.get(eq, ())),
                 latest_run=runs_by_eq[eq][0] if runs_by_eq.get(eq) else None,
                 latest_round=latest_round_by_eq.get(eq),
@@ -366,5 +411,145 @@ def create_router(runs: Path, db: Engine | None, principal: Callable[..., Princi
             )
             for eq in all_eq
         ]
+
+    @router.post("/equipment", operation_id="registerEquipment", status_code=201)
+    def register_equipment(
+        body: RegisterEquipmentRequest,
+        who: Annotated[Principal, Depends(principal)],
+    ) -> EquipmentSummary:
+        """Registers a new Equipment with its initial metadata and Audit Trail entry."""
+        if not who.may_decide:
+            raise HTTPException(403, "registering Equipment needs the deciding role")
+        tag = body.tag.strip().upper().replace("/", "-")
+        if not EQUIPMENT_TAG_RE.match(tag):
+            raise HTTPException(
+                422,
+                "Equipment tag must be 2-32 characters [A-Z0-9_-] starting with a letter or digit",
+            )
+        name = body.name.strip()
+        if not name:
+            raise HTTPException(422, "Equipment name must not be blank")
+        category = body.category.strip() if body.category and body.category.strip() else None
+        notes = body.notes.strip() if body.notes and body.notes.strip() else None
+        actor = audit.Actor(subject=who.subject, issuer=who.issuer, name=who.name)
+        try:
+            with transaction(database()) as session:
+                if get_registered_equipment(session, tag) is not None:
+                    raise HTTPException(409, f"Equipment {tag} is already registered")
+                eq_id = int(
+                    session.execute(
+                        insert(EQUIPMENT)
+                        .values(
+                            tag=tag,
+                            subject=actor.subject,
+                            issuer=actor.issuer,
+                            name=actor.name,
+                        )
+                        .returning(EQUIPMENT.c.id)
+                    ).scalar_one()
+                )
+                session.execute(
+                    insert(EQUIPMENT_EVENTS).values(
+                        equipment_id=eq_id,
+                        name=name,
+                        category=category,
+                        notes=notes,
+                        reason=None,
+                        subject=actor.subject,
+                        issuer=actor.issuer,
+                        actor_name=actor.name,
+                    )
+                )
+                audit.append(
+                    session,
+                    actor,
+                    "equipment registered",
+                    "equipment",
+                    tag,
+                    new={"equipment": tag, "name": name, "category": category, "notes": notes},
+                )
+        except IntegrityError as exc:
+            raise HTTPException(409, f"Equipment {tag} is already registered") from exc
+        return EquipmentSummary(
+            equipment=tag,
+            name=name,
+            category=category,
+            notes=notes,
+            vault_document_count=0,
+            has_urs=False,
+            run_count=0,
+        )
+
+    @router.patch("/equipment/{equipment}", operation_id="updateEquipment")
+    def update_equipment(
+        equipment: str,
+        body: UpdateEquipmentRequest,
+        who: Annotated[Principal, Depends(principal)],
+    ) -> EquipmentSummary:
+        """Appends an updated metadata event with a mandatory Reason for Change."""
+        if not who.may_decide:
+            raise HTTPException(403, "updating Equipment needs the deciding role")
+        name = body.name.strip()
+        if not name:
+            raise HTTPException(422, "Equipment name must not be blank")
+        reason = body.reason.strip()
+        if not reason:
+            raise HTTPException(422, "reason for change must not be blank")
+        category = body.category.strip() if body.category and body.category.strip() else None
+        notes = body.notes.strip() if body.notes and body.notes.strip() else None
+        actor = audit.Actor(subject=who.subject, issuer=who.issuer, name=who.name)
+        with transaction(database()) as session:
+            existing = get_registered_equipment(session, equipment)
+            if existing is None:
+                raise HTTPException(404, f"Equipment {equipment} is not registered")
+            session.execute(
+                insert(EQUIPMENT_EVENTS).values(
+                    equipment_id=existing.id,
+                    name=name,
+                    category=category,
+                    notes=notes,
+                    reason=reason,
+                    subject=actor.subject,
+                    issuer=actor.issuer,
+                    actor_name=actor.name,
+                )
+            )
+            audit.append(
+                session,
+                actor,
+                "equipment updated",
+                "equipment",
+                existing.tag,
+                old={
+                    "name": existing.name,
+                    "category": existing.category,
+                    "notes": existing.notes,
+                },
+                new={"name": name, "category": category, "notes": notes},
+                reason=reason,
+            )
+            vr = (
+                session.execute(
+                    select(
+                        func.count(func.distinct(VAULT_DOCUMENTS.c.doc_id)).label("doc_count"),
+                        func.bool_or(VAULT_DOCUMENTS.c.doc_type == "urs").label("has_urs"),
+                    ).where(VAULT_DOCUMENTS.c.equipment == existing.tag)
+                )
+                .mappings()
+                .one()
+            )
+            doc_count = int(vr["doc_count"] or 0)
+            has_urs = bool(vr["has_urs"])
+        disk_runs = [r for r in scan_runs(runs) if r.equipment == existing.tag]
+        return EquipmentSummary(
+            equipment=existing.tag,
+            name=name,
+            category=category,
+            notes=notes,
+            vault_document_count=doc_count,
+            has_urs=has_urs,
+            run_count=len(disk_runs),
+            latest_run=disk_runs[0] if disk_runs else None,
+        )
 
     return router

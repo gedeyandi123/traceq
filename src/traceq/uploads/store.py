@@ -132,16 +132,28 @@ def usd(value: float | Decimal) -> Decimal:
 # --- Files ------------------------------------------------------------------------------
 
 
-def blob_path(directory: Path, sha256: str) -> Path:
+def blob_path(directory: Path, sha256: str, suffix: str = ".pdf") -> Path:
     """Where the bytes with this hash are kept: named by the hash alone."""
     if not _SHA.match(sha256):
         raise ValueError("not a SHA-256")
-    return directory / f"{sha256}.pdf"
+    ext = suffix if suffix.startswith(".") else f".{suffix}"
+    return directory / f"{sha256}{ext}"
 
 
-def save_blob(directory: Path, sha256: str, data: bytes) -> Path:
+def find_blob(directory: Path, sha256: str) -> Path | None:
+    """Locates a stored blob by SHA-256 across supported extensions (``.pdf``, ``.xlsx``)."""
+    if not _SHA.match(sha256):
+        return None
+    for ext in (".pdf", ".xlsx"):
+        candidate = directory / f"{sha256}{ext}"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def save_blob(directory: Path, sha256: str, data: bytes, *, suffix: str = ".pdf") -> Path:
     """Stores ``data`` under its hash, atomically; the same bytes again change nothing."""
-    path = blob_path(directory, sha256)
+    path = blob_path(directory, sha256, suffix=suffix)
     if path.is_file():
         return path
     directory.mkdir(parents=True, exist_ok=True)
@@ -214,6 +226,18 @@ def next_rev(session: Session, equipment: str, registered: int | None) -> int:
     ).scalar_one()
     known = [r for r in (queued, registered) if r is not None]
     return max(known) + 1 if known else 0
+
+
+def next_analysis_rev(session: Session, equipment: str) -> int:
+    """The monotonic sequence number for the Equipment's next ``vault_analysis`` job."""
+    latest = session.execute(
+        text(
+            "SELECT MAX(rev) FROM upload_jobs WHERE equipment = :equipment"
+            " AND job_kind = 'vault_analysis' AND status <> 'failed'"
+        ),
+        {"equipment": equipment},
+    ).scalar_one()
+    return 0 if latest is None else int(latest) + 1
 
 
 def accept(
@@ -569,33 +593,69 @@ def get(session: Session, job_id: int) -> Job | None:
     return None if m is None else _job(m)
 
 
+def has_open_job(session: Session, equipment: str) -> bool:
+    """Whether ``equipment`` currently has a ``queued`` or ``running`` job in ``upload_jobs``."""
+    return (
+        session.execute(
+            text(
+                "SELECT 1 FROM upload_jobs WHERE equipment = :equipment"
+                " AND status IN ('queued', 'running') LIMIT 1"
+            ),
+            {"equipment": equipment},
+        ).first()
+        is not None
+    )
+
+
 def for_equipment(
     session: Session,
     equipment: str,
     limit: int = LIST_LIMIT,
     *,
-    job_kind: str = "draft_upload",
+    job_kind: str | None = "draft_upload",
 ) -> list[Job]:
-    """The Equipment's ``limit`` newest uploads of ``job_kind``, newest revision first (and the
-    newest upload first among those sharing a revision: a failed one and its retry)."""
-    rows = (
-        session.execute(
-            text(
-                f"SELECT {_COLUMNS} FROM upload_jobs"
-                " WHERE equipment = :equipment AND job_kind = :job_kind"
-                " ORDER BY rev DESC, id DESC LIMIT :limit"
-            ),
-            {"equipment": equipment, "job_kind": job_kind, "limit": limit},
+    """The Equipment's ``limit`` newest uploads of ``job_kind`` (or all kinds when ``None``),
+    newest revision first (and the newest upload first among those sharing a revision)."""
+    if job_kind is None:
+        rows = (
+            session.execute(
+                text(
+                    f"SELECT {_COLUMNS} FROM upload_jobs"
+                    " WHERE equipment = :equipment"
+                    " ORDER BY id DESC LIMIT :limit"
+                ),
+                {"equipment": equipment, "limit": limit},
+            )
+            .mappings()
+            .all()
         )
-        .mappings()
-        .all()
-    )
+    else:
+        rows = (
+            session.execute(
+                text(
+                    f"SELECT {_COLUMNS} FROM upload_jobs"
+                    " WHERE equipment = :equipment AND job_kind = :job_kind"
+                    " ORDER BY rev DESC, id DESC LIMIT :limit"
+                ),
+                {"equipment": equipment, "job_kind": job_kind, "limit": limit},
+            )
+            .mappings()
+            .all()
+        )
     return [_job(m) for m in rows]
 
 
-def count_for_equipment(session: Session, equipment: str, *, job_kind: str = "draft_upload") -> int:
-    """How many uploads of ``job_kind`` the Equipment has in all: ``for_equipment`` lists at
-    most ``limit`` of them, so a caller compares the two to tell it was cut."""
+def count_for_equipment(
+    session: Session, equipment: str, *, job_kind: str | None = "draft_upload"
+) -> int:
+    """How many uploads of ``job_kind`` (or all kinds when ``None``) the Equipment has in all."""
+    if job_kind is None:
+        return int(
+            session.execute(
+                text("SELECT count(*) FROM upload_jobs WHERE equipment = :equipment"),
+                {"equipment": equipment},
+            ).scalar_one()
+        )
     return int(
         session.execute(
             text(

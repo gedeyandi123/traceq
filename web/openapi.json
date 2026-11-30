@@ -2471,6 +2471,103 @@
             "HTTPBearer": []
           }
         ]
+      },
+      "post": {
+        "summary": "Register Equipment",
+        "description": "Registers a new Equipment with its initial metadata and Audit Trail entry.",
+        "operationId": "registerEquipment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterEquipmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquipmentSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/equipment/{equipment}": {
+      "patch": {
+        "summary": "Update Equipment",
+        "description": "Appends an updated metadata event with a mandatory Reason for Change.",
+        "operationId": "updateEquipment",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "equipment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Equipment"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEquipmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquipmentSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/equipment/{equipment}/drafts": {
@@ -2575,7 +2672,7 @@
     "/uploads/{job_id}": {
       "get": {
         "summary": "Get Upload",
-        "description": "Where an upload stands: ``queued``, ``running``, ``succeeded`` (with its run) or\n``failed`` (with why).",
+        "description": "Where an upload or analysis job stands: ``queued``, ``running``, ``succeeded`` (with its\nrun) or ``failed`` (with why).",
         "operationId": "getDraftUpload",
         "security": [
           {
@@ -2597,6 +2694,410 @@
         ],
         "responses": {
           "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadJobView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/uploads/{job_id}/cancel": {
+      "post": {
+        "summary": "Cancel Upload",
+        "description": "Cancels the caller's own ``queued`` upload or analysis job and releases its budget\nreservation.",
+        "operationId": "cancelUpload",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadJobView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/equipment/{equipment}/vault": {
+      "get": {
+        "summary": "Get Vault",
+        "description": "Lists the Equipment's Reference Vault documents, caps, replay/budget status, and\nrecent analysis/draft jobs.",
+        "operationId": "getEquipmentVault",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "equipment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Equipment"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/equipment/{equipment}/vault/documents": {
+      "post": {
+        "summary": "Upload Vault Document",
+        "description": "Uploads a PDF or XLSX reference document into the Equipment's Reference Vault.",
+        "operationId": "uploadVaultDocument",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "equipment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Equipment"
+            }
+          },
+          {
+            "name": "doc_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Doc Type"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "id",
+                "en"
+              ],
+              "type": "string",
+              "title": "Language"
+            }
+          },
+          {
+            "name": "doc_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Doc Id"
+            }
+          },
+          {
+            "name": "rev",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rev"
+            }
+          },
+          {
+            "name": "force_ocr",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force Ocr"
+            }
+          },
+          {
+            "name": "allow_additional_urs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Allow Additional Urs"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultDocumentView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/equipment/{equipment}/vault/analyze": {
+      "post": {
+        "summary": "Analyze Vault",
+        "description": "Queues a unified Vault Analysis job over the Equipment's Reference Vault.",
+        "operationId": "analyzeVault",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "equipment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Equipment"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Analyzevault"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/demo/presets": {
+      "get": {
+        "summary": "Get Demo Presets",
+        "description": "Lists the configured demo corpus Equipment and available draft sample revisions.",
+        "operationId": "getDemoPresets",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoPresetsView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/demo/presets/{preset_equipment}/load-vault": {
+      "post": {
+        "summary": "Load Demo Preset Vault",
+        "description": "Idempotently registers ``preset_equipment`` and loads its corpus documents into the\nReference Vault attributed to the signed-in caller.",
+        "operationId": "loadDemoPresetVault",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "preset_equipment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Preset Equipment"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/equipment/{equipment}/drafts/demo-preset": {
+      "post": {
+        "summary": "Upload Demo Preset Draft",
+        "description": "Queues the configured Review Package draft revision as a browser upload for\n``equipment``.",
+        "operationId": "uploadDemoPresetDraft",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "equipment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Equipment"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoPresetDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -3827,6 +4328,50 @@
         ],
         "title": "DecisionCounts",
         "description": "Stored decisions counted per kind of Proposal for one run. Counts, not a measure of\nquality."
+      },
+      "DemoPresetDraftRequest": {
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "title": "Rev",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DemoPresetDraftRequest"
+      },
+      "DemoPresetsView": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "equipment": {
+            "type": "string",
+            "title": "Equipment"
+          },
+          "corpus_document_count": {
+            "type": "integer",
+            "title": "Corpus Document Count"
+          },
+          "draft_revisions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Draft Revisions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled",
+          "equipment",
+          "corpus_document_count",
+          "draft_revisions"
+        ],
+        "title": "DemoPresetsView"
       },
       "DesignRow": {
         "properties": {
@@ -5474,6 +6019,16 @@
               }
             ],
             "title": "Notes"
+          },
+          "vault_document_count": {
+            "type": "integer",
+            "title": "Vault Document Count",
+            "default": 0
+          },
+          "has_urs": {
+            "type": "boolean",
+            "title": "Has Urs",
+            "default": false
           },
           "run_count": {
             "type": "integer",
@@ -9952,6 +10507,47 @@
           "qualification_report"
         ]
       },
+      "RegisterEquipmentRequest": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tag",
+          "name"
+        ],
+        "title": "RegisterEquipmentRequest"
+      },
       "ReportExportView": {
         "properties": {
           "id": {
@@ -11260,6 +11856,47 @@
         "title": "UnquotedText",
         "description": "URS text that no kept requirement quotes: adjacent lines merged."
       },
+      "UpdateEquipmentRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "reason"
+        ],
+        "title": "UpdateEquipmentRequest"
+      },
       "UploadJobView": {
         "properties": {
           "id": {
@@ -11269,6 +11906,15 @@
           "equipment": {
             "type": "string",
             "title": "Equipment"
+          },
+          "job_kind": {
+            "type": "string",
+            "enum": [
+              "draft_upload",
+              "vault_analysis"
+            ],
+            "title": "Job Kind",
+            "default": "draft_upload"
           },
           "rev": {
             "type": "integer",
@@ -11477,6 +12123,274 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VaultDocumentGroup": {
+        "properties": {
+          "doc_id": {
+            "type": "string",
+            "title": "Doc Id"
+          },
+          "doc_type": {
+            "type": "string",
+            "title": "Doc Type"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "id",
+              "en"
+            ],
+            "title": "Language"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "equipment",
+              "site"
+            ],
+            "title": "Scope"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/VaultDocumentView"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/VaultDocumentView"
+            },
+            "type": "array",
+            "title": "Revisions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "doc_id",
+          "doc_type",
+          "language",
+          "scope",
+          "latest",
+          "revisions"
+        ],
+        "title": "VaultDocumentGroup"
+      },
+      "VaultDocumentView": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "equipment": {
+            "type": "string",
+            "title": "Equipment"
+          },
+          "doc_id": {
+            "type": "string",
+            "title": "Doc Id"
+          },
+          "rev": {
+            "type": "integer",
+            "title": "Rev"
+          },
+          "doc_type": {
+            "type": "string",
+            "title": "Doc Type"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "born_digital",
+              "scan",
+              "xlsx"
+            ],
+            "title": "Format"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "id",
+              "en"
+            ],
+            "title": "Language"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "equipment",
+              "site"
+            ],
+            "title": "Scope"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "uploaded_by": {
+            "type": "string",
+            "title": "Uploaded By"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "equipment",
+          "doc_id",
+          "rev",
+          "doc_type",
+          "format",
+          "language",
+          "scope",
+          "sha256",
+          "size_bytes",
+          "pages",
+          "at",
+          "uploaded_by"
+        ],
+        "title": "VaultDocumentView"
+      },
+      "VaultView": {
+        "properties": {
+          "equipment": {
+            "type": "string",
+            "title": "Equipment"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/VaultDocumentGroup"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "has_urs": {
+            "type": "boolean",
+            "title": "Has Urs"
+          },
+          "active_pages": {
+            "type": "integer",
+            "title": "Active Pages"
+          },
+          "protocol_locked": {
+            "type": "boolean",
+            "title": "Protocol Locked"
+          },
+          "replays_at_zero_usd": {
+            "type": "boolean",
+            "title": "Replays At Zero Usd"
+          },
+          "estimated_live_usd": {
+            "type": "number",
+            "title": "Estimated Live Usd"
+          },
+          "live_budget_usd": {
+            "type": "number",
+            "title": "Live Budget Usd"
+          },
+          "live_remaining_usd": {
+            "type": "number",
+            "title": "Live Remaining Usd"
+          },
+          "max_pdf_bytes": {
+            "type": "integer",
+            "title": "Max Pdf Bytes"
+          },
+          "max_xlsx_bytes": {
+            "type": "integer",
+            "title": "Max Xlsx Bytes"
+          },
+          "max_text_pages": {
+            "type": "integer",
+            "title": "Max Text Pages"
+          },
+          "max_scan_pages": {
+            "type": "integer",
+            "title": "Max Scan Pages"
+          },
+          "max_run_pages": {
+            "type": "integer",
+            "title": "Max Run Pages"
+          },
+          "ocr_available": {
+            "type": "boolean",
+            "title": "Ocr Available"
+          },
+          "cloud_notice": {
+            "type": "string",
+            "title": "Cloud Notice"
+          },
+          "jobs": {
+            "items": {},
+            "type": "array",
+            "title": "Jobs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "equipment",
+          "documents",
+          "has_urs",
+          "active_pages",
+          "protocol_locked",
+          "replays_at_zero_usd",
+          "estimated_live_usd",
+          "live_budget_usd",
+          "live_remaining_usd",
+          "max_pdf_bytes",
+          "max_xlsx_bytes",
+          "max_text_pages",
+          "max_scan_pages",
+          "max_run_pages",
+          "ocr_available",
+          "cloud_notice",
+          "jobs"
+        ],
+        "title": "VaultView"
       },
       "VendorDocument": {
         "properties": {

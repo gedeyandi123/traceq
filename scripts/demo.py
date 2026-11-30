@@ -46,6 +46,11 @@ def main() -> int:
             " without pre-loading a draft at start"
         ),
     )
+    p.add_argument(
+        "--empty",
+        action="store_true",
+        help="start with zero Equipment and zero runs, enabling multi-equipment Vault & presets",
+    )
     p.add_argument("--runs", type=Path)
     p.add_argument("--issuer-port", type=int)
     p.add_argument("--api-port", type=int)
@@ -65,6 +70,7 @@ def main() -> int:
         "review_package": a.review_package,
         "package_recordings": a.package_recordings,
         "upload_drafts": a.upload_drafts,
+        "empty": a.empty,
         "ready_file": a.ready_file,
         "idp": a.idp,
     }

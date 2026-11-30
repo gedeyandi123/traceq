@@ -11,6 +11,7 @@ import { DraftUploadView } from "./DraftUploadView";
 const job = (over: Partial<UploadJobView>): UploadJobView => ({
   id: 1,
   equipment: "TP-201",
+  job_kind: "draft_upload",
   rev: 0,
   sha256: "a".repeat(64),
   size_bytes: 1000,

@@ -11,6 +11,8 @@ import { EquipmentRegistryView } from "./EquipmentRegistryView";
 const items: EquipmentSummary[] = [
   {
     equipment: "TP-201",
+    vault_document_count: 0,
+    has_urs: false,
     run_count: 2,
     latest_run: {
       run_id: "r7-tp201",
@@ -54,6 +56,8 @@ const items: EquipmentSummary[] = [
   },
   {
     equipment: "AC-102",
+    vault_document_count: 0,
+    has_urs: false,
     run_count: 1,
     latest_run: null,
     latest_round: null,
