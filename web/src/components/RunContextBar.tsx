@@ -7,11 +7,13 @@ import { useSelectedLayoutSegment } from "next/navigation";
 
 import type { ExecutionView, ProtocolView, RunSummary } from "@/api/client";
 import type { Session } from "@/auth/session";
+import type { RunSidebarBadges } from "@/components/RunSidebar";
 import { SessionMenu } from "@/components/SessionMenu";
-import { ModeBadge } from "@/components/ui/ui";
+import { buttonClasses, ModeBadge } from "@/components/ui/ui";
 
 export function RunContextBar({
   run,
+  badges,
   protocolStatus,
   executionStatus,
   session,
@@ -20,6 +22,7 @@ export function RunContextBar({
   onOpenMobileNav,
 }: {
   run: RunSummary;
+  badges?: RunSidebarBadges;
   protocolStatus?: ProtocolView["status"] | null;
   executionStatus?: ExecutionView["status"] | null;
   session: Session | null;
@@ -33,23 +36,38 @@ export function RunContextBar({
 
   const base = `/runs/${encodeURIComponent(run.run_id)}`;
   const pkg = run.review_package;
+  const effectiveExecutionStatus = executionStatus ?? badges?.executionStatus;
 
-  let nextAction: { href: string; label: string } | null = null;
+  let nextAction: { href: string; label: string; ready: boolean } | null = null;
   if (segment === null) {
-    nextAction = { href: `${base}/findings`, label: t("toFindings") };
+    nextAction = {
+      href: `${base}/findings`,
+      label: t("toFindings"),
+      ready: (badges?.matrix ?? 0) === 0,
+    };
   } else if (segment === "findings") {
     nextAction = pkg
-      ? { href: `${base}/draft`, label: t("toDraft") }
-      : { href: `${base}/protocol`, label: t("toProtocol") };
+      ? { href: `${base}/draft`, label: t("toDraft"), ready: (badges?.findings ?? 0) === 0 }
+      : { href: `${base}/rounds`, label: t("toRounds"), ready: (badges?.findings ?? 0) === 0 };
   } else if (segment === "draft") {
-    nextAction = { href: `${base}/protocol`, label: t("toProtocol") };
+    nextAction = {
+      href: `${base}/rounds`,
+      label: t("toRounds"),
+      ready: (badges?.draft ?? 0) === 0,
+    };
   } else if (segment === "rounds") {
-    nextAction = { href: `${base}/protocol`, label: t("toProtocol") };
+    nextAction = {
+      href: `${base}/protocol`,
+      label: t("toProtocol"),
+      ready: badges?.roundBadge?.status === "ready_for_protocol",
+    };
   } else if (segment === "protocol" && protocolStatus === "approved") {
-    nextAction = { href: `${base}/execution`, label: t("toExecution") };
-  } else if (segment === "execution" && executionStatus === "completed") {
-    nextAction = { href: `${base}/report`, label: t("toReport") };
+    nextAction = { href: `${base}/execution`, label: t("toExecution"), ready: true };
+  } else if (segment === "execution" && effectiveExecutionStatus === "completed") {
+    nextAction = { href: `${base}/report`, label: t("toReport"), ready: true };
   }
+
+  const pkgLabel = pkg ? `${pkg.doc_id} rev ${pkg.rev} (${pkg.package} ${pkg.version})` : null;
 
   return (
     <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3 sm:px-5">
@@ -64,33 +82,42 @@ export function RunContextBar({
         </button>
 
         <nav aria-label={t("breadcrumb")} className="flex min-w-0 items-center gap-1.5 text-xs">
-          <Link href="/" className="hidden text-ink-muted no-underline hover:text-ink sm:inline">
+          <Link
+            href="/"
+            className="hidden whitespace-nowrap text-ink-muted no-underline hover:text-ink 2xl:inline"
+          >
             {t("back")}
           </Link>
-          <span aria-hidden="true" className="hidden text-ink-muted sm:inline">
+          <span aria-hidden="true" className="hidden whitespace-nowrap text-ink-muted 2xl:inline">
             /
           </span>
           <Link
             href="/equipment"
-            className="hidden text-ink-muted no-underline hover:text-ink md:inline"
+            className="hidden whitespace-nowrap text-ink-muted no-underline hover:text-ink md:inline"
           >
             {t("equipmentRegistry")}
           </Link>
-          <span aria-hidden="true" className="hidden text-ink-muted md:inline">
+          <span aria-hidden="true" className="hidden whitespace-nowrap text-ink-muted md:inline">
             /
           </span>
-          <span title={run.equipment} className="shrink-0 font-bold text-ink tabular-nums">
+          <span
+            title={run.equipment}
+            className="shrink-0 font-bold whitespace-nowrap text-ink tabular-nums"
+          >
             {run.equipment}
           </span>
         </nav>
 
-        <span className="hidden sm:inline-flex">
+        <span className="hidden shrink-0 sm:inline-flex">
           <ModeBadge>{runs(run.mode)}</ModeBadge>
         </span>
 
-        {pkg && (
-          <span className="hidden items-center gap-1 rounded border border-border bg-sunken px-2 py-0.5 text-[11px] font-medium text-ink-muted tabular-nums xl:inline-flex">
-            {`${pkg.doc_id} rev ${pkg.rev} (${pkg.package} ${pkg.version})`}
+        {pkgLabel && (
+          <span
+            title={pkgLabel}
+            className="hidden max-w-[220px] shrink-0 items-center rounded border border-border bg-sunken px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-ink-muted tabular-nums 2xl:inline-flex"
+          >
+            <span className="truncate">{pkgLabel}</span>
           </span>
         )}
       </div>
@@ -100,9 +127,9 @@ export function RunContextBar({
           <Link
             href={nextAction.href}
             title={nextAction.label}
-            className="inline-flex h-8 max-w-[140px] items-center gap-1 rounded-md bg-accent px-2 text-xs font-semibold text-on-accent no-underline transition-colors hover:bg-accent-hover sm:max-w-none sm:gap-1.5 sm:px-3"
+            className={buttonClasses(nextAction.ready ? "primary" : "soft", "md", "no-underline")}
           >
-            <span className="truncate">{nextAction.label}</span>
+            <span>{nextAction.label}</span>
             <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </Link>
         )}

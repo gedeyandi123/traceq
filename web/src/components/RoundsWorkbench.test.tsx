@@ -154,8 +154,19 @@ const sampleRounds: RunRoundsView = {
           doc_id: "SAT-TP201",
           rev: 0,
           doc_type: "SAT",
-          source: "vendor",
+          source: "corpus",
           sha256: "cccc4444dddd5555eeee6666ffff7777",
+          first_seen_run_id: "r2",
+          at: "2026-11-21T08:00:00Z",
+        },
+        {
+          id: 14,
+          equipment: "TP-201",
+          doc_id: "RA-TP201",
+          rev: 0,
+          doc_type: "risk_assessment",
+          source: "vendor",
+          sha256: "dddd5555eeee6666ffff777700001111",
           first_seen_run_id: "r2",
           at: "2026-11-21T08:00:00Z",
         },
@@ -230,32 +241,17 @@ function renderWorkbench(
 }
 
 describe("RoundsWorkbench", () => {
-  it("renders document versions with active/superseded status and cross-round diff badges", () => {
-    renderWorkbench();
-
-    expect(screen.getByText("Versi Dokumen Peralatan")).toBeDefined();
-    expect(screen.getAllByText("FAT-TP201")).toHaveLength(2);
-    expect(screen.getByText("Revisi baru")).toBeDefined();
-    expect(screen.getByText("Baru di ronde ini")).toBeDefined();
-    expect(screen.getByText("Tidak berubah")).toBeDefined();
-    expect(screen.getByText("Digantikan")).toBeDefined();
-    expect(screen.getAllByText("Aktif")).toHaveLength(3);
-    expect(screen.getByText("999988887777")).toBeDefined();
-    expect(screen.getByText("Lokasi")).toBeDefined();
-    expect(screen.getAllByText("Vendor")).toHaveLength(3);
-    expect(screen.queryByText("site")).toBeNull();
-    expect(screen.queryByText("vendor")).toBeNull();
-  });
-
-  it("renders review rounds & diff tab and enforces role gating for closing round", async () => {
-    const user = userEvent.setup();
+  it("defaults to Review Rounds & Diff tab with active-round strip and enforces role gating for closing round", () => {
     renderWorkbench(deciderSession);
 
-    await user.click(screen.getByRole("tab", { name: /Ronde Tinjauan & Diff/ }));
+    const strip = within(screen.getByTestId("active-round-strip"));
+    expect(strip.getByText("Ronde aktif saat ini: R2")).toBeDefined();
+    expect(strip.getByRole("button", { name: /Tutup ronde/ })).toBeDefined();
+
+    // Rounds tab is active by default — no tab click needed
     expect(screen.getByText("Diff Lintas-Ronde (vs R1)")).toBeDefined();
     expect(screen.getByText("Revisi sertifikat FAT diperlukan")).toBeDefined();
     expect(screen.getByText("Dibuka 20/11/2026 15.00 WIB")).toBeDefined();
-    expect(screen.getByRole("button", { name: /Tutup ronde/ })).toBeDefined();
     // A persisted-but-changed finding is shown as that, and a plain persisted one is not listed.
     expect(screen.getAllByText("Bertahan, berubah")).toHaveLength(2);
     // The finding type is its Indonesian label, never the raw code.
@@ -268,11 +264,37 @@ describe("RoundsWorkbench", () => {
     expect(screen.queryByText(/OQ-24/)).toBeNull();
   });
 
+  it("renders document versions with active/superseded status, corpus translation, accurate preview labels, and cross-round diff badges", async () => {
+    const user = userEvent.setup();
+    renderWorkbench();
+
+    await user.click(screen.getByRole("tab", { name: /Versi Dokumen/ }));
+    expect(screen.getByText("Versi Dokumen Peralatan")).toBeDefined();
+    expect(screen.getAllByText("FAT-TP201")).toHaveLength(2);
+    expect(screen.getByText("Revisi baru")).toBeDefined();
+    expect(screen.getByText("Baru di ronde ini")).toBeDefined();
+    expect(screen.getByText("Tidak berubah")).toBeDefined();
+    expect(screen.getByText("Digantikan")).toBeDefined();
+    expect(screen.getAllByText("Aktif")).toHaveLength(4);
+    expect(screen.getByText("999988887777")).toBeDefined();
+    expect(screen.getByText("Lokasi")).toBeDefined();
+    expect(screen.getByText("Korpus")).toBeDefined();
+    expect(screen.getAllByText("Vendor")).toHaveLength(3);
+    expect(screen.queryByText("site")).toBeNull();
+    expect(screen.queryByText("vendor")).toBeNull();
+    expect(screen.queryByText("corpus")).toBeNull();
+
+    // Non-PDF risk_assessment uses "Buka dokumen" instead of "Buka PDF"
+    const raRow = screen.getByText("RA-TP201").closest("tr")!;
+    expect(within(raRow).getByRole("link", { name: "Buka dokumen" })).toBeDefined();
+    const ursRow = screen.getByText("URS-TP201").closest("tr")!;
+    expect(within(ursRow).getByRole("link", { name: "Buka PDF" })).toBeDefined();
+  });
+
   it("hides close round button for approver and read-only, while allowing approver to issue export", async () => {
     const user = userEvent.setup();
     const { unmount } = renderWorkbench(approverSession);
 
-    await user.click(screen.getByRole("tab", { name: /Ronde Tinjauan & Diff/ }));
     expect(screen.queryByRole("button", { name: /Tutup ronde/ })).toBeNull();
 
     await user.click(screen.getByRole("tab", { name: /Ekspor Laporan/ }));
@@ -300,7 +322,6 @@ describe("RoundsWorkbench", () => {
 
     renderWorkbench(deciderSession, failingClose);
 
-    await user.click(screen.getByRole("tab", { name: /Ronde Tinjauan & Diff/ }));
     await user.click(screen.getByRole("button", { name: /Tutup ronde/ }));
 
     const dialog = await screen.findByRole("dialog");

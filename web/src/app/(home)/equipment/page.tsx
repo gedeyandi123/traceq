@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import Link from "next/link";
 
 import { isOidcMode } from "@/auth/oidc";
 import { EquipmentRegistryView } from "@/components/EquipmentRegistryView";
-import { Alert } from "@/components/ui/Alert";
-import { EmptyState } from "@/components/ui/ui";
+import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
+import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { fetchEquipmentList } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
@@ -24,25 +23,14 @@ export default async function EquipmentPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="m-0 text-xl font-bold tracking-tight text-ink">{t("title")}</h1>
-        <p className="mt-1 mb-0 max-w-3xl text-sm text-ink-muted">{t("lead")}</p>
-      </div>
+      <PageHeader title={t("title")} lead={t("lead")} />
 
       {res.kind === "unauthorized" && (
-        <Alert tone="info">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="m-0 text-info">
-              {oidcMode ? t("signedOutBannerOidc") : t("signedOutBanner")}
-            </p>
-            <Link
-              href="/signin?next=/equipment"
-              className="inline-flex shrink-0 items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
-            >
-              {oidcMode ? signin("linkOidc") : signin("link")}
-            </Link>
-          </div>
-        </Alert>
+        <SignedOutAlert
+          message={oidcMode ? t("signedOutBannerOidc") : t("signedOutBanner")}
+          signInHref="/signin?next=/equipment"
+          signInLabel={oidcMode ? signin("linkOidc") : signin("link")}
+        />
       )}
 
       {res.kind === "unavailable" && (

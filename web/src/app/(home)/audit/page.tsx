@@ -5,6 +5,7 @@ import { getMessages, getTranslations } from "next-intl/server";
 import { isOidcMode } from "@/auth/oidc";
 import { AuditView, type AuditFilters } from "@/components/AuditView";
 import { dayBoundary } from "@/components/formatWhen";
+import { PageHeader } from "@/components/ui/ui";
 import { pickClientMessages, ROOT_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { LOCALE } from "@/i18n/request";
 import { fetchAuditTrailServer } from "@/runs/fetchers";
@@ -86,10 +87,7 @@ export default async function AuditPage({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="m-0 text-xl font-bold tracking-tight text-ink">{t("title")}</h1>
-        <p className="mt-1 mb-0 max-w-3xl text-sm text-ink-muted">{t("lead")}</p>
-      </div>
+      <PageHeader title={t("title")} lead={t("lead")} size="home" />
 
       <NextIntlClientProvider locale={LOCALE} messages={clientMessages}>
         <AuditView state={viewState} oidcMode={isOidcMode()} />

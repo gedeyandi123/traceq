@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { api } from "@/api/client";
 import { bearerHeaders } from "@/auth/session";
 import { FindingsView } from "@/components/FindingsView";
+import { PageHeader } from "@/components/ui/ui";
 import { decisionError, loadDecisions } from "@/decisions/load";
 import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
@@ -37,16 +38,8 @@ export default async function FindingsPage({
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.findings}>
       <div className="space-y-4">
-        <div>
-          <h1 className="m-0 text-lg font-bold text-ink">{t("title")}</h1>
-          <p className="mt-0.5 mb-0 text-xs text-ink-muted">{t("intro")}</p>
-        </div>
-        <FindingsView
-          findings={findings.data}
-          runId={runId}
-          decisions={decisions}
-          hasReviewPackage={run.review_package != null}
-        />
+        <PageHeader size="run" title={t("title")} lead={t("intro")} />
+        <FindingsView findings={findings.data} runId={runId} decisions={decisions} />
       </div>
     </ClientMessagesScope>
   );

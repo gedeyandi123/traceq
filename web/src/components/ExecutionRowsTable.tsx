@@ -1,6 +1,5 @@
 "use client";
 
-import { ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
@@ -10,6 +9,8 @@ import { formatValue } from "./MatrixTable";
 import { FilterBar, type FilterPillOption } from "./ui/FilterBar";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { StageBadge, VerdictBadge } from "./ui/StatusBadge";
+import { Button } from "./ui/ui";
+import { WitnessBadge } from "./ui/WitnessBadge";
 
 export type ExecutionFilter =
   | "all"
@@ -194,10 +195,7 @@ export function ExecutionRowsTable({
                           <div className="flex flex-wrap items-center gap-1">
                             <StageBadge stage={step.stage} />
                             {step.witness_required && (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-info-edge bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info">
-                                <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                <span>{t("witnessRequiredBadge")}</span>
-                              </span>
+                              <WitnessBadge kind="required" label={t("witnessRequiredBadge")} />
                             )}
                           </div>
                         )}
@@ -250,10 +248,7 @@ export function ExecutionRowsTable({
                             {formatAttemptValue(t, row, latest)}
                           </span>
                           {activeWitnessCount > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-pass-edge bg-pass-soft px-1.5 py-0.5 text-[10px] font-semibold text-pass">
-                              <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              <span>{t("witnessConfirmedBadge")}</span>
-                            </span>
+                            <WitnessBadge kind="confirmed" label={t("witnessConfirmedBadge")} />
                           )}
                           <button
                             type="button"
@@ -265,13 +260,14 @@ export function ExecutionRowsTable({
                         </div>
                       ) : canRecordRow(row) ? (
                         <div className="flex flex-wrap items-center gap-2">
-                          <button
+                          <Button
                             type="button"
+                            variant="soft"
+                            size="sm"
                             onClick={() => onRecordRow(row)}
-                            className="cursor-pointer rounded border border-accent/35 bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent hover:bg-accent hover:text-on-accent"
                           >
                             {t("recordResult")}
-                          </button>
+                          </Button>
                         </div>
                       ) : (
                         <span className="text-ink-muted">—</span>

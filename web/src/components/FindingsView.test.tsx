@@ -81,6 +81,9 @@ test("renders Check Findings and AI Findings in grouped split-pane, and Missing 
   // First item is selected in the right inspection workspace by default
   const detail = within(screen.getByRole("region", { name: "Rincian" }));
   expect(detail.getByRole("heading", { name: "Di luar batas namun ditandai Lulus" })).toBeDefined();
+  const ruleBadge = detail.getByText("Aturan deterministik").closest("span.rounded-full")!;
+  expect(ruleBadge.className).toContain("bg-accent-soft");
+  expect(ruleBadge.className).not.toContain("bg-pass-soft");
   const limitBtn = detail.getByRole("button", { name: "FAT-TP201-M rev 0, hlm. 1" });
   expect(limitBtn.getAttribute("title")).toBe("FAT-M-04 Noise level <= 50 dB(A) 52 dB(A) Pass");
 

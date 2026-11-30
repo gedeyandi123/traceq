@@ -6,6 +6,7 @@ import { formatWhen } from "@/components/formatWhen";
 import { Alert } from "@/components/ui/Alert";
 import { AuditDetailButton } from "@/components/AuditDetail";
 import { FieldInput } from "@/components/ui/FormControls";
+import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
 import { Button, EmptyState } from "@/components/ui/ui";
 
 export type AuditFilters = {
@@ -70,19 +71,11 @@ export function AuditView({
 
   if (state.kind === "unauthorized") {
     return (
-      <Alert tone="info">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="m-0 text-info">
-            {oidcMode ? t("signedOutBannerOidc") : t("signedOutBanner")}
-          </p>
-          <Link
-            href="/signin?next=/audit"
-            className="inline-flex shrink-0 items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
-          >
-            {oidcMode ? signin("linkOidc") : signin("link")}
-          </Link>
-        </div>
-      </Alert>
+      <SignedOutAlert
+        message={oidcMode ? t("signedOutBannerOidc") : t("signedOutBanner")}
+        signInHref="/signin?next=/audit"
+        signInLabel={oidcMode ? signin("linkOidc") : signin("link")}
+      />
     );
   }
 

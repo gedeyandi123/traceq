@@ -80,6 +80,9 @@ test("renders Equipment Registry links using each nested summary run_id and requ
   expect(screen.getByRole("link", { name: /Selesai.*1 deviasi terbuka/ }).getAttribute("href")).toBe(
     "/runs/r4-tp201/execution",
   );
+  const devPill = screen.getByText("1 deviasi terbuka").closest("span.rounded-full")!;
+  expect(devPill.className).toContain("bg-fail-soft");
+  expect(devPill.querySelector("svg")).not.toBeNull();
   expect(
     screen.getByRole("link", { name: /Memenuhi Syarat dengan Deviasi.*Rev 1/ }).getAttribute("href"),
   ).toBe("/runs/r5-tp201/report");

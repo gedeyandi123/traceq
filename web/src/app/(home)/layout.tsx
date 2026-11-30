@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { BrandMark } from "@/components/BrandMark";
+import { HomeNavLinks } from "@/components/HomeNavLinks";
 import { SessionBar } from "@/components/SessionBar";
 
 /** Compact entry layout for `/`, `/equipment`, `/audit`, and `/signin` (zero double header with `(run)`). */
@@ -11,9 +12,9 @@ export default async function HomeLayout({ children }: { children: ReactNode }) 
   const nav = await getTranslations("homeNav");
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <header className="sticky top-0 z-30 h-12 border-b border-border bg-surface">
-        <div className="mx-auto flex h-full max-w-[1280px] items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between sm:h-12 sm:flex-nowrap sm:gap-4 sm:px-6">
+          <div className="order-1 flex h-12 shrink-0 items-center gap-3 pl-4 sm:h-auto sm:pl-0">
             <Link
               href="/"
               className="inline-flex shrink-0 items-center gap-2 text-sm font-bold text-ink no-underline hover:text-accent"
@@ -21,34 +22,20 @@ export default async function HomeLayout({ children }: { children: ReactNode }) 
               <BrandMark />
               <span>{t("title")}</span>
             </Link>
-            <span className="hidden truncate border-l border-border pl-3 text-xs text-ink-muted md:inline">
+            <span className="hidden truncate border-l border-border pl-3 text-xs text-ink-muted xl:inline">
               {t("tagline")}
             </span>
-            <nav
-              aria-label={nav("ariaLabel")}
-              className="flex min-w-0 items-center gap-1 overflow-x-auto border-l border-border pl-2 sm:pl-3"
-            >
-              <Link
-                href="/"
-                className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold text-ink-muted no-underline transition-colors hover:bg-sunken hover:text-ink sm:px-2.5"
-              >
-                {nav("runs")}
-              </Link>
-              <Link
-                href="/equipment"
-                className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold text-ink-muted no-underline transition-colors hover:bg-sunken hover:text-ink sm:px-2.5"
-              >
-                {nav("equipment")}
-              </Link>
-              <Link
-                href="/audit"
-                className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold text-ink-muted no-underline transition-colors hover:bg-sunken hover:text-ink sm:px-2.5"
-              >
-                {nav("audit")}
-              </Link>
-            </nav>
           </div>
-          <SessionBar />
+          <HomeNavLinks
+            ariaLabel={nav("ariaLabel")}
+            runsLabel={nav("runs")}
+            equipmentLabel={nav("equipment")}
+            auditLabel={nav("audit")}
+            className="order-3 flex w-full items-center gap-1 border-t border-border bg-surface px-4 py-1.5 sm:order-2 sm:mr-auto sm:w-auto sm:border-t-0 sm:border-l sm:bg-transparent sm:px-0 sm:py-0 sm:pl-3"
+          />
+          <div className="order-2 flex h-12 shrink-0 items-center pr-4 sm:order-3 sm:h-auto sm:pr-0">
+            <SessionBar />
+          </div>
         </div>
       </header>
       <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 sm:px-6">{children}</main>

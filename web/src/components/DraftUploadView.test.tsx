@@ -225,9 +225,22 @@ test("a 401 on the upload itself stops polling and says the session is invalid",
   }
 });
 
-test("the upload screen labels figures as dev only", () => {
-  view(initial());
-  expect(screen.getByText(/hanya data pengembangan/i)).toBeTruthy();
+test("the upload screen renders devOnly with EvidenceLabelPill and status pills with leading icons", () => {
+  view(
+    initial([
+      job({ id: 4, rev: 3, status: "queued" }),
+      job({ id: 3, rev: 2, status: "running" }),
+      job({ id: 2, rev: 1, status: "succeeded", run_id: "r-1" }),
+      job({ id: 1, rev: 0, status: "failed" }),
+    ]),
+  );
+  const devOnly = screen.getByText(/hanya data pengembangan/i);
+  expect(devOnly.className).toContain("bg-warn-soft");
+
+  for (const label of ["Antre", "Berjalan", "Selesai", "Gagal"]) {
+    const pill = screen.getByText(label).closest("span.rounded-full")!;
+    expect(pill.querySelector("svg")).not.toBeNull();
+  }
 });
 
 test("polling backs off, and stops with a notice after the job deadline", async () => {

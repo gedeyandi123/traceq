@@ -26,6 +26,7 @@
     "copied": "Disalin",
     "resetFilter": "Atur ulang filter",
     "undecidedCount": "{count} belum diputuskan",
+    "openDeviationsCount": "{count} deviasi terbuka",
     "nonPdfNotice": "Berkas ini bukan PDF dan tidak dapat dipratinjau langsung di dalam modal.",
     "mobilePdfNotice": "Pratinjau PDF inline tersedia di layar desktop. Buka dokumen di tab baru untuk membacanya.",
     "switchPersona": "Ganti persona",
@@ -53,6 +54,10 @@
     },
     "executionStatuses": {
       "in_progress": "Sedang berjalan",
+      "completed": "Selesai"
+    },
+    "executionStatusesShort": {
+      "in_progress": "Berjalan",
       "completed": "Selesai"
     },
     "verdicts": {
@@ -99,11 +104,12 @@
     "eval": "Hasil evaluasi",
     "draft": "Draf protokol",
     "handoffTitle": "Langkah berikutnya",
-    "toFindings": "Lanjut ke Temuan pra-tinjauan",
-    "toDraft": "Lanjut ke Draf protokol",
-    "toProtocol": "Lanjut ke Protokol (disusun di TraceQ)",
-    "toExecution": "Buka Eksekusi & Deviasi",
-    "toReport": "Buka Laporan Kualifikasi",
+    "toFindings": "Ke Temuan",
+    "toDraft": "Ke Draf",
+    "toRounds": "Ke Ronde",
+    "toProtocol": "Ke Protokol",
+    "toExecution": "Ke Eksekusi",
+    "toReport": "Ke Laporan",
     "equipmentRegistry": "Daftar Equipment",
     "auditTrail": "Audit Trail",
     "report": "Laporan Kualifikasi",
@@ -148,7 +154,7 @@
     "canWitness": "Dapat menyaksikan",
     "empty": "Belum ada persona demo yang tersedia.",
     "roleDesc": {
-      "canDecide": "Dapat memutuskan matriks, temuan, draf, menyusun dan mengajukan protokol, serta melaksanakan eksekusi dan mencatat hasil.",
+      "canDecide": "Dapat memutuskan matriks, temuan, dan draf, serta menyusun dan mengajukan protokol.",
       "canApprove": "Dapat meninjau salinan beku, menyetujui atau mengembalikan protokol, serta menutup atau mengembalikan deviasi.",
       "canExecute": "Dapat memulai eksekusi protokol, mencatat hasil langkah uji, serta mengajukan deviasi dan investigasi.",
       "canWitness": "Dapat mengonfirmasi hasil eksekusi sebagai Saksi.",
@@ -998,7 +1004,6 @@
     "deviationDescription": "Deskripsi deviasi",
     "deviationDescriptionPlaceholder": "Jelaskan kejadian atau penyimpangan yang terjadi...",
     "deviationSubmitOpen": "Buka deviasi",
-    "cancel": "Batal",
     "deviationDetailTitle": "Deviasi #{number}",
     "deviationViewDetail": "Lihat detail",
     "deviationCauseLabel": "Sumber",
@@ -1055,7 +1060,9 @@
       "frozenTitle": "Salinan beku eksekusi",
       "frozenBy": "Diselesaikan oleh {name}, {when}",
       "frozenHashLabel": "Hash SHA-256 salinan beku",
-      "frozenSummary": "{rows} baris protokol · {deviations} deviasi"
+      "frozenSummary": "{rows} baris protokol · {deviations} deviasi",
+      "collapse": "Ringkas",
+      "expand": "Rincian"
     },
     "errors": {
       "conflict": "Ditolak API: perubahan tidak diizinkan pada status saat ini atau kalibrasi kedaluwarsa.",
@@ -1112,10 +1119,12 @@
       "diffRemoved": "Dihapus dari ronde",
       "removedHeading": "Dokumen yang Dihapus dari Ronde Sebelumnya",
       "previewLink": "Buka PDF",
+      "previewDocument": "Buka dokumen",
       "typeUnknown": "—",
       "sources": {
         "site": "Lokasi",
         "vendor": "Vendor",
+        "corpus": "Korpus",
         "review_package_draft": "Draf paket tinjauan"
       },
       "docTypes": {
@@ -1371,8 +1380,8 @@
     "electronicBadge": "Tanda Tangan Elektronik",
     "recordedStatusBadge": "Status Tercatat",
     "recordedStatusLabel": "Status tercatat, bukan Tanda Tangan Elektronik (pra-Langkah 8)",
-    "demoHonestNote": "Demo signature — demo identity without password re-authentication, not an Electronic Signature.",
-    "oidcHonestNote": "Electronic Signature — designed for 21 CFR Part 11, CPOB Annex 7, and draft EU GMP Annex 11 (2025), not validated (ADR 0007).",
+    "demoHonestNote": "Tanda tangan demo — identitas demo tanpa autentikasi ulang kata sandi, bukan Tanda Tangan Elektronik (ADR 0007).",
+    "oidcHonestNote": "Tanda Tangan Elektronik — dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi (ADR 0007).",
     "reauthPrompt": "Autentikasi ulang kata sandi diperlukan melalui Keycloak sebelum menandatangani.",
     "reauthButton": "Autentikasi Ulang dengan Keycloak",
     "reauthVerified": "Autentikasi ulang terverifikasi · {seconds} detik tersisa",

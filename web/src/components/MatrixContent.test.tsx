@@ -62,7 +62,9 @@ test("RequiredObservedUnit deduplicates stage prefix and applies GMP-safe fail >
 
   const speedRow = screen.getByRole("row", { name: /URS-TP201-002/ });
   expect(within(speedRow).getByText("FAT-M-02 · 20–60 rpm")).toBeDefined();
-  expect(within(speedRow).getByText("FAT-M-05 · 1.500 / 1,5 ?")).toBeDefined();
+  const ambiguousReading = within(speedRow).getByText("FAT-M-05 · 1.500 / 1,5 ?");
+  expect(ambiguousReading).toBeDefined();
+  expect(ambiguousReading.className).not.toContain("truncate");
   expect(within(speedRow).getByText("Desain · 20-70 rpm")).toBeDefined();
   expect(within(speedRow).getByText("Perlu konfirmasi nilai (ambigu)")).toBeDefined();
 

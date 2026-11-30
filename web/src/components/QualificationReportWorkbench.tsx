@@ -1,14 +1,11 @@
 "use client";
 
 import {
-  AlertCircle,
   Award,
-  CheckCircle2,
   Download,
   FileCheck2,
   GitBranch,
   Lock,
-  ShieldCheck,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useState } from "react";
@@ -28,6 +25,7 @@ import {
   VerdictBadge,
 } from "@/components/ui/StatusBadge";
 import { EmptyState, SectionHeading, Button } from "@/components/ui/ui";
+import { WitnessBadge } from "@/components/ui/WitnessBadge";
 import type { ApproveReportActionState, ReportError } from "@/report/actions";
 
 export type ApproveReportAction = (
@@ -258,20 +256,14 @@ export function QualificationReportWorkbench({
           // dialog. Only the dialog's own form (below) carries the fields and submits.
           <div className="space-y-3">
             {approveState.error && (
-              <Alert tone="fail">
-                <div className="flex items-start gap-2">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{errorMessage(t, approveState.error, approveState.detail)}</span>
-                </div>
+              <Alert tone="fail" role="alert">
+                {errorMessage(t, approveState.error, approveState.detail)}
               </Alert>
             )}
 
             {approveState.ok && approveState.submittedAt && (
-              <Alert tone="pass">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t("issueSuccess")}</span>
-                </div>
+              <Alert tone="pass" role="status">
+                {t("issueSuccess")}
               </Alert>
             )}
 
@@ -412,13 +404,19 @@ export function QualificationReportWorkbench({
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-ink">
-                      <div className="font-medium">{exp.name}</div>
-                      <div className="text-[11px] text-ink-muted tabular-nums">
-                        {formatWhen(when, exp.at)}
-                      </div>
-                      <div className="mt-1.5">
+                      {exp.electronic_signature ? (
                         <SignatureBadge signature={exp.electronic_signature} compact />
-                      </div>
+                      ) : (
+                        <>
+                          <div className="font-medium">{exp.name}</div>
+                          <div className="text-[11px] text-ink-muted tabular-nums">
+                            {formatWhen(when, exp.at)}
+                          </div>
+                          <div className="mt-1.5">
+                            <SignatureBadge signature={null} compact />
+                          </div>
+                        </>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-ink-muted tabular-nums">
                       {exp.next_requalification_date ?? t("unscheduled")}
@@ -518,10 +516,7 @@ export function QualificationReportWorkbench({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StageBadge stage={row.test_step?.stage} />
                           {row.test_step?.witness_required && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-info-edge bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info">
-                              <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              <span>{t("witnessRequiredBadge")}</span>
-                            </span>
+                            <WitnessBadge kind="required" label={t("witnessRequiredBadge")} />
                           )}
                         </div>
                       </td>
@@ -547,10 +542,7 @@ export function QualificationReportWorkbench({
                         <div className="flex flex-wrap items-center gap-1.5">
                           {latest ? <VerdictBadge verdict={latest.verdict} /> : <span>—</span>}
                           {activeWitnesses.length > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-pass-edge bg-pass-soft px-1.5 py-0.5 text-[10px] font-semibold text-pass">
-                              <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              <span>{execT("witnessConfirmedBadge")}</span>
-                            </span>
+                            <WitnessBadge kind="confirmed" label={execT("witnessConfirmedBadge")} />
                           )}
                         </div>
                       </td>

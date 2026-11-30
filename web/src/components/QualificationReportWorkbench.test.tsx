@@ -403,3 +403,40 @@ test("the signature dialog's own form carries the report fields, the typed note 
     next_requalification_date: "2027-12-01",
   });
 });
+
+test("export history colIssuer avoids duplicating signer name when electronic_signature is present", () => {
+  const base = reportFixture();
+  const signedExport = {
+    ...base.exports[0]!,
+    electronic_signature: {
+      id: 77,
+      at: "2026-11-25T11:00:00Z",
+      record_type: "qualification_report" as const,
+      signature_meaning: "approved" as const,
+      content_hash: "c".repeat(64),
+      hash_scheme_version: 1,
+      signer_name: "Dewi Lestari",
+      signer_subject: "demo-0002",
+      signer_issuer: "http://127.0.0.1:9000",
+      auth_time: "2026-11-25T11:00:00Z",
+      is_demo: true,
+      verified: true,
+      label: "Tanda tangan demo",
+    },
+  };
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <QualificationReportWorkbench
+        runId="r7 TP/201"
+        report={reportFixture({ exports: [signedExport], latest_export: signedExport })}
+        execution={null}
+        session={readerSession}
+        approveAction={vi.fn(async () => ({ ok: true }))}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  const row = screen.getByRole("row", { name: /Rev 1/ });
+  expect(within(row).getAllByText("Dewi Lestari")).toHaveLength(1);
+  expect(within(row).getByText("Hash cocok")).toBeDefined();
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useActionState, useState } from "react";
@@ -15,10 +15,12 @@ import { formatValue } from "./MatrixTable";
 import { EditDraftForm, Versions, WriteForm } from "./TestStepForms";
 import { DirtyGuardBanner } from "./ui/DirtyGuardBanner";
 import { Drawer } from "./ui/Drawer";
+import { DrawerNavHeader } from "./ui/DrawerNavHeader";
 import { FIELD_BASE_CLASS } from "./ui/FormControls";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { CoverageStatusBadge, StageBadge } from "./ui/StatusBadge";
 import { SubmitButton } from "./ui/SubmitButton";
+import { WitnessBadge } from "./ui/WitnessBadge";
 
 function RowAttributesForm({
   row,
@@ -52,10 +54,7 @@ function RowAttributesForm({
         <div className="flex items-center gap-1.5">
           <StageBadge stage={row.stage} />
           {row.witness_required && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-info-edge bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info">
-              <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span>{t("attributes.witnessBadge")}</span>
-            </span>
+            <WitnessBadge kind="required" label={t("attributes.witnessBadge")} />
           )}
         </div>
       </div>
@@ -122,6 +121,7 @@ export function ProtocolRowDrawer({
   onDirtyChange,
   onDiscardAndProceed,
   onCancelProceed,
+  onCloseAutoFocus,
 }: {
   row: ProtocolRowView | null;
   runId: string;
@@ -138,13 +138,14 @@ export function ProtocolRowDrawer({
   onDirtyChange: (dirty: boolean) => void;
   onDiscardAndProceed: () => void;
   onCancelProceed: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const t = useTranslations("protocol");
   const m = useTranslations("matrix");
 
   if (!row) {
     return (
-      <Drawer open={false} onOpenChange={() => {}} title="">
+      <Drawer open={false} onOpenChange={() => {}} onCloseAutoFocus={onCloseAutoFocus} title="">
         {null}
       </Drawer>
     );
@@ -159,34 +160,19 @@ export function ProtocolRowDrawer({
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={row.requirement}
       description={t(`kinds.${row.kind}`)}
       headerExtra={
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onPrev}
-            disabled={rowIndex <= 0}
-            aria-label={t("drawer.prev")}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 text-xs font-medium text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{t("drawer.prev")}</span>
-          </button>
-          <span className="px-1.5 text-xs font-medium text-ink-muted tabular-nums">
-            {t("drawer.position", { current: rowIndex + 1, total: totalRows })}
-          </span>
-          <button
-            type="button"
-            onClick={onNext}
-            disabled={rowIndex < 0 || rowIndex >= totalRows - 1}
-            aria-label={t("drawer.next")}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 text-xs font-medium text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <span className="hidden sm:inline">{t("drawer.next")}</span>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
+        <DrawerNavHeader
+          index={rowIndex}
+          total={totalRows}
+          prevLabel={t("drawer.prev")}
+          nextLabel={t("drawer.next")}
+          positionLabel={t("drawer.position", { current: rowIndex + 1, total: totalRows })}
+          onPrev={onPrev}
+          onNext={onNext}
+        />
       }
     >
       <div className="space-y-4">

@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { api } from "@/api/client";
 import { bearerHeaders } from "@/auth/session";
 import { LeftOutView } from "@/components/LeftOutView";
+import { PageHeader } from "@/components/ui/ui";
 import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import { fetchRun } from "@/runs/fetchers";
@@ -29,10 +30,7 @@ export default async function LeftOutPage({ params }: { params: Promise<{ runId:
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.leftOut}>
       <div className="space-y-4">
-        <div>
-          <h1 className="m-0 text-lg font-bold text-ink">{t("title")}</h1>
-          <p className="mt-0.5 mb-0 text-xs text-ink-muted">{t("intro")}</p>
-        </div>
+        <PageHeader size="run" title={t("title")} lead={t("intro")} />
         <LeftOutView
           dropped={dropped.data}
           completeness={completeness.data ?? null}

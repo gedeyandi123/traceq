@@ -103,6 +103,7 @@ test("a Protocol in Draft status shows its status, history tab and one row per r
   expect(
     await screen.findByText("Dimulai oleh Ayu Kartika Sari, 19/11/2026 16.00 WIB"),
   ).toBeDefined();
+  expect(screen.getByRole("heading", { level: 2, name: "Riwayat status" })).toBeDefined();
 });
 
 test("Coverage changed since it was decided blocks, with a link to the matrix", () => {
@@ -363,16 +364,20 @@ test("the submit dialog posts the draft hash of the page the Preparer reads", as
   expect((form.elements.namedItem("protocol_id") as HTMLInputElement).value).toBe("7");
 });
 
-test("the known limits are always shown", () => {
-  renderPage(null);
+test("the known limits are always shown without falsely claiming approval on unapproved protocols", () => {
+  const { unmount } = renderPage(null);
   const limits = within(screen.getByRole("complementary", { name: "Batas yang diketahui" }));
   expect(limits.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
     "Satu langkah uji per persyaratan.",
     "IQ dan OQ digabung dalam satu protokol.",
     "Protokol berstatus Draft atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
     "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007).",
-    "Protokol ini telah disetujui. Versi baru setelah persetujuan belum tersedia.",
   ]);
+  expect(screen.queryByText(/Protokol ini telah disetujui/)).toBeNull();
+  unmount();
+
+  renderPage(protocolView());
+  expect(screen.queryByText(/Protokol ini telah disetujui/)).toBeNull();
 });
 
 // --- Missed requirement numbers (ticket #251) ------------------------------------------
@@ -746,6 +751,18 @@ test("a reauth_required error keeps the dialog open and shows it inside", async 
   rerender(pageFor(protocol, { decisions: decider, error: "reauth_required" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByRole("alert").textContent).toContain("Autentikasi ulang diperlukan");
+});
+
+test("J/K shortcuts navigate protocol rows and closing Drawer restores focus to the row button", async () => {
+  renderPage(protocolView());
+  fireEvent.keyDown(window, { key: "j" });
+  await screen.findByRole("dialog", { name: "URS-TP201-001" });
+  fireEvent.keyDown(window, { key: "j" });
+  const dialog = await screen.findByRole("dialog", { name: "URS-TP201-002" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Tutup panel" }));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(row("URS-TP201-002").getByRole("button", { name: "URS-TP201-002" }));
+  });
 });
 
 test("J/K shortcuts do nothing while a modal dialog is open (#349)", () => {

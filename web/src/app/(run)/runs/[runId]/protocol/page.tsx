@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 
 import { currentSession, signingAuthState } from "@/auth/session";
 import { AssembledProtocolView, type ProtocolError } from "@/components/AssembledProtocolView";
-import { EmptyState } from "@/components/ui/ui";
+import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { decisionError, loadDecisionSummary } from "@/decisions/load";
 import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
@@ -83,12 +83,7 @@ export default async function ProtocolPage({
       ? query.reauth_target
       : null;
   const signInHref = `/signin?next=${encodeURIComponent(`/runs/${encodeURIComponent(runId)}/protocol`)}`;
-  const heading = (
-    <div>
-      <h1 className="m-0 text-lg font-bold text-ink">{t("title")}</h1>
-      <p className="mt-0.5 mb-0 text-xs text-ink-muted">{t("intro")}</p>
-    </div>
-  );
+  const heading = <PageHeader size="run" title={t("title")} lead={t("intro")} />;
   const access = decisions.access;
   if (access.mode === "readOnly" && access.why !== "noRole") {
     const why =

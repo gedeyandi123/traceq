@@ -18,7 +18,7 @@ import { ProtocolRowsTable } from "./ProtocolRowsTable";
 import { ProtocolHistory, ProtocolStatusPanel, StartForm } from "./ProtocolStatusPanel";
 import { useRunShell } from "./RunShellContext";
 import { FilterBar } from "./ui/FilterBar";
-import { shouldIgnoreRowShortcut } from "@/lib/keyboard";
+import { useTriageKeyboardNav } from "@/lib/keyboard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/Tabs";
 import { EmptyState } from "./ui/ui";
 
@@ -68,7 +68,7 @@ export type ApprovalControls = { approve: Action; return: Action } | null;
 
 type T = ReturnType<typeof useTranslations<"protocol">>;
 
-const LIMITS = ["oneStep", "combined", "noPrint", "notSignature", "noNewVersion"] as const;
+const LIMITS = ["oneStep", "combined", "noPrint", "notSignature"] as const;
 
 /** The known limits of the Protocol assembled in TraceQ (ADR 0012), always shown. */
 function Limits({ t }: { t: T }) {
@@ -131,6 +131,10 @@ export function AssembledProtocolView({
   const [activeTab, setActiveTab] = useState<string>(rows !== null ? "rows" : "copy");
   const [rowFilter, setRowFilter] = useState<RowFilter>("all");
   const [selectedReq, setSelectedReq] = useState<string | null>(initialSelected);
+  const lastSelectedReqRef = useRef<string | null>(initialSelected);
+  useEffect(() => {
+    if (selectedReq !== null) lastSelectedReqRef.current = selectedReq;
+  }, [selectedReq]);
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [pendingReq, setPendingReq] = useState<string | null | undefined>(undefined);
 
@@ -210,28 +214,14 @@ export function AssembledProtocolView({
     [selectedReq, isFormDirty, applySelection],
   );
 
-  useEffect(() => {
-    if (rows === null) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (shouldIgnoreRowShortcut(e)) return;
-      if (filteredRows.length === 0) return;
+  const filteredReqs = useMemo(() => filteredRows.map((r) => r.requirement), [filteredRows]);
 
-      e.preventDefault();
-      const goingDown = e.key === "j" || e.key === "J";
-      if (selectedIndex === -1) {
-        const first = filteredRows[0];
-        if (first) requestSelection(first.requirement);
-        return;
-      }
-      const nextIdx = goingDown
-        ? Math.min(selectedIndex + 1, filteredRows.length - 1)
-        : Math.max(selectedIndex - 1, 0);
-      const target = filteredRows[nextIdx];
-      if (target) requestSelection(target.requirement);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [rows, filteredRows, selectedIndex, requestSelection]);
+  useTriageKeyboardNav({
+    items: filteredReqs,
+    selectedId: selectedReq,
+    onSelect: requestSelection,
+    enabled: rows !== null,
+  });
 
   const navigateToRow = useCallback(
     (req: string) => {
@@ -239,10 +229,13 @@ export function AssembledProtocolView({
       setRowFilter("all");
       requestSelection(req);
       if (typeof window !== "undefined") {
+        const reduced =
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         window.requestAnimationFrame(() => {
           const el = document.getElementById(`row-${req}`);
           if (el && typeof el.scrollIntoView === "function") {
-            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
           }
         });
       }
@@ -253,10 +246,13 @@ export function AssembledProtocolView({
   const navigateToMissed = useCallback(() => {
     setActiveTab("missed");
     if (typeof window !== "undefined") {
+      const reduced =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       window.requestAnimationFrame(() => {
         const el = document.getElementById("protocol-missed");
         if (el && typeof el.scrollIntoView === "function") {
-          el.scrollIntoView({ behavior: "smooth", block: "start" });
+          el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
         }
       });
     }
@@ -288,7 +284,7 @@ export function AssembledProtocolView({
       {protocol === null ? (
         <EmptyState title={t("none")}>
           <p className="m-0 mb-3 text-xs text-ink-muted">{t("noneBody")}</p>
-          <StartForm t={t} runId={runId} action={controls} again={false} hasDraft={hasDraft} />
+          <StartForm t={t} runId={runId} action={controls} again={false} hasDraft={hasDraft} centered />
         </EmptyState>
       ) : (
         <>
@@ -374,20 +370,19 @@ export function AssembledProtocolView({
                     activeId={rowFilter}
                     onSelect={setRowFilter}
                   />
-                  <p className="m-0 text-xs font-medium text-ink-muted tabular-nums">
-                    {t("summary", {
-                      rows: rows.length,
-                      blocking,
-                      vendor: rows.filter((r) => r.kind === "vendor_reference").length,
-                      testStep: rows.filter((r) => r.kind === "test_step").length,
-                    })}
-                  </p>
                   <section aria-labelledby="protocol-rows" className="space-y-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <h2 id="protocol-rows" className="m-0 text-sm font-bold text-ink">
                         {t("rows")}
                       </h2>
-                      <span className="text-xs text-ink-muted">{t("rowsNote")}</span>
+                      <span className="text-xs font-medium text-ink-muted tabular-nums">
+                        {t("summary", {
+                          rows: rows.length,
+                          blocking,
+                          vendor: rows.filter((r) => r.kind === "vendor_reference").length,
+                          testStep: rows.filter((r) => r.kind === "test_step").length,
+                        })}
+                      </span>
                     </div>
                     <ProtocolRowsTable
                       rows={filteredRows}
@@ -416,9 +411,9 @@ export function AssembledProtocolView({
                 </TabsContent>
 
                 <TabsContent value="history" className="space-y-4">
-                  <ProtocolHistory t={t} events={protocol.events} />
+                  <ProtocolHistory t={t} events={protocol.events} headingLevel="h2" />
                   {protocol.submissions.length > 0 && (
-                    <EarlierCopies t={t} earlier={protocol.submissions} />
+                    <EarlierCopies t={t} earlier={protocol.submissions} headingLevel="h2" />
                   )}
                 </TabsContent>
               </Tabs>
@@ -434,6 +429,15 @@ export function AssembledProtocolView({
                 totalRows={filteredRows.length}
                 dirtyPrompt={pendingReq !== undefined}
                 onClose={() => requestSelection(null)}
+                onCloseAutoFocus={(event) => {
+                  const targetReq = lastSelectedReqRef.current;
+                  if (!targetReq) return;
+                  const btn = document.getElementById(`row-${targetReq}`)?.querySelector("button");
+                  if (btn instanceof HTMLElement) {
+                    event.preventDefault();
+                    btn.focus();
+                  }
+                }}
                 onPrev={() => {
                   if (selectedIndex > 0) {
                     const prev = filteredRows[selectedIndex - 1];
@@ -482,9 +486,9 @@ export function AssembledProtocolView({
                 </TabsContent>
 
                 <TabsContent value="history" className="space-y-4">
-                  <ProtocolHistory t={t} events={protocol.events} />
+                  <ProtocolHistory t={t} events={protocol.events} headingLevel="h2" />
                   {protocol.submissions.length > 0 && (
-                    <EarlierCopies t={t} earlier={protocol.submissions} />
+                    <EarlierCopies t={t} earlier={protocol.submissions} headingLevel="h2" />
                   )}
                 </TabsContent>
               </Tabs>
@@ -493,9 +497,9 @@ export function AssembledProtocolView({
 
           {protocol.status === "withdrawn" && (
             <div className="space-y-4">
-              <ProtocolHistory t={t} events={protocol.events} />
+              <ProtocolHistory t={t} events={protocol.events} headingLevel="h2" />
               {protocol.submissions.length > 0 && (
-                <EarlierCopies t={t} earlier={protocol.submissions} />
+                <EarlierCopies t={t} earlier={protocol.submissions} headingLevel="h2" />
               )}
             </div>
           )}

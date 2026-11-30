@@ -45,6 +45,7 @@ function RunShellInner({
       <div className="flex min-w-0 flex-1 flex-col">
         <RunContextBar
           run={run}
+          badges={badges}
           protocolStatus={protocolStatus}
           executionStatus={badges?.executionStatus}
           session={session}

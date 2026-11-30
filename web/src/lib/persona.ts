@@ -16,22 +16,22 @@ export function initials(name: string): string {
     .toUpperCase();
 }
 
+export function resolveRoleKeys(flags: RoleFlags): RoleKey[] {
+  const active: RoleKey[] = [];
+  if (flags.mayDecide) active.push("canDecide");
+  if (flags.mayApprove) active.push("canApprove");
+  if (flags.mayExecute) active.push("canExecute");
+  if (flags.mayWitness) active.push("canWitness");
+  return active.length > 0 ? active : ["readOnly"];
+}
+
 export function resolveRoleKey(flags: RoleFlags): RoleKey {
-  if (flags.mayDecide) return "canDecide";
-  if (flags.mayApprove) return "canApprove";
-  if (flags.mayExecute) return "canExecute";
-  if (flags.mayWitness) return "canWitness";
-  return "readOnly";
+  return resolveRoleKeys(flags)[0] ?? "readOnly";
 }
 
 export function resolveRoleSummary(
   flags: RoleFlags,
   t: (key: RoleKey) => string,
 ): string {
-  const active: string[] = [];
-  if (flags.mayDecide) active.push(t("canDecide"));
-  if (flags.mayApprove) active.push(t("canApprove"));
-  if (flags.mayExecute) active.push(t("canExecute"));
-  if (flags.mayWitness) active.push(t("canWitness"));
-  return active.length > 0 ? active.join(" · ") : t("readOnly");
+  return resolveRoleKeys(flags).map(t).join(" · ");
 }

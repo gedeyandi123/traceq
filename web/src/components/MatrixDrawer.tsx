@@ -5,8 +5,6 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Sparkles,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -16,10 +14,11 @@ import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
 
 import type { CoverageClass, Decision, MatrixRow, Proposal } from "@/api/client";
 import type { DecisionAccess, DecisionView } from "@/components/Decisions";
-import { formatWhen } from "@/components/formatWhen";
+import { DecisionEntry, decisionSummary, wrapLegacyAction } from "@/components/decisionHelpers";
 import { RequiredObservedUnit } from "@/components/RequiredObservedUnit";
 import { DirtyGuardBanner } from "@/components/ui/DirtyGuardBanner";
 import { Drawer } from "@/components/ui/Drawer";
+import { DrawerNavHeader } from "@/components/ui/DrawerNavHeader";
 import { PdfCitationButton } from "@/components/ui/PdfCitationModal";
 import {
   CoverageStatusBadge,
@@ -28,40 +27,6 @@ import {
 } from "@/components/ui/StatusBadge";
 import type { DecideActionState } from "@/decisions/actions";
 import { COVERAGE_CLASSES } from "@/decisions/vocabulary";
-
-type DecisionsT = ReturnType<typeof useTranslations<"decisions">>;
-type MatrixT = ReturnType<typeof useTranslations<"matrix">>;
-
-function decisionSummary(td: DecisionsT, tm: MatrixT, d: Decision): string {
-  const when = formatWhen(td, d.at);
-  if (d.decision === "edited") {
-    if (d.coverage === null) return td("made.editedStep", { name: d.name, when });
-    return td("made.edited", {
-      class: tm(`classes.${d.coverage ?? "none"}`),
-      name: d.name,
-      when,
-    });
-  }
-  return td(`made.${d.decision}`, { name: d.name, when });
-}
-
-function DecisionEntry({ td, tm, d }: { td: DecisionsT; tm: MatrixT; d: Decision }) {
-  return (
-    <div className="space-y-1">
-      <div className="text-xs font-medium text-ink">{decisionSummary(td, tm, d)}</div>
-      {d.reason && <div className="text-xs text-ink-muted italic">{d.reason}</div>}
-    </div>
-  );
-}
-
-function wrapLegacyAction(
-  action: (formData: FormData) => void | Promise<void>,
-): (prevState: DecideActionState, formData: FormData) => Promise<DecideActionState> {
-  return async (_prevState, formData) => {
-    await action(formData);
-    return { ok: true, submittedAt: Date.now() };
-  };
-}
 
 function MatrixDecisionForm({
   proposal,
@@ -373,7 +338,7 @@ export function MatrixDrawer({
 
   if (!row) {
     return (
-      <Drawer open={false} onOpenChange={() => {}} title="">
+      <Drawer open={false} onOpenChange={() => {}} onCloseAutoFocus={onCloseAutoFocus} title="">
         {null}
       </Drawer>
     );
@@ -394,31 +359,15 @@ export function MatrixDrawer({
       onCloseAutoFocus={onCloseAutoFocus}
       title={row.id}
       headerExtra={
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onPrev}
-            disabled={rowIndex <= 0}
-            aria-label={tm("drawer.prev")}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 text-xs font-medium text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{tm("drawer.prev")}</span>
-          </button>
-          <span className="px-1.5 text-xs font-medium text-ink-muted tabular-nums">
-            {tm("drawer.position", { current: rowIndex + 1, total: totalRows })}
-          </span>
-          <button
-            type="button"
-            onClick={onNext}
-            disabled={rowIndex < 0 || rowIndex >= totalRows - 1}
-            aria-label={tm("drawer.next")}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 text-xs font-medium text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <span className="hidden sm:inline">{tm("drawer.next")}</span>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
+        <DrawerNavHeader
+          index={rowIndex}
+          total={totalRows}
+          prevLabel={tm("drawer.prev")}
+          nextLabel={tm("drawer.next")}
+          positionLabel={tm("drawer.position", { current: rowIndex + 1, total: totalRows })}
+          onPrev={onPrev}
+          onNext={onNext}
+        />
       }
     >
       <div className="space-y-4">

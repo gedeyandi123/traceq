@@ -2,7 +2,7 @@
 
 import { CheckCircle2, FileText, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   DraftFindingView,
@@ -21,10 +21,12 @@ import {
   DecisionNoticeBanner,
   FindingDecisionPanel,
 } from "@/components/FindingDecisionPanel";
+import { formatStepLabel } from "@/components/RequiredObservedUnit";
 import { useRunShell } from "@/components/RunShellContext";
+import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
 import { FilterBar } from "@/components/ui/FilterBar";
 import { DecisionStateBadge } from "@/components/ui/StatusBadge";
-import { shouldIgnoreRowShortcut } from "@/lib/keyboard";
+import { useTriageKeyboardNav } from "@/lib/keyboard";
 
 export { formatPrinted };
 
@@ -48,29 +50,42 @@ function CompactComparators({
     return <span className="text-ink-muted">{t("noComparators")}</span>;
   }
 
+  const withFacts: { doc: VendorDoc; label: string; facts: Comparator["facts"] }[] = [];
+  const withoutFacts: { doc: VendorDoc; label: string }[] = [];
+
+  for (const d of vendorDocs) {
+    const label = formatStepLabel(t(`vendorKinds.${d.kind}`), d.doc);
+    const facts = step.traced.flatMap((tr) =>
+      tr.comparators.filter(same(d)).flatMap((c) => c.facts),
+    );
+    if (facts.length > 0) {
+      withFacts.push({ doc: d, label, facts });
+    } else {
+      withoutFacts.push({ doc: d, label });
+    }
+  }
+
   return (
     <ul className="m-0 list-none space-y-0.5 p-0 text-[11px]">
-      {vendorDocs.map((d) => {
-        const facts = step.traced.flatMap((tr) =>
-          tr.comparators.filter(same(d)).flatMap((c) => c.facts),
-        );
-        return (
-          <li key={`${d.doc}/${d.rev}`} data-vendor-doc="" className="text-ink-muted">
-            <span className="font-medium text-ink">
-              {t(`vendorKinds.${d.kind}`)} {d.doc}:
-            </span>{" "}
-            {facts.length > 0 ? (
-              <span className="tabular-nums">
-                {facts.map((f) => `${f.name}: ${f.printed}`).join(", ")}
-              </span>
-            ) : (
-              <span className="inline-block rounded bg-sunken px-1.5 py-0.5 text-[10px] text-ink-muted">
-                {t("noComparators")}
-              </span>
-            )}
-          </li>
-        );
-      })}
+      {withFacts.map(({ doc, label, facts }) => (
+        <li key={`${doc.doc}/${doc.rev}`} data-vendor-doc="" className="text-ink-muted">
+          <span className="font-medium text-ink">{label}:</span>{" "}
+          <span className="tabular-nums">
+            {facts.map((f) => `${f.name}: ${f.printed}`).join(", ")}
+          </span>
+        </li>
+      ))}
+      {withoutFacts.length > 0 && (
+        <li className="text-ink-muted">
+          {withoutFacts.map(({ doc, label }, idx) => (
+            <span key={`${doc.doc}/${doc.rev}`} data-vendor-doc="">
+              {idx > 0 ? " · " : ""}
+              {label}
+            </span>
+          ))}
+          <span>: {t("noComparators")}</span>
+        </li>
+      )}
     </ul>
   );
 }
@@ -133,6 +148,10 @@ export function ProtocolDraftView({
 
   const [activeFilter, setActiveFilter] = useState<DraftFilter>("all");
   const [selectedStepId, setSelectedStepId] = useState<string | null>(initialSelected);
+  const lastSelectedIdRef = useRef<string | null>(initialSelected);
+  useEffect(() => {
+    if (selectedStepId !== null) lastSelectedIdRef.current = selectedStepId;
+  }, [selectedStepId]);
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [pendingStepId, setPendingStepId] = useState<string | null | undefined>(undefined);
 
@@ -199,27 +218,13 @@ export function ProtocolDraftView({
     [selectedStepId, isFormDirty, applySelection],
   );
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (shouldIgnoreRowShortcut(e)) return;
-      if (filteredSteps.length === 0) return;
+  const filteredStepIds = useMemo(() => filteredSteps.map((st) => st.id), [filteredSteps]);
 
-      e.preventDefault();
-      const goingDown = e.key === "j" || e.key === "J";
-      if (selectedIndex === -1) {
-        const first = filteredSteps[0];
-        if (first) requestSelection(first.id);
-        return;
-      }
-      const nextIdx = goingDown
-        ? Math.min(selectedIndex + 1, filteredSteps.length - 1)
-        : Math.max(selectedIndex - 1, 0);
-      const target = filteredSteps[nextIdx];
-      if (target) requestSelection(target.id);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [filteredSteps, selectedIndex, requestSelection]);
+  useTriageKeyboardNav({
+    items: filteredStepIds,
+    selectedId: selectedStepId,
+    onSelect: requestSelection,
+  });
 
   const filterOptions: readonly { id: DraftFilter; label: string; count: number }[] = [
     { id: "all", label: t("filters.all"), count: draft.test_steps.length },
@@ -231,10 +236,10 @@ export function ProtocolDraftView({
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-lg border border-border bg-surface px-4 py-3 text-xs">
-        <div className="flex items-center gap-2 font-semibold text-ink tabular-nums">
-          <FileText className="h-4 w-4 text-accent" aria-hidden="true" />
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+        <div className="flex items-center gap-1.5 font-semibold text-ink tabular-nums">
+          <FileText className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
           <span>
             {t("document", {
               doc: draft.document.doc_id,
@@ -243,7 +248,7 @@ export function ProtocolDraftView({
             })}
           </span>
         </div>
-        <p className="mt-1 mb-0 text-ink-muted">{t("ownSteps")}</p>
+        <p className="m-0 text-ink-muted">{t("ownSteps")}</p>
       </div>
 
       <DecisionNoticeBanner view={decisions} />
@@ -427,7 +432,11 @@ export function ProtocolDraftView({
                                       {t(`types.${f.finding.type}`)}
                                     </div>
                                     {f.finding.label && (
-                                      <div className="text-xs text-ink-muted">{t("notReviewed")}</div>
+                                      <div>
+                                        <EvidenceLabelPill kind="notReviewed">
+                                          {t("notReviewed")}
+                                        </EvidenceLabelPill>
+                                      </div>
                                     )}
                                     {f.proposal && <DecisionStateBadge state={f.proposal.state} />}
                                   </div>
@@ -492,7 +501,11 @@ export function ProtocolDraftView({
                           {t(`types.${f.finding.type}`)}
                         </div>
                         {f.finding.label && (
-                          <div className="text-xs text-ink-muted">{t("notReviewed")}</div>
+                          <div>
+                            <EvidenceLabelPill kind="notReviewed">
+                              {t("notReviewed")}
+                            </EvidenceLabelPill>
+                          </div>
                         )}
                         <p className="m-0 text-ink">{f.finding.detail}</p>
                       </div>
@@ -534,6 +547,15 @@ export function ProtocolDraftView({
         totalSteps={filteredSteps.length}
         dirtyPrompt={pendingStepId !== undefined}
         onClose={() => requestSelection(null)}
+        onCloseAutoFocus={(event) => {
+          const targetId = lastSelectedIdRef.current;
+          if (!targetId) return;
+          const btn = document.getElementById(`draft-step-${targetId}`)?.querySelector("button");
+          if (btn instanceof HTMLElement) {
+            event.preventDefault();
+            btn.focus();
+          }
+        }}
         onPrev={() => {
           if (selectedIndex > 0) {
             const prev = filteredSteps[selectedIndex - 1];

@@ -1,12 +1,13 @@
 "use client";
 
-import { AlertCircle, ChevronDown, Info } from "lucide-react";
+import { AlertCircle, ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
 
 import type { Decision, DecisionCounts, Proposal } from "@/api/client";
 import type { DecisionAccess, DecisionScreen, DecisionView } from "@/components/Decisions";
-import { formatWhen } from "@/components/formatWhen";
+import { DecisionEntry, decisionSummary, wrapLegacyAction } from "@/components/decisionHelpers";
+import { Alert } from "@/components/ui/Alert";
 import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
 import { DecisionStateBadge } from "@/components/ui/StatusBadge";
 import type { DecideActionState } from "@/decisions/actions";
@@ -14,40 +15,6 @@ import type { DecideActionState } from "@/decisions/actions";
 /** The Proposal kinds the decision counts cover: the draft Test Steps of a Protocol started
  * from the Protocol Draft are decided in the Protocol, not counted here. */
 type CountedKind = Exclude<Proposal["kind"], "draft_step" | "draft_criterion">;
-
-type DecisionsT = ReturnType<typeof useTranslations<"decisions">>;
-type MatrixT = ReturnType<typeof useTranslations<"matrix">>;
-
-function decisionSummary(td: DecisionsT, tm: MatrixT, d: Decision): string {
-  const when = formatWhen(td, d.at);
-  if (d.decision === "edited") {
-    if (d.coverage === null) return td("made.editedStep", { name: d.name, when });
-    return td("made.edited", {
-      class: tm(`classes.${d.coverage ?? "none"}`),
-      name: d.name,
-      when,
-    });
-  }
-  return td(`made.${d.decision}`, { name: d.name, when });
-}
-
-function DecisionEntry({ td, tm, d }: { td: DecisionsT; tm: MatrixT; d: Decision }) {
-  return (
-    <div className="space-y-1">
-      <div className="text-xs font-medium text-ink">{decisionSummary(td, tm, d)}</div>
-      {d.reason && <div className="text-xs text-ink-muted italic">{d.reason}</div>}
-    </div>
-  );
-}
-
-function wrapLegacyAction(
-  action: (formData: FormData) => void | Promise<void>,
-): (prevState: DecideActionState, formData: FormData) => Promise<DecideActionState> {
-  return async (_prevState, formData) => {
-    await action(formData);
-    return { ok: true, submittedAt: Date.now() };
-  };
-}
 
 /** Read-only and error banner styled with Tailwind semantic tokens. */
 export function DecisionNoticeBanner({
@@ -63,23 +30,18 @@ export function DecisionNoticeBanner({
   return (
     <div className="space-y-2">
       {view.access.mode === "readOnly" && (
-        <div className="flex items-start gap-2 rounded-lg border border-info-edge bg-info-soft px-3.5 py-2.5 text-xs text-info">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <Alert tone="info">
           <p className="m-0">
             {td(
               `readOnly.${approver && view.access.why === "noRole" ? "approver" : view.access.why}`,
             )}
           </p>
-        </div>
+        </Alert>
       )}
       {view.error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-lg border border-fail-edge bg-fail-soft px-3.5 py-2.5 text-xs text-fail"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <Alert tone="fail" role="alert">
           <p className="m-0">{td(`errors.${view.error}`)}</p>
-        </div>
+        </Alert>
       )}
     </div>
   );
