@@ -96,22 +96,34 @@ function unforwarded(
 test("every namespace a client component under (home) uses reaches the browser", () => {
   expect(
     unforwarded(SRC, join(SRC, "app", "(home)"), rootClientNamespaces(), [
+      "app/(home)/page.tsx",
       "app/(home)/audit/",
       "app/(home)/equipment/",
       "components/AuditView.tsx",
       "components/AuditDetail.tsx",
       "components/AuditDetailDrawer.tsx",
       "components/DraftUploadView.tsx",
+      "components/EquipmentRegistryView.tsx",
+      "components/EquipmentVaultView.tsx",
     ]),
   ).toEqual([]);
 });
 
-test("audit, upload, and run routes forward every namespace their client components use", () => {
+test("audit, equipment, vault, upload, and run routes forward every namespace their client components use", () => {
   expect(
     unforwarded(SRC, join(SRC, "app", "(home)", "audit"), [...ROOT_CLIENT_NAMESPACES, "audit"]),
   ).toEqual([]);
   expect(
-    unforwarded(SRC, join(SRC, "app", "(home)", "equipment"), [...ROOT_CLIENT_NAMESPACES, "upload"]),
+    unforwarded(SRC, join(SRC, "app", "(home)", "page.tsx"), [...ROOT_CLIENT_NAMESPACES, "equipment"]),
+  ).toEqual([]);
+  expect(
+    unforwarded(SRC, join(SRC, "app", "(home)", "equipment"), [
+      ...ROOT_CLIENT_NAMESPACES,
+      "equipment",
+      "upload",
+      "vault",
+      "decisions",
+    ]),
   ).toEqual([]);
   expect(
     unforwarded(SRC, join(SRC, "app", "(run)", "runs", "[runId]", "layout.tsx"), ROOT_CLIENT_NAMESPACES),

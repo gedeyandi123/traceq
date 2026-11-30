@@ -13,37 +13,48 @@ function renderNav() {
   render(
     <HomeNavLinks
       ariaLabel="Navigasi utama"
-      runsLabel="Daftar Run"
       equipmentLabel="Daftar Equipment"
+      runsLabel="Riwayat Analisis"
       auditLabel="Audit Trail"
     />,
   );
   return within(screen.getByRole("navigation", { name: "Navigasi utama" }));
 }
 
-test("marks Daftar Run active only on exact root path", () => {
+test("marks Daftar Equipment active on / and nested /equipment/* routes", () => {
   mockPathname = "/";
   const nav = renderNav();
-  const runs = nav.getByRole("link", { name: "Daftar Run" });
   const equipment = nav.getByRole("link", { name: "Daftar Equipment" });
+  const runs = nav.getByRole("link", { name: "Riwayat Analisis" });
   const audit = nav.getByRole("link", { name: "Audit Trail" });
 
-  expect(runs.getAttribute("aria-current")).toBe("page");
-  expect(runs.className).toContain("bg-accent-soft");
-  expect(runs.className).toContain("text-accent");
-  expect(equipment.getAttribute("aria-current")).toBeNull();
+  expect(equipment.getAttribute("aria-current")).toBe("page");
+  expect(equipment.className).toContain("bg-accent-soft");
+  expect(equipment.className).toContain("text-accent");
+  expect(runs.getAttribute("aria-current")).toBeNull();
   expect(audit.getAttribute("aria-current")).toBeNull();
 });
 
-test("marks Daftar Equipment active on /equipment and nested /equipment/[equipment]/upload", () => {
-  mockPathname = "/equipment/TP-201/upload";
+test("marks Daftar Equipment active on /equipment and /equipment/[equipment]/documents", () => {
+  mockPathname = "/equipment/TP-201/documents";
   const nav = renderNav();
   const equipment = nav.getByRole("link", { name: "Daftar Equipment" });
-  const runs = nav.getByRole("link", { name: "Daftar Run" });
+  const runs = nav.getByRole("link", { name: "Riwayat Analisis" });
 
   expect(equipment.getAttribute("aria-current")).toBe("page");
   expect(equipment.className).toContain("bg-accent-soft");
   expect(runs.getAttribute("aria-current")).toBeNull();
+});
+
+test("marks Riwayat Analisis active on /runs", () => {
+  mockPathname = "/runs";
+  const nav = renderNav();
+  const runs = nav.getByRole("link", { name: "Riwayat Analisis" });
+  const equipment = nav.getByRole("link", { name: "Daftar Equipment" });
+
+  expect(runs.getAttribute("aria-current")).toBe("page");
+  expect(runs.className).toContain("bg-accent-soft");
+  expect(equipment.getAttribute("aria-current")).toBeNull();
 });
 
 test("marks Audit Trail active on /audit and leaves all inactive on /signin", () => {
@@ -51,8 +62,8 @@ test("marks Audit Trail active on /audit and leaves all inactive on /signin", ()
   const { unmount } = render(
     <HomeNavLinks
       ariaLabel="Navigasi utama"
-      runsLabel="Daftar Run"
       equipmentLabel="Daftar Equipment"
+      runsLabel="Riwayat Analisis"
       auditLabel="Audit Trail"
     />,
   );

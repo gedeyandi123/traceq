@@ -6,7 +6,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { HomeNavLinks } from "@/components/HomeNavLinks";
 import { SessionBar } from "@/components/SessionBar";
 
-/** Compact entry layout for `/`, `/equipment`, `/audit`, and `/signin` (zero double header with `(run)`). */
+/** Compact entry layout for `/`, `/runs`, `/equipment`, `/audit`, and `/signin` (zero double header with `(run)`). */
 export default async function HomeLayout({ children }: { children: ReactNode }) {
   const t = await getTranslations("app");
   const nav = await getTranslations("homeNav");
@@ -28,8 +28,8 @@ export default async function HomeLayout({ children }: { children: ReactNode }) 
           </div>
           <HomeNavLinks
             ariaLabel={nav("ariaLabel")}
-            runsLabel={nav("runs")}
             equipmentLabel={nav("equipment")}
+            runsLabel={nav("runs")}
             auditLabel={nav("audit")}
             className="order-3 flex w-full items-center gap-1 border-t border-border bg-surface px-4 py-1.5 sm:order-2 sm:mr-auto sm:w-auto sm:border-t-0 sm:border-l sm:bg-transparent sm:px-0 sm:py-0 sm:pl-3"
           />

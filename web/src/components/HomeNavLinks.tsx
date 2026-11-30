@@ -4,34 +4,36 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 type HomeNavItem = {
-  href: "/" | "/equipment" | "/audit";
+  href: "/" | "/runs" | "/audit";
   label: string;
 };
 
 function isActivePath(pathname: string | null, href: HomeNavItem["href"]): boolean {
   if (!pathname) return false;
-  if (href === "/") return pathname === "/";
+  if (href === "/") {
+    return pathname === "/" || pathname === "/equipment" || pathname.startsWith("/equipment/");
+  }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 /** Thin client island for `(home)` navigation links with `aria-current="page"` highlighting. */
 export function HomeNavLinks({
   ariaLabel,
-  runsLabel,
   equipmentLabel,
+  runsLabel,
   auditLabel,
   className,
 }: {
   ariaLabel: string;
-  runsLabel: string;
   equipmentLabel: string;
+  runsLabel: string;
   auditLabel: string;
   className?: string;
 }) {
   const pathname = usePathname();
   const items: HomeNavItem[] = [
-    { href: "/", label: runsLabel },
-    { href: "/equipment", label: equipmentLabel },
+    { href: "/", label: equipmentLabel },
+    { href: "/runs", label: runsLabel },
     { href: "/audit", label: auditLabel },
   ];
 

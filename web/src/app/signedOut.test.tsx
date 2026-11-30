@@ -24,10 +24,11 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 
-import RunsPage from "./(home)/page";
 import UploadPage from "./(home)/equipment/[equipment]/upload/page";
+import RunsPage from "./(home)/runs/page";
 import RunWorkspaceLayout from "./(run)/runs/[runId]/layout";
 
 describe("signed out", () => {
@@ -50,7 +51,7 @@ describe("signed out", () => {
     expect(get).not.toHaveBeenCalled();
   });
 
-  it("the home list asks to sign in instead of saying the API is down", async () => {
+  it("the /runs list asks to sign in instead of saying the API is down", async () => {
     render(await RunsPage());
     expect(screen.getByText(messages.runs.signedOutTitle)).toBeTruthy();
     expect(screen.queryByText(messages.runs.unavailableTitle)).toBeNull();

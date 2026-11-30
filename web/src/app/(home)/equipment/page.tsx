@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations } from "next-intl/server";
 
 import { isOidcMode } from "@/auth/oidc";
+import { currentSession } from "@/auth/session";
 import { EquipmentRegistryView } from "@/components/EquipmentRegistryView";
 import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
 import { EmptyState, PageHeader } from "@/components/ui/ui";
-import { fetchEquipmentList } from "@/runs/fetchers";
+import { pickClientMessages, ROOT_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
+import { LOCALE } from "@/i18n/request";
+import { fetchDemoPresets, fetchEquipmentList } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
 
@@ -16,28 +20,59 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** Equipment Registry (`/equipment`, Step 7). */
 export default async function EquipmentPage() {
-  const t = await getTranslations("equipment");
-  const signin = await getTranslations("signin");
+  const [t, signin, allMessages, session] = await Promise.all([
+    getTranslations("equipment"),
+    getTranslations("signin"),
+    getMessages(),
+    currentSession(),
+  ]);
   const oidcMode = isOidcMode();
-  const res = await fetchEquipmentList();
 
-  return (
-    <div className="space-y-5">
-      <PageHeader title={t("title")} lead={t("lead")} />
-
-      {res.kind === "unauthorized" && (
+  if (session === null) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title={t("title")} lead={t("lead")} size="home" />
         <SignedOutAlert
           message={oidcMode ? t("signedOutBannerOidc") : t("signedOutBanner")}
           signInHref="/signin?next=/equipment"
           signInLabel={oidcMode ? signin("linkOidc") : signin("link")}
         />
+      </div>
+    );
+  }
+
+  const [res, demoPreset] = await Promise.all([fetchEquipmentList(), fetchDemoPresets()]);
+  const clientMessages = pickClientMessages(allMessages, [...ROOT_CLIENT_NAMESPACES, "equipment"]);
+
+  return (
+    <div className="space-y-5">
+      {res.kind === "unauthorized" && (
+        <>
+          <PageHeader title={t("title")} lead={t("lead")} size="home" />
+          <SignedOutAlert
+            message={oidcMode ? t("signedOutBannerOidc") : t("signedOutBanner")}
+            signInHref="/signin?next=/equipment"
+            signInLabel={oidcMode ? signin("linkOidc") : signin("link")}
+          />
+        </>
       )}
 
       {res.kind === "unavailable" && (
-        <EmptyState title={t("unavailableTitle")}>{t("unavailable")}</EmptyState>
+        <>
+          <PageHeader title={t("title")} lead={t("lead")} size="home" />
+          <EmptyState title={t("unavailableTitle")}>{t("unavailable")}</EmptyState>
+        </>
       )}
 
-      {res.kind === "ok" && <EquipmentRegistryView items={res.data} />}
+      {res.kind === "ok" && (
+        <NextIntlClientProvider locale={LOCALE} messages={clientMessages}>
+          <EquipmentRegistryView
+            items={res.data}
+            mayDecide={session.mayDecide}
+            demoPreset={demoPreset}
+          />
+        </NextIntlClientProvider>
+      )}
     </div>
   );
 }

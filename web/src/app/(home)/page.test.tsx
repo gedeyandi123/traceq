@@ -9,6 +9,7 @@ vi.mock("next-intl/server", () => ({
     const table = (messages as unknown as Record<string, Record<string, unknown>>)[namespace] ?? {};
     return (key: string) => String(table[key] ?? key);
   },
+  getMessages: async () => messages,
 }));
 
 vi.mock("@/auth/session", () => ({
@@ -20,9 +21,28 @@ vi.mock("@/api/client", () => ({
   api: { GET: vi.fn() },
 }));
 
-import RunsPage from "./page";
+vi.mock("@/i18n/request", () => ({ LOCALE: "id" }));
 
-test("signed-out home page renders only one sign-in prompt without duplicate banner (A3-M1)", async () => {
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+
+import HomePage from "./page";
+import RunsPage from "./runs/page";
+
+test("signed-out home page (/) renders Equipment Registry sign-in prompt without N+1 API calls", async () => {
+  const element = await HomePage();
+  render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      {element}
+    </NextIntlClientProvider>,
+  );
+
+  expect(screen.getByText(messages.equipment.signedOutBanner)).toBeDefined();
+  expect(screen.getAllByRole("link", { name: messages.signin.link })).toHaveLength(1);
+});
+
+test("signed-out /runs page renders only one sign-in prompt without duplicate banner", async () => {
   const element = await RunsPage();
   render(
     <NextIntlClientProvider locale="id" messages={messages}>
