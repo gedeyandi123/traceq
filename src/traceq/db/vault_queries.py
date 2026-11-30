@@ -465,6 +465,7 @@ def newer_run_or_open_job_for_equipment(
                     .where(
                         _IMPORTED_RUNS.c.equipment == equipment,
                         _IMPORTED_RUNS.c.run_id != run_id,
+                        func.jsonb_array_length(_IMPORTED_RUNS.c.documents) > 0,
                         or_(
                             _REVIEW_ROUNDS.c.round_number > int(target_round),
                             _IMPORTED_RUNS.c.imported_at > target["imported_at"],
@@ -486,6 +487,7 @@ def newer_run_or_open_job_for_equipment(
                     .where(
                         _IMPORTED_RUNS.c.equipment == equipment,
                         _IMPORTED_RUNS.c.run_id != run_id,
+                        func.jsonb_array_length(_IMPORTED_RUNS.c.documents) > 0,
                         or_(
                             _IMPORTED_RUNS.c.imported_at > target["imported_at"],
                             (

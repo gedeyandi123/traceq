@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import socket
 import subprocess
 import sys
@@ -13,20 +12,53 @@ from pathlib import Path
 
 import httpx
 import pytest
+import typst
 from conftest import ADMIN_URL, Databases, DemoIssuer
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from test_proposals_api import bearer, token
 
+from traceq.ai import Response
 from traceq.app.api import create_app
 from traceq.app.demo import DemoSettings, bring_up, serve_args
 from traceq.identity import IdentitySettings
+from traceq.runs.run import run as run_pipeline
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST_CORPUS = ROOT / "dist" / "t0-2026-06-01"
 DIST_PACKAGE = ROOT / "dist" / "TP-201-OQ-draft"
 R10 = ROOT / "recordings" / "haiku-r10"
 PACKAGE_RUN_R3 = ROOT / "recordings" / "haiku-oq-draft-r3"
+
+
+def _synthetic_pdf(text_body: str) -> bytes:
+    src = f"#set page(width: 400pt, height: 400pt)\n{text_body}\n"
+    return typst.compile(src.encode("utf-8"))
+
+
+class _StubLLM:
+    model = "claude-haiku-5-5"
+
+    def complete(self, requests: object) -> list[Response]:
+        out: list[Response] = []
+        for req in requests:  # type: ignore[attr-defined]
+            pname = req.prompt.name
+            if pname == "segment":
+                payload: dict[str, object] = {"requirements": []}
+            elif pname == "ai_review":
+                payload = {"findings": []}
+            elif pname == "link":
+                payload = {
+                    "steps": [],
+                    "rows": [],
+                    "site_only": True,
+                    "transport_sensitive": False,
+                    "area": None,
+                }
+            else:
+                payload = {}
+            out.append(Response(json.dumps(payload), self.model, 100, 20))
+        return out
 
 
 def _free_port() -> int:
@@ -71,10 +103,10 @@ def test_demo_script_exposes_empty_flag_and_serve_args_configure_presets(tmp_pat
     settings = DemoSettings(
         corpus=tmp_path / "corpus",
         equipment="TP-201",
-        recordings=R10,
+        recordings=tmp_path / "recordings",
         uploads=tmp_path / "uploads",
-        review_package=DIST_PACKAGE,
-        package_recordings=PACKAGE_RUN_R3,
+        review_package=tmp_path / "pkg",
+        package_recordings=tmp_path / "pkg-rec",
         empty=True,
     )
     args = serve_args(settings)
@@ -109,30 +141,116 @@ def test_demo_preset_routes_return_404_when_disabled(
 def test_demo_empty_boots_with_zero_equipment_and_replays_presets_at_zero_usd(
     demo_database: str, tmp_path: Path
 ) -> None:
-    # Build a self-contained TP-201-only corpus copy + package copy so bytes match 100%
+    import hashlib
+
+    # Build a self-contained synthetic corpus + package + recordings in tmp_path (no dist/ needed)
     corpus_copy = tmp_path / "corpus"
-    corpus_copy.mkdir()
-    raw_manifest = json.loads((DIST_CORPUS / "manifest.json").read_text(encoding="utf-8"))
-    for d in raw_manifest["documents"]:
-        if d["equipment"] == "TP-201":
-            dest = corpus_copy / d["path"]
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(DIST_CORPUS / d["path"], dest)
-    shutil.copy2(DIST_CORPUS / "manifest.json", corpus_copy / "manifest.json")
+    eq_dir = corpus_copy / "TP-201"
+    eq_dir.mkdir(parents=True)
+    urs_bytes = _synthetic_pdf(
+        "= User Requirement Specification\n"
+        "URS-TP201-001: Temperature shall remain between 2.0 and 8.0 C."
+    )
+    ds_bytes = _synthetic_pdf("= Datasheet\nOperating temperature range: 2.0 to 8.0 C.")
+    (eq_dir / "URS-TP201_rev0.pdf").write_bytes(urs_bytes)
+    (eq_dir / "DS-TP201_rev0.pdf").write_bytes(ds_bytes)
+    corpus_manifest = {
+        "version": "0.2.0",
+        "equipment": ["TP-201"],
+        "documents": [
+            {
+                "path": "TP-201/URS-TP201_rev0.pdf",
+                "equipment": "TP-201",
+                "doc_id": "URS-TP201",
+                "rev": 0,
+                "type": "urs",
+                "language": "id",
+                "format": "born_digital",
+                "pages": 1,
+                "bytes": len(urs_bytes),
+                "sha256": hashlib.sha256(urs_bytes).hexdigest(),
+            },
+            {
+                "path": "TP-201/DS-TP201_rev0.pdf",
+                "equipment": "TP-201",
+                "doc_id": "DS-TP201",
+                "rev": 0,
+                "type": "datasheet",
+                "language": "en",
+                "format": "born_digital",
+                "pages": 1,
+                "bytes": len(ds_bytes),
+                "sha256": hashlib.sha256(ds_bytes).hexdigest(),
+            },
+        ],
+    }
+    (corpus_copy / "manifest.json").write_text(json.dumps(corpus_manifest), encoding="utf-8")
+
+    rec_dir = tmp_path / "recordings"
+    rec_dir.mkdir()
+    warm_runs = tmp_path / "warm-runs"
+    warm_runs.mkdir()
+    run_pipeline(
+        corpus_copy,
+        warm_runs,
+        rec_dir,
+        "claude-haiku-5-5",
+        equipment="TP-201",
+        live=_StubLLM(),  # type: ignore[arg-type]
+    )
+
+    pkg_dir = tmp_path / "pkg"
+    pkg_dir.mkdir()
+    draft_bytes = _synthetic_pdf("= OQ Protocol Draft\nOQ-01: Verify temperature 2.0-8.0 C.")
+    (pkg_dir / "OQ-TP201_rev0.pdf").write_bytes(draft_bytes)
+    (pkg_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "dataset": "traceq-review-package",
+                "package": "TP-201-OQ-draft",
+                "version": "0.2.0",
+                "equipment": "TP-201",
+                "corpus": {
+                    "release": "corpus-v0.2.0",
+                    "version": "0.2.0",
+                    "manifest_sha256": hashlib.sha256(
+                        (corpus_copy / "manifest.json").read_bytes()
+                    ).hexdigest(),
+                },
+                "documents": [
+                    {
+                        "path": "OQ-TP201_rev0.pdf",
+                        "doc_id": "OQ-TP201",
+                        "rev": 0,
+                        "type": "oq_protocol",
+                        "status": "Draft",
+                        "language": "id",
+                        "format": "born_digital",
+                        "pages": 1,
+                        "bytes": len(draft_bytes),
+                        "sha256": hashlib.sha256(draft_bytes).hexdigest(),
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    pkg_rec = tmp_path / "pkg-recordings"
+    pkg_rec.mkdir()
 
     ready = tmp_path / "ready.json"
     settings = DemoSettings(
         corpus=corpus_copy,
         equipment="TP-201",
-        recordings=R10,
+        recordings=rec_dir,
         runs=tmp_path / "runs",
         uploads=tmp_path / "uploads",
         database=demo_database,
         issuer_port=_free_port(),
         api_port=_free_port(),
         compose=False,
-        review_package=DIST_PACKAGE,
-        package_recordings=PACKAGE_RUN_R3,
+        review_package=pkg_dir,
+        package_recordings=pkg_rec,
         empty=True,
         ready_file=ready,
     )
@@ -156,8 +274,8 @@ def test_demo_empty_boots_with_zero_equipment_and_replays_presets_at_zero_usd(
         pdata = presets.json()
         assert pdata["enabled"] is True
         assert pdata["equipment"] == "TP-201"
-        assert pdata["corpus_document_count"] == 16
-        assert pdata["draft_revisions"] == [0] or 0 in pdata["draft_revisions"]
+        assert pdata["corpus_document_count"] == 2
+        assert pdata["draft_revisions"] == [0]
 
         assert (
             httpx.post(
@@ -173,7 +291,7 @@ def test_demo_empty_boots_with_zero_equipment_and_replays_presets_at_zero_usd(
         assert loaded.status_code == 200, loaded.text
         vbody = loaded.json()
         assert vbody["equipment"] == "TP-201"
-        assert len(vbody["documents"]) == 15
+        assert len(vbody["documents"]) == 2
         assert vbody["has_urs"] is True
         assert vbody["replays_at_zero_usd"] is True
 
@@ -182,7 +300,7 @@ def test_demo_empty_boots_with_zero_equipment_and_replays_presets_at_zero_usd(
             f"{demo.api_url}/demo/presets/TP-201/load-vault", headers=headers, timeout=15
         )
         assert loaded_again.status_code == 200
-        assert len(loaded_again.json()["documents"]) == 15
+        assert len(loaded_again.json()["documents"]) == 2
 
         # 4. Run Vault Analysis ($0 replay via live background worker!)
         an_resp = httpx.post(
