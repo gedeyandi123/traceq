@@ -83,7 +83,8 @@ test("a Protocol in Draft status shows its status, history tab and one row per r
   const user = userEvent.setup();
   renderPage(protocolView());
   expect(screen.getByRole("heading", { name: "Status protokol 7" })).toBeDefined();
-  expect(screen.getByText("Draft")).toBeDefined();
+  expect(screen.getByText("Sedang Disusun")).toBeDefined();
+  expect(screen.getByTestId("protocol-source-badge").textContent).toBe("Sumber: Disusun dari Matriks");
   expect(
     screen.getByText("5 baris: 2 masih memblokir, 1 referensi vendor, 3 baris langkah uji"),
   ).toBeDefined();
@@ -557,7 +558,7 @@ test("protocol PDF download link is absent when protocol is draft, submitted, or
 test("a returned Protocol reads live again and lists its earlier copy with the reason", async () => {
   const user = userEvent.setup();
   renderForApprover(returned);
-  expect(screen.getByText("Draft")).toBeDefined();
+  expect(screen.getByText("Sedang Disusun")).toBeDefined();
   expect(screen.getByRole("region", { name: "Baris protokol" })).toBeDefined();
   expect(screen.queryByRole("button", { name: "Setujui protokol" })).toBeNull();
 
@@ -841,4 +842,14 @@ test("WriteForm prefills exclusive_range and tolerance completely for exact roun
     tolerance_unit: "%",
     unit: "V",
   });
+});
+
+test("stale_reference_run error renders dedicated Indonesian alert and StartForm links to Pra-Tinjauan Draf when no draft is attached", () => {
+  const { unmount } = renderPage(protocolView(), decider, "stale_reference_run");
+  expect(screen.getByRole("alert").textContent).toMatch(/analisis run yang lebih baru/);
+  unmount();
+
+  renderPage(null, decider);
+  const link = screen.getByRole("link", { name: /Unggah di Pra-Tinjauan Draf/i });
+  expect(link.getAttribute("href")).toBe(`/runs/${encodeURIComponent(RUN_ID)}/draft`);
 });

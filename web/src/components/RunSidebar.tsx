@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   FileSearch,
   FileWarning,
+  FolderOpen,
   Layers,
   PanelLeftClose,
   PanelLeftOpen,
@@ -44,6 +45,7 @@ const EXECUTION_PILL_STYLE: Record<ExecutionView["status"], string> = {
 };
 
 export type RunNavKey =
+  | "documents"
   | "matrix"
   | "findings"
   | "draft"
@@ -81,6 +83,7 @@ type NavItem = {
   label: string;
   icon: typeof Table2;
   badge?: number;
+  draftOptional?: boolean;
   roundBadge?: { roundNumber: number; status: RoundStatus } | null;
   protocolStatus?: ProtocolView["status"] | null;
   executionStatus?: ExecutionView["status"] | null;
@@ -107,6 +110,12 @@ function SidebarNavList({
   const base = `/runs/${encodeURIComponent(run.run_id)}`;
 
   const workflowItems: NavItem[] = [
+    {
+      key: "documents",
+      href: `/equipment/${encodeURIComponent(run.equipment)}/documents`,
+      label: t("documents"),
+      icon: FolderOpen,
+    },
     { key: "matrix", href: base, label: t("matrixTriage"), icon: Table2, badge: badges?.matrix },
     {
       key: "findings",
@@ -115,17 +124,14 @@ function SidebarNavList({
       icon: FileWarning,
       badge: badges?.findings,
     },
-    ...(run.review_package
-      ? [
-          {
-            key: "draft" as const,
-            href: `${base}/draft`,
-            label: t("draft"),
-            icon: FileSearch,
-            badge: badges?.draft,
-          },
-        ]
-      : []),
+    {
+      key: "draft",
+      href: `${base}/draft`,
+      label: t("draft"),
+      icon: FileSearch,
+      badge: run.review_package ? badges?.draft : undefined,
+      draftOptional: !run.review_package,
+    },
     {
       key: "rounds",
       href: `${base}/rounds`,
@@ -174,6 +180,9 @@ function SidebarNavList({
     const protocolLabel = item.protocolStatus
       ? ui(`protocolStatuses.${item.protocolStatus}`)
       : undefined;
+    const protocolFullLabel = item.protocolStatus
+      ? ui(`protocolStatusesFull.${item.protocolStatus}`)
+      : undefined;
     const executionFullLabel = item.executionStatus
       ? ui(`executionStatuses.${item.executionStatus}`)
       : undefined;
@@ -185,8 +194,9 @@ function SidebarNavList({
       : undefined;
 
     const statusParts: string[] = [];
+    if (item.draftOptional) statusParts.push(ui("optionalPill"));
     if (roundFullLabel) statusParts.push(roundFullLabel);
-    if (protocolLabel) statusParts.push(protocolLabel);
+    if (protocolFullLabel) statusParts.push(protocolFullLabel);
     if (executionFullLabel) statusParts.push(executionFullLabel);
     if (openDeviationsLabel) statusParts.push(openDeviationsLabel);
 
@@ -241,6 +251,15 @@ function SidebarNavList({
             {item.badge}
           </span>
         )}
+        {!collapsed && item.draftOptional && (
+          <span
+            title={t("draftOptionalTitle")}
+            aria-label={t("draftOptionalTitle")}
+            className="inline-flex shrink-0 items-center rounded-full border border-border-strong bg-sunken px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-muted"
+          >
+            {ui("optionalPill")}
+          </span>
+        )}
         {!collapsed && item.roundBadge && (
           <span
             title={roundFullLabel}
@@ -252,8 +271,8 @@ function SidebarNavList({
         )}
         {!collapsed && item.protocolStatus && (
           <span
-            title={protocolLabel}
-            aria-label={protocolLabel}
+            title={protocolFullLabel}
+            aria-label={protocolFullLabel}
             className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${PROTOCOL_PILL_STYLE[item.protocolStatus]}`}
           >
             {protocolLabel}

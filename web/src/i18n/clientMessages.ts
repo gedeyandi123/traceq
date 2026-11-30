@@ -16,10 +16,10 @@ export const RUN_ROUTE_CLIENT_NAMESPACES = {
   findings: ["findings", "decisions", "matrix"],
   leftOut: ["leftOut"],
   eval: ["eval"],
-  draft: ["draft", "decisions", "matrix"],
+  draft: ["draft", "decisions", "matrix", "upload"],
   protocol: ["protocol", "decisions", "draft", "matrix", "signature"],
   execution: ["execution", "decisions", "draft", "matrix", "protocol", "signature"],
-  rounds: ["rounds", "decisions", "draft", "protocol", "signature"],
+  rounds: ["rounds", "decisions", "draft", "protocol", "signature", "upload"],
   report: ["report", "decisions", "execution", "protocol", "signature"],
 } as const satisfies Record<string, readonly string[]>;
 

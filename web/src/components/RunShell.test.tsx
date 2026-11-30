@@ -66,15 +66,17 @@ function renderShell(
   return { signOutAction };
 }
 
-test("renders unnumbered workflow & audit links, omitting Draf protokol when review_package is absent", () => {
+test("renders unnumbered workflow & audit links, including Dokumen Acuan and optional Pra-Tinjauan Draf when review_package is absent", () => {
   mockSegment = null;
-  renderShell({ badges: { matrix: 5, findings: 0 } });
+  renderShell({ badges: { matrix: 5, findings: 0 }, protocolStatus: "draft" });
 
   const nav = screen.getByRole("navigation", { name: "Layar run" });
   const links = within(nav).getAllByRole("link");
   expect(links.map((a) => a.getAttribute("href"))).toEqual([
+    "/equipment/TP-201/documents",
     "/runs/r7%20TP%2F201",
     "/runs/r7%20TP%2F201/findings",
+    "/runs/r7%20TP%2F201/draft",
     "/runs/r7%20TP%2F201/rounds",
     "/runs/r7%20TP%2F201/protocol",
     "/runs/r7%20TP%2F201/execution",
@@ -83,14 +85,20 @@ test("renders unnumbered workflow & audit links, omitting Draf protokol when rev
     "/runs/r7%20TP%2F201/eval",
     "/audit",
   ]);
-  expect(links[0]?.getAttribute("aria-current")).toBe("page");
+  expect(links[1]?.getAttribute("aria-current")).toBe("page");
   expect(within(nav).getByRole("link", { name: /Matriks & triase/i }).textContent).toContain("5");
+  const draftLink = within(nav).getByRole("link", { name: /Pra-Tinjauan Draf/i });
+  expect(within(draftLink).getByText("Opsional").getAttribute("title")).toBe(
+    "Pra-Tinjauan Draf (Opsional — belum diunggah)",
+  );
+  const protocolLink = within(nav).getByRole("link", { name: /Protokol Kualifikasi/i });
+  expect(within(protocolLink).getByText("Disusun").getAttribute("title")).toBe("Sedang Disusun");
   expect(within(nav).getByRole("link", { name: /Eksekusi & deviasi/i }).getAttribute("href")).toBe(
     "/runs/r7%20TP%2F201/execution",
   );
 });
 
-test("includes Draf protokol and review_package metadata when review_package is present", () => {
+test("includes Pra-Tinjauan Draf badge and review_package metadata when review_package is present", () => {
   mockSegment = "draft";
   renderShell({
     run: {
@@ -101,10 +109,11 @@ test("includes Draf protokol and review_package metadata when review_package is 
   });
 
   const nav = screen.getByRole("navigation", { name: "Layar run" });
-  const draftLink = within(nav).getByRole("link", { name: /Draf protokol/ });
+  const draftLink = within(nav).getByRole("link", { name: /Pra-Tinjauan Draf/ });
   expect(draftLink.getAttribute("href")).toBe("/runs/r7%20TP%2F201/draft");
   expect(draftLink.getAttribute("aria-current")).toBe("page");
   expect(draftLink.textContent).toContain("3");
+  expect(within(draftLink).queryByText("Opsional")).toBeNull();
   expect(screen.getByText("OQ-TP201 rev 0 (TP-201-OQ-draft 0.1.0)")).toBeDefined();
 });
 

@@ -147,8 +147,14 @@ const PROTOCOL_STYLE: Record<
   },
 };
 
-export function ProtocolStatusBadge({ status }: { status: ProtocolStatusBadgeKey }) {
-  const t = useTranslations("ui.protocolStatuses");
+export function ProtocolStatusBadge({
+  status,
+  full = false,
+}: {
+  status: ProtocolStatusBadgeKey;
+  full?: boolean;
+}) {
+  const t = useTranslations(full ? "ui.protocolStatusesFull" : "ui.protocolStatuses");
   const cfg = PROTOCOL_STYLE[status];
   const Icon = cfg.icon;
   return (

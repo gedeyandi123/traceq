@@ -411,3 +411,21 @@ Gladi awal 27 Nov pada `feat/e2e-review-loop` diulang dan dilengkapi pada **28 N
 - **Kriteria kosong.** Pada Protocol dari rev 1, 18 dari 35 langkah uji tidak punya kriteria pada sumbernya; semuanya memblokir sampai disunting satu per satu.
 - **Keganjilan untuk S8.** Pada gladi 27 Nov sempat terjadi penolakan `calibration_due_date` `12/03/2027`, namun tidak terulang pada gladi 28 Nov baik pada jalur tanpa paket maupun jalur draf (`K83`: `URS-TP201-002` = `45 rpm`, `calibration_due_date: 2027-03-12` menghasilkan `201` `pass`). Penyebab insiden 27 Nov belum diketahui. Catatan `"Versi baru protokol ini adalah langkah 6."` pada Protocol Disetujui tetap menjadi pengingat bahwa langkah 6 belum dibangun.
 - **Bug yang ditemukan gladi.** Halaman unggah menampilkan kunci mentah sampai #416 (uji unit tidak menangkapnya; uji baru `web/src/i18n/clientNamespaces.test.ts` kini menjaganya).
+
+---
+
+## 17. Gladi Nol-Data (`scripts/demo.py --empty`) — Alur Lengkap dari Equipment Baru
+
+Mode `--empty` memulai basis data kosong tanpa run maupun Equipment pra-muat, sehingga presenter dapat memeragakan alur lengkap dari pendaftaran Equipment hingga Protokol Hibrida dengan biaya API live `$0` (replay dari rekaman):
+
+```powershell
+uv run python scripts/demo.py dist/t0-2026-06-01 --recordings recordings/haiku-r10 --empty --upload-drafts --package-recordings recordings/haiku-oq-draft-r8
+```
+
+Alur UI dari nol-data (`http://127.0.0.1:3000`):
+
+1. **Daftar Equipment (`/`)**: klik **`+ Daftarkan Equipment`** untuk mendaftarkan Equipment baru secara manual (mis. `EQ-101`), atau klik **`Muat paket contoh sintetis (TP-201)`** (hanya tampil saat `GET /demo/presets` aktif) untuk mengisi Vault `TP-201` dengan dokumen korpus sintetis.
+2. **Vault Dokumen Acuan (`/equipment/[equipment]/documents`)**: unggah URS & dokumen vendor (PDF/XLSX) dengan `doc_id` dan jenis dokumen (`urs`, `datasheet`, `fat`, `sat`, `manual`, `vmp`, `sop`), atau tinjau dokumen contoh yang dimuat; lalu klik **`Jalankan Analisis`**.
+3. **Matriks & Triase (`/runs/[runId]`)**: setelah pekerjaan analisis berstatus `Selesai`, buka run baru; putuskan matriks cakupan dan temuan pra-tinjauan.
+4. **Pra-Tinjauan Draf (`/runs/[runId]/draft`)**: bilah sisi selalu menampilkan **`Pra-Tinjauan Draf`** (`Opsional` sebelum PDF diunggah) serta tautan **`Dokumen Acuan`** di bagian atas alur. Unggah PDF draf eksternal (atau klik **`Muat contoh Draf OQ (Rev 0)`** / **`Rev 1`** saat demo presets aktif), lalu klik **`Buka Hasil Pra-Tinjauan (Run Terbaru)`** untuk berpindah ke `run_id` terbaru.
+5. **Protokol Kualifikasi (`/runs/[runId]/protocol`)**: pilih **`Dari Draf Eksternal yang Ditinjau (Hibrida)`** (lencana sumber **`Sumber: Draf Eksternal Rev {n} (Hibrida)`**) atau **`Susun Baru dari Matriks`** (**`Sumber: Disusun dari Matriks`**); status awal tampil sebagai **`Sedang Disusun`** (`Disusun` di bilah sisi).
