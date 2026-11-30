@@ -1645,7 +1645,9 @@ def test_a_temporary_table_cannot_stand_in_for_the_ledger_check(
         pytest.raises(Exception, match="open upload jobs"),
         transaction(engine(fresh_database.app)) as session,
     ):
-        session.execute(text("CREATE TEMP TABLE upload_jobs (LIKE public.upload_jobs)"))
+        session.execute(
+            text("CREATE TEMP TABLE upload_jobs (LIKE public.upload_jobs INCLUDING DEFAULTS)")
+        )
         session.execute(
             text(
                 "INSERT INTO pg_temp.upload_jobs (id, at, equipment, rev, sha256, size_bytes,"

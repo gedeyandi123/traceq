@@ -958,8 +958,8 @@ export interface paths {
         };
         /**
          * List Equipment
-         * @description Lists every Equipment known from disk runs or database records, with latest round,
-         *     protocol, execution, and qualification report summaries.
+         * @description Lists every Equipment known from registration, disk runs, or database records, with
+         *     latest round, protocol, execution, and qualification report summaries.
          */
         get: operations["listEquipment"];
         put?: never;
@@ -1910,11 +1910,17 @@ export interface components {
         };
         /**
          * EquipmentSummary
-         * @description One Equipment's merged disk + DB lifecycle summary.
+         * @description One Equipment's merged registration, disk run, and DB lifecycle summary.
          */
         EquipmentSummary: {
             /** Equipment */
             equipment: string;
+            /** Name */
+            name?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Notes */
+            notes?: string | null;
             /** Run Count */
             run_count: number;
             latest_run?: components["schemas"]["RunSummary"] | null;

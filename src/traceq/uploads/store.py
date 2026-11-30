@@ -21,6 +21,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy import RowMapping, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from traceq import audit
@@ -62,6 +63,10 @@ class UnknownJob(LookupError):
     """No upload job has this id."""
 
 
+class NotJobOwner(PermissionError):
+    """The upload job belongs to a different user."""
+
+
 class NotCancellable(Exception):
     """The job is already over (``succeeded`` or ``failed``): there is nothing to cancel."""
 
@@ -87,11 +92,12 @@ class Job:
     """Seconds from ``started_at`` to the moment the database answered with this row, on the
     database's own clock (0 for a job that has not started): a deadline is counted from it, so
     the clock of the server running the worker never enters the sum."""
+    job_kind: str = "draft_upload"
 
 
 _COLUMNS = (
-    "id, at, equipment, rev, sha256, size_bytes, pages, status, reserved_usd, cost_usd, run_id,"
-    " message, started_at, finished_at, subject, issuer, name,"
+    "id, at, equipment, rev, job_kind, sha256, size_bytes, pages, status, reserved_usd, cost_usd,"
+    " run_id, message, started_at, finished_at, subject, issuer, name,"
     " COALESCE(EXTRACT(EPOCH FROM (clock_timestamp() - started_at)), 0) AS elapsed_seconds"
 )
 
@@ -114,6 +120,7 @@ def _job(m: RowMapping) -> Job:
         finished_at=m["finished_at"],
         actor=audit.actor_of_row(m),
         elapsed_seconds=float(m["elapsed_seconds"]),
+        job_kind=str(m.get("job_kind") or "draft_upload"),
     )
 
 
@@ -174,12 +181,13 @@ def lock_user(session: Session, actor: audit.Actor) -> None:
 
 
 def already_uploaded(session: Session, equipment: str, sha256: str) -> bool:
-    """Whether a queued, running or finished upload of the Equipment holds these bytes. A
+    """Whether a queued, running or finished draft upload of the Equipment holds these bytes. A
     failed one does not count: its message tells the uploader to upload it again."""
     return (
         session.execute(
             text(
-                "SELECT 1 FROM upload_jobs WHERE equipment = :equipment AND sha256 = :sha"
+                "SELECT 1 FROM upload_jobs WHERE equipment = :equipment"
+                " AND job_kind = 'draft_upload' AND sha256 = :sha"
                 " AND status <> 'failed' LIMIT 1"
             ),
             {"equipment": equipment, "sha": sha256},
@@ -189,9 +197,9 @@ def already_uploaded(session: Session, equipment: str, sha256: str) -> bool:
 
 
 def next_rev(session: Session, equipment: str, registered: int | None) -> int:
-    """The revision the next upload of the Equipment gets: after every upload so far that did
-    not fail and after ``registered``, the highest revision of the draft that imported runs
-    registered (the review rounds' ``document_versions``), whichever way it arrived.
+    """The revision the next draft upload of the Equipment gets: after every draft upload so far
+    that did not fail and after ``registered``, the highest revision of the draft that imported
+    runs registered (the review rounds' ``document_versions``), whichever way it arrived.
 
     A failed upload registered no revision, so when it holds the highest number that number
     is given again (audit C1): replay recordings exist only for the revision the bytes were
@@ -199,7 +207,8 @@ def next_rev(session: Session, equipment: str, registered: int | None) -> int:
     imported by hand counts through ``registered``."""
     queued = session.execute(
         text(
-            "SELECT MAX(rev) FROM upload_jobs WHERE equipment = :equipment AND status <> 'failed'"
+            "SELECT MAX(rev) FROM upload_jobs WHERE equipment = :equipment"
+            " AND job_kind = 'draft_upload' AND status <> 'failed'"
         ),
         {"equipment": equipment},
     ).scalar_one()
@@ -218,6 +227,7 @@ def accept(
     pages: int,
     estimate: Decimal,
     ceiling: Decimal,
+    job_kind: str = "draft_upload",
     max_open_jobs_per_user: int | None = None,
     max_reserved_usd_per_user: Decimal | None = None,
 ) -> Job:
@@ -272,14 +282,16 @@ def accept(
     m = (
         session.execute(
             text(
-                "INSERT INTO upload_jobs (equipment, rev, sha256, size_bytes, pages,"
+                "INSERT INTO upload_jobs (equipment, rev, job_kind, sha256, size_bytes, pages,"
                 " reserved_usd, subject, issuer, name)"
-                " VALUES (:equipment, :rev, :sha, :size, :pages, :e, :subject, :issuer, :name)"
+                " VALUES (:equipment, :rev, :job_kind, :sha, :size, :pages, :e,"
+                " :subject, :issuer, :name)"
                 f" RETURNING {_COLUMNS}"
             ),
             {
                 "equipment": equipment,
                 "rev": rev,
+                "job_kind": job_kind,
                 "sha": sha256,
                 "size": size_bytes,
                 "pages": pages,
@@ -293,10 +305,11 @@ def accept(
         .one()
     )
     job = _job(m)
+    action = "vault analysis queued" if job_kind == "vault_analysis" else "draft uploaded"
     audit.append(
         session,
         actor,
-        "draft uploaded",
+        action,
         "upload_job",
         str(job.id),
         new={
@@ -306,6 +319,7 @@ def accept(
             "size_bytes": size_bytes,
             "pages": pages,
             "reserved_usd": str(estimate),
+            **({"job_kind": job_kind} if job_kind != "draft_upload" else {}),
         },
     )
     return job
@@ -462,6 +476,41 @@ def cancel(
     return ended
 
 
+def cancel_queued_job(session: Session, job_id: int, actor: audit.Actor) -> Job:
+    """Cancels ``actor``'s own ``queued`` upload/analysis job via the ``SECURITY DEFINER``
+    ``cancel_queued_upload`` function (migration 0029), callable by ``traceq_app``."""
+    try:
+        m = (
+            session.execute(
+                text(
+                    "SELECT id, at, equipment, rev, job_kind, sha256, size_bytes, pages,"
+                    " status, reserved_usd, cost_usd, run_id, message, started_at, finished_at,"
+                    " subject, issuer, name, elapsed_seconds"
+                    " FROM cancel_queued_upload(:job_id, :subject, :issuer, :name)"
+                ),
+                {
+                    "job_id": job_id,
+                    "subject": actor.subject,
+                    "issuer": actor.issuer,
+                    "name": actor.name,
+                },
+            )
+            .mappings()
+            .one()
+        )
+    except DBAPIError as e:
+        sqlstate = getattr(e.orig, "sqlstate", None)
+        msg = str(e.orig) if e.orig is not None else str(e)
+        if sqlstate == "P0002":
+            raise UnknownJob(f"no upload has the id {job_id}") from e
+        if sqlstate == "42501":
+            raise NotJobOwner(f"upload {job_id} belongs to another user") from e
+        if sqlstate == "22023":
+            raise NotCancellable(msg) from e
+        raise
+    return _job(m)
+
+
 def reap_queued(session: Session, *, older_than: timedelta = REAP_AFTER) -> list[Job]:
     """Fails the ``queued`` jobs older than ``older_than`` (``UNSERVED_MESSAGE``), for a server
     started with uploads off: nothing in it would run them, and a queued job holds back the
@@ -520,16 +569,23 @@ def get(session: Session, job_id: int) -> Job | None:
     return None if m is None else _job(m)
 
 
-def for_equipment(session: Session, equipment: str, limit: int = LIST_LIMIT) -> list[Job]:
-    """The Equipment's ``limit`` newest uploads, newest revision first (and the newest upload
-    first among those sharing a revision: a failed one and its retry)."""
+def for_equipment(
+    session: Session,
+    equipment: str,
+    limit: int = LIST_LIMIT,
+    *,
+    job_kind: str = "draft_upload",
+) -> list[Job]:
+    """The Equipment's ``limit`` newest uploads of ``job_kind``, newest revision first (and the
+    newest upload first among those sharing a revision: a failed one and its retry)."""
     rows = (
         session.execute(
             text(
-                f"SELECT {_COLUMNS} FROM upload_jobs WHERE equipment = :equipment"
+                f"SELECT {_COLUMNS} FROM upload_jobs"
+                " WHERE equipment = :equipment AND job_kind = :job_kind"
                 " ORDER BY rev DESC, id DESC LIMIT :limit"
             ),
-            {"equipment": equipment, "limit": limit},
+            {"equipment": equipment, "job_kind": job_kind, "limit": limit},
         )
         .mappings()
         .all()
@@ -537,13 +593,16 @@ def for_equipment(session: Session, equipment: str, limit: int = LIST_LIMIT) -> 
     return [_job(m) for m in rows]
 
 
-def count_for_equipment(session: Session, equipment: str) -> int:
-    """How many uploads the Equipment has in all: ``for_equipment`` lists at most ``limit`` of
-    them, so a caller compares the two to tell it was cut."""
+def count_for_equipment(session: Session, equipment: str, *, job_kind: str = "draft_upload") -> int:
+    """How many uploads of ``job_kind`` the Equipment has in all: ``for_equipment`` lists at
+    most ``limit`` of them, so a caller compares the two to tell it was cut."""
     return int(
         session.execute(
-            text("SELECT count(*) FROM upload_jobs WHERE equipment = :equipment"),
-            {"equipment": equipment},
+            text(
+                "SELECT count(*) FROM upload_jobs"
+                " WHERE equipment = :equipment AND job_kind = :job_kind"
+            ),
+            {"equipment": equipment, "job_kind": job_kind},
         ).scalar_one()
     )
 
