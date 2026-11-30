@@ -101,6 +101,9 @@ test("a run that read no draft offers only the old start", () => {
 
 test("the source shows the pinned revision and hash, the latest revision, and the warning that it does not follow", () => {
   render(page(fromDraft));
+  expect(screen.getByTestId("protocol-source-badge").textContent).toBe(
+    "Sumber: Draf Eksternal Rev 0 (Hibrida)",
+  );
   const source = within(screen.getByRole("region", { name: "Sumber: draf protokol" }));
   expect(source.getByTestId("draft-source-line").textContent).toBe(
     `OQ-TP201 rev 0, hash ${"ab".repeat(32)}`,

@@ -48,7 +48,12 @@ function error(status: number): ProtocolError | undefined {
 function draftRevisionError(response: Pick<Response, "status" | "headers">): ProtocolError | undefined {
   if (response.status !== 409) return undefined;
   const code = response.headers.get("x-traceq-conflict");
-  return code === "pinned_behind" || code === "stale_draft" || code === "uploader_approves" ? code : undefined;
+  return code === "pinned_behind" ||
+    code === "stale_draft" ||
+    code === "stale_reference_run" ||
+    code === "uploader_approves"
+    ? code
+    : undefined;
 }
 
 function back(runId: string, failed: ProtocolError | undefined): never {
@@ -74,7 +79,7 @@ export async function startProtocol(form: FormData): Promise<void> {
       headers: await bearerHeaders(),
       body: { from_draft: field(form, "from_draft") === "true" },
     });
-    failed = error(response.status);
+    failed = draftRevisionError(response) ?? error(response.status);
   } catch {
     failed = "failed";
   }

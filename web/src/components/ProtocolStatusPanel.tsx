@@ -40,28 +40,61 @@ export function StartForm({
   centered?: boolean;
 }) {
   if (action === null) return null;
+  const draftHref = `/runs/${encodeURIComponent(runId)}/draft`;
   return (
     <div
-      className={`flex flex-wrap items-start gap-3 ${centered ? "justify-center" : ""}`.trim()}
+      className={`grid gap-3 ${hasDraft ? "md:grid-cols-2" : "md:grid-cols-2"} ${centered ? "mx-auto max-w-3xl text-left" : ""}`.trim()}
     >
-      <form action={action.start}>
-        <input type="hidden" name="run_id" value={runId} />
-        <SubmitButton variant={hasDraft ? "soft" : "primary"}>
-          {t(again ? "startAgain" : "start")}
-        </SubmitButton>
-      </form>
-      {hasDraft && (
+      {hasDraft ? (
         <form
           action={action.start}
-          className={`flex flex-col space-y-1.5 ${centered ? "items-center" : "items-start"}`}
+          className="flex flex-col justify-between gap-3 rounded-lg border border-accent/40 bg-accent-soft/20 p-3.5"
         >
           <input type="hidden" name="run_id" value={runId} />
           <input type="hidden" name="from_draft" value="true" />
-          <SubmitButton variant="primary">{t("draftFlow.start")}</SubmitButton>
-          <DraftLabels t={t} />
-          <p className="m-0 max-w-md text-[11px] text-ink-muted">{t("draftFlow.startNote")}</p>
+          <div className="space-y-1.5">
+            <h3 className="m-0 text-xs font-bold text-ink">{t("startPaths.hybridTitle")}</h3>
+            <p className="m-0 text-xs text-ink-muted">{t("startPaths.hybridDesc")}</p>
+            <DraftLabels t={t} />
+            <p className="m-0 text-[11px] text-ink-muted">{t("draftFlow.startNote")}</p>
+          </div>
+          <div>
+            <SubmitButton variant="primary">{t("draftFlow.start")}</SubmitButton>
+          </div>
         </form>
+      ) : (
+        <div className="flex flex-col justify-between gap-2 rounded-lg border border-dashed border-border-strong bg-sunken/60 p-3.5">
+          <div className="space-y-1">
+            <h3 className="m-0 text-xs font-bold text-ink">{t("startPaths.hybridTitle")}</h3>
+            <p className="m-0 text-xs text-ink-muted">{t("startPaths.noDraftHint")}</p>
+          </div>
+          <div>
+            <Link
+              href={draftHref}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent no-underline hover:text-accent-hover hover:underline"
+            >
+              <span>{t("startPaths.toDraftLink")}</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
       )}
+
+      <form
+        action={action.start}
+        className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-surface p-3.5"
+      >
+        <input type="hidden" name="run_id" value={runId} />
+        <div className="space-y-1">
+          <h3 className="m-0 text-xs font-bold text-ink">{t("startPaths.matrixTitle")}</h3>
+          <p className="m-0 text-xs text-ink-muted">{t("startPaths.matrixDesc")}</p>
+        </div>
+        <div>
+          <SubmitButton variant={hasDraft ? "soft" : "primary"}>
+            {t(again ? "startAgain" : "start")}
+          </SubmitButton>
+        </div>
+      </form>
     </div>
   );
 }
@@ -256,7 +289,19 @@ export function ProtocolStatusPanel({
             <h2 id="protocol-status" className="m-0 text-base font-bold text-ink tabular-nums">
               {t("status", { id: protocol.id })}
             </h2>
-            <ProtocolStatusBadge status={protocol.status} />
+            <ProtocolStatusBadge status={protocol.status} full />
+            <span
+              data-testid="protocol-source-badge"
+              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap tabular-nums ${
+                protocol.source
+                  ? "border-info-edge bg-info-soft text-info"
+                  : "border-border-strong bg-sunken text-ink-muted"
+              }`}
+            >
+              {protocol.source
+                ? t("sourceBadgeHybrid", { rev: protocol.source.rev })
+                : t("sourceBadgeMatrix")}
+            </span>
           </div>
           <p className="m-0 text-xs text-ink-muted tabular-nums">
             {t("startedFrom", { run: protocol.run_id })}
