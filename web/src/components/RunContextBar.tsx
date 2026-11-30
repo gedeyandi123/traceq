@@ -83,7 +83,7 @@ export function RunContextBar({
 
         <nav aria-label={t("breadcrumb")} className="flex min-w-0 items-center gap-1.5 text-xs">
           <Link
-            href="/"
+            href="/runs"
             className="hidden whitespace-nowrap text-ink-muted no-underline hover:text-ink 2xl:inline"
           >
             {t("back")}
