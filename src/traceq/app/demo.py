@@ -73,6 +73,8 @@ class DemoSettings:
     upload_drafts: bool = False
     """Enable replay-only draft uploads at budget 0 using ``package_recordings`` without
     pre-loading a Review Package draft at start."""
+    empty: bool = False
+    """Start with zero Equipment and zero runs; enable multi-equipment Vault & presets."""
     ready_file: Path | None = None
     """Optional path written with JSON readiness metadata once the demo run is imported."""
 
@@ -361,32 +363,38 @@ def bring_up(settings: DemoSettings, log: Callable[[str], None] = lambda _msg: N
     except Exception as e:  # driver, Alembic and SQLAlchemy errors share no base we can name
         raise DemoError(f"could not reset the database: {e}") from e
 
-    log(f"replaying the {settings.equipment} recordings (nothing is sent to an LLM)")
-    if settings.upload_drafts:
-        log(
-            f"uploads on (replay only, budget 0) with {settings.package_recordings};"
-            " no draft pre-loaded"
-        )
-    elif settings.review_package is not None:
-        log(f"Review Package {settings.review_package}: draft loaded, uploads on, replay only")
-    from traceq.ai import MissingRecording
-    from traceq.documents import OcrUnavailable
-    from traceq.runs.run import run
+    if settings.empty:
+        shutil.rmtree(settings.runs, ignore_errors=True)
+        settings.runs.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(settings.uploads, ignore_errors=True)
+        run_id = ""
+    else:
+        log(f"replaying the {settings.equipment} recordings (nothing is sent to an LLM)")
+        if settings.upload_drafts:
+            log(
+                f"uploads on (replay only, budget 0) with {settings.package_recordings};"
+                " no draft pre-loaded"
+            )
+        elif settings.review_package is not None:
+            log(f"Review Package {settings.review_package}: draft loaded, uploads on, replay only")
+        from traceq.ai import MissingRecording
+        from traceq.documents import OcrUnavailable
+        from traceq.runs.run import run
 
-    shutil.rmtree(settings.runs, ignore_errors=True)
-    try:
-        out = run(
-            settings.corpus,
-            settings.runs,
-            settings.recordings,
-            MODEL,
-            equipment=settings.equipment,
-            review_package=settings.review_package,
-            package_recordings=None if settings.upload_drafts else settings.package_recordings,
-        )
-    except (MissingRecording, OcrUnavailable, FileNotFoundError, ValueError) as e:
-        raise DemoError(f"the replay failed: {e}") from e
-    run_id: str = out.metadata["run_id"]
+        shutil.rmtree(settings.runs, ignore_errors=True)
+        try:
+            out = run(
+                settings.corpus,
+                settings.runs,
+                settings.recordings,
+                MODEL,
+                equipment=settings.equipment,
+                review_package=settings.review_package,
+                package_recordings=None if settings.upload_drafts else settings.package_recordings,
+            )
+        except (MissingRecording, OcrUnavailable, FileNotFoundError, ValueError) as e:
+            raise DemoError(f"the replay failed: {e}") from e
+        run_id = out.metadata["run_id"]
 
     if settings.idp == "keycloak":
         issuer_url = settings.keycloak_url.rstrip("/")
@@ -407,7 +415,7 @@ def bring_up(settings: DemoSettings, log: Callable[[str], None] = lambda _msg: N
         if issuer is not None:
             _wait(f"{issuer_url}/demo/personas", "demo issuer", issuer)
         api_env = os.environ.copy()
-        if settings.review_package is not None or settings.upload_drafts:
+        if settings.empty or settings.review_package is not None or settings.upload_drafts:
             api_env["TRACEQ_WORKER_DATABASE_URL"] = app_url.set(
                 username=WORKER_ROLE, password=WORKER_ROLE
             ).render_as_string(hide_password=False)
@@ -424,15 +432,16 @@ def bring_up(settings: DemoSettings, log: Callable[[str], None] = lambda _msg: N
             env=api_env,
         )
         _wait(f"{api_url}/openapi.json", "API", api)
-        log(f"importing {run_id} as {DEMO_PERSONA}")
-        access_token = _demo_import_token(issuer_url, settings.idp, DEMO_PERSONA)
-        imported = httpx.post(
-            f"{api_url}/runs/{run_id}/import",
-            headers={"Authorization": f"Bearer {access_token}"},
-            timeout=60,
-        )
-        if imported.status_code != 200:
-            raise DemoError(f"the import answered {imported.status_code}: {imported.text}")
+        if run_id:
+            log(f"importing {run_id} as {DEMO_PERSONA}")
+            access_token = _demo_import_token(issuer_url, settings.idp, DEMO_PERSONA)
+            imported = httpx.post(
+                f"{api_url}/runs/{run_id}/import",
+                headers={"Authorization": f"Bearer {access_token}"},
+                timeout=60,
+            )
+            if imported.status_code != 200:
+                raise DemoError(f"the import answered {imported.status_code}: {imported.text}")
         if settings.ready_file is not None:
             _write_ready_file(
                 settings.ready_file,
@@ -476,7 +485,20 @@ def serve_args(
     ]
     if settings.review_package is not None:
         args += ["--review-package", str(settings.review_package)]
-    if (
+    if settings.empty:
+        args += [
+            "--uploads",
+            str(settings.uploads),
+            "--recordings",
+            str(settings.recordings),
+            "--package-recordings",
+            str(settings.package_recordings or settings.recordings),
+            "--upload-budget-usd",
+            "0",
+            "--demo-preset-equipment",
+            settings.equipment,
+        ]
+    elif (
         settings.review_package is not None or settings.upload_drafts
     ) and settings.package_recordings is not None:
         args += [

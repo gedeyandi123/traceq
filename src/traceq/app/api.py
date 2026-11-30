@@ -26,6 +26,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import URL, make_url
 
+from traceq.app.demo_presets import create_demo_presets_router
 from traceq.assembly import written
 from traceq.assembly.api import create_router as assembly_router
 from traceq.audit.api import create_router as audit_router
@@ -40,7 +41,7 @@ from traceq.rounds import register_import as register_round_import
 from traceq.runs.api import create_router as runs_router
 from traceq.uploads import UploadSettings, Worker, subprocess_runner
 from traceq.uploads import create_router as uploads_router
-from traceq.uploads.store import blob_path, reap_queued
+from traceq.uploads.store import find_blob, reap_queued
 
 log = logging.getLogger("traceq.app")
 
@@ -101,6 +102,7 @@ def create_app(
     uploads: UploadSettings | None = None,
     run_worker: bool = False,
     review_package: Path | None = None,
+    demo_preset_equipment: str | None = None,
 ) -> FastAPI:
     """``runs``: the directory ``traceq run`` writes run folders into. ``corpus``: the
     released corpus the runs read, for opening a cited page (none: no document route).
@@ -169,12 +171,9 @@ def create_app(
         _run_id: str, doc_id: str, rev: int, expected_sha256: str
     ) -> tuple[bytes, str] | None:
         if uploads is not None:
-            try:
-                path = blob_path(uploads.blobs, expected_sha256)
-            except ValueError:
-                path = None
+            path = find_blob(uploads.blobs, expected_sha256)
             if path is not None and path.is_file():
-                return path.read_bytes(), f"{doc_id}_rev{rev}.pdf"
+                return path.read_bytes(), f"{doc_id}_rev{rev}{path.suffix}"
         if review_package is not None:
             return _resolve_package_document(review_package, doc_id, rev, expected_sha256)
         return None
@@ -198,6 +197,16 @@ def create_app(
     app.include_router(rounds_router(runs, db, principal))
     app.include_router(registry_router(runs, db, principal))
     app.include_router(uploads_router(db, principal, uploads))
+    app.include_router(
+        create_demo_presets_router(
+            db,
+            principal,
+            corpus=corpus,
+            uploads=uploads,
+            review_package=review_package,
+            preset_equipment=demo_preset_equipment,
+        )
+    )
     app.include_router(audit_router(db), dependencies=[Depends(principal)])
 
     @app.exception_handler(RequestValidationError)

@@ -269,6 +269,10 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="released Review Package directory for opening its Protocol Draft PDF",
     )
+    s.add_argument(
+        "--demo-preset-equipment",
+        help="enable transparent demo sample preset routes for this Equipment",
+    )
     u = commands.add_parser("uploads", help="operate on browser uploads")
     uploads_commands = u.add_subparsers(dest="uploads_command", required=True)
     c = uploads_commands.add_parser(
@@ -343,14 +347,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             uploads = None
             if args.uploads is not None:
-                if (
-                    args.corpus is None
-                    or args.upload_equipment is None
-                    or args.package_recordings is None
-                ):
+                if args.corpus is None or args.package_recordings is None:
                     print(
-                        "traceq serve: --uploads needs --corpus, --upload-equipment and"
-                        " --package-recordings",
+                        "traceq serve: --uploads needs --corpus and --package-recordings",
                         file=sys.stderr,
                     )
                     return 2
@@ -384,6 +383,7 @@ def main(argv: list[str] | None = None) -> int:
                 uploads=uploads,
                 run_worker=uploads is not None,
                 review_package=args.review_package,
+                demo_preset_equipment=args.demo_preset_equipment,
             )
         except ValueError as e:
             print(f"traceq serve: {e}", file=sys.stderr)

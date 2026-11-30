@@ -37,7 +37,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     result_path = Path(str(spec["result_path"]))
 
     settings = UploadSettings(
-        equipment=str(s_raw["equipment"]),
+        equipment=None if s_raw.get("equipment") is None else str(s_raw["equipment"]),
         store=Path(str(s_raw["store"])),
         corpus=Path(str(s_raw["corpus"])),
         recordings=Path(str(s_raw["recordings"])),
@@ -51,7 +51,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     job = Job(
         id=int(job_raw["id"]),
         at=datetime.now(UTC),
-        equipment=settings.equipment,
+        equipment=str(job_raw.get("equipment") or settings.equipment or ""),
+        job_kind=str(job_raw.get("job_kind") or "draft_upload"),
         rev=int(job_raw["rev"]),
         sha256=str(job_raw["sha256"]),
         size_bytes=int(job_raw["size_bytes"]),
@@ -80,22 +81,49 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ),
             )
 
-        package = write_package(
-            settings, job, Path(str(spec["pdf"])), Path(str(spec["package_dir"]))
-        )
-        out = run(
-            settings.corpus,
-            Path(str(spec["runs"])),
-            settings.recordings,
-            settings.model,
-            equipment=settings.equipment,
-            live=meter,
-            max_usd=float(job.reserved_usd),
-            review_package=package,
-            package_recordings=live_recordings(settings),
-            package_recordings_reads=(settings.package_recordings,),
-            draft_rev=job.rev,
-        )
+        corpus_dir = Path(str(spec.get("corpus_dir") or settings.corpus))
+        pdf_raw = spec.get("pdf")
+        if pdf_raw is not None:
+            draft_meta = cast(dict[str, Any], spec.get("draft") or {})
+            eff_draft_rev = int(draft_meta.get("rev", job.rev))
+            package = write_package(
+                settings,
+                job,
+                Path(str(pdf_raw)),
+                Path(str(spec["package_dir"])),
+                corpus_dir=corpus_dir,
+                draft_rev=eff_draft_rev,
+                draft_sha256=str(draft_meta.get("sha256", job.sha256)),
+                draft_size_bytes=int(draft_meta.get("size_bytes", job.size_bytes)),
+                draft_pages=int(draft_meta.get("pages", job.pages)),
+            )
+            out = run(
+                corpus_dir,
+                Path(str(spec["runs"])),
+                settings.recordings,
+                settings.model,
+                equipment=job.equipment,
+                live=meter,
+                max_usd=float(job.reserved_usd),
+                review_package=package,
+                package_recordings=live_recordings(settings),
+                package_recordings_reads=(settings.package_recordings,),
+                draft_rev=eff_draft_rev,
+                allow_live_equipment_with_package=bool(
+                    spec.get("allow_live_equipment_with_package", False)
+                ),
+            )
+        else:
+            out = run(
+                corpus_dir,
+                Path(str(spec["runs"])),
+                live_recordings(settings),
+                settings.model,
+                equipment=job.equipment,
+                live=meter,
+                max_usd=float(job.reserved_usd),
+                recordings_reads=(settings.recordings,),
+            )
         write_json_atomic(
             result_path,
             {

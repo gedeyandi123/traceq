@@ -18,23 +18,28 @@ the log, so that two heavy draft reads never overlap.
 
 from __future__ import annotations
 
+import json
 import logging
+import shutil
+import tempfile
 import threading
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
+from typing import Any, cast
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, select, text
 
 from traceq.ai import BudgetExceeded, MissingRecording
 from traceq.db import transaction
+from traceq.db.vault_queries import VAULT_DOCUMENTS
 from traceq.documents import OcrUnavailable
 from traceq.proposals.api import read_run_files
 from traceq.proposals.store import import_run
 from traceq.rounds import register_import
 from traceq.runs.api import find_run
 from traceq.uploads import store
-from traceq.uploads.runner import RunFailed, Runner
+from traceq.uploads.runner import RunFailed, Runner, RunResult
 
 log = logging.getLogger("traceq.uploads")
 FAILURE_MESSAGES: dict[type[Exception], str] = {
@@ -135,15 +140,120 @@ class Worker:
                 )
                 lock.commit()
 
+    def _materialize_vault_corpus(
+        self, vault_rows: list[dict[str, Any]], equipment: str, dest: Path
+    ) -> Path:
+        docs_entries: list[dict[str, Any]] = []
+        eq_dir = dest / equipment
+        eq_dir.mkdir(parents=True, exist_ok=True)
+        for row in vault_rows:
+            sha = str(row["sha256"])
+            fmt = str(row["format"])
+            ext = ".xlsx" if fmt == "xlsx" else ".pdf"
+            blob = store.find_blob(self._blobs, sha)
+            if blob is None:
+                raise FileNotFoundError(
+                    f"vault blob {sha} for {row['doc_id']} rev {row['rev']} is missing"
+                )
+            filename = f"{row['doc_id']}_rev{int(row['rev'])}{ext}"
+            rel_path = f"{equipment}/{filename}"
+            shutil.copyfile(blob, eq_dir / filename)
+            entry: dict[str, Any] = {
+                "path": rel_path,
+                "equipment": equipment,
+                "doc_id": str(row["doc_id"]),
+                "rev": int(row["rev"]),
+                "type": str(row["doc_type"]),
+                "language": str(row["language"]),
+                "format": fmt,
+                "bytes": int(row["size_bytes"]),
+                "sha256": sha,
+            }
+            if fmt == "xlsx":
+                entry["sheets"] = int(row["pages"])
+            else:
+                entry["pages"] = int(row["pages"])
+            docs_entries.append(entry)
+        manifest = {
+            "version": "0.2.0",
+            "equipment": [equipment],
+            "documents": docs_entries,
+        }
+        (dest / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        return dest
+
     def _take(self) -> store.Job | None:
         with transaction(self._db) as session:
             # No other worker runs (we hold the lock): a running job was left by a dead one.
             store.interrupted(session)
             job = store.claim_next(session)
+            if job is not None:
+                vault_rows = [
+                    dict(r)
+                    for r in session.execute(
+                        select(VAULT_DOCUMENTS)
+                        .where(VAULT_DOCUMENTS.c.equipment == job.equipment)
+                        .order_by(VAULT_DOCUMENTS.c.doc_id, VAULT_DOCUMENTS.c.rev)
+                    )
+                    .mappings()
+                    .all()
+                ]
+                latest_draft_row = None
+                if job.job_kind == "vault_analysis":
+                    latest_draft_row = (
+                        session.execute(
+                            text(
+                                "SELECT rev, sha256, size_bytes, pages FROM upload_jobs"
+                                " WHERE equipment = :equipment"
+                                " AND job_kind = 'draft_upload'"
+                                " AND status = 'succeeded'"
+                                " ORDER BY rev DESC, id DESC LIMIT 1"
+                            ),
+                            {"equipment": job.equipment},
+                        )
+                        .mappings()
+                        .first()
+                    )
+            else:
+                vault_rows = []
+                latest_draft_row = None
         if job is None:
             return None
         try:
-            result = self._runner(job, store.blob_path(self._blobs, job.sha256))
+            run_job_fn = getattr(self._runner, "run_job", None)
+            result: RunResult
+            if (vault_rows or job.job_kind == "vault_analysis") and callable(run_job_fn):
+                run_job = cast(Callable[..., RunResult], run_job_fn)
+                with tempfile.TemporaryDirectory(prefix=f"traceq-vault-{job.id}-") as tmp:
+                    corpus_dir = self._materialize_vault_corpus(
+                        vault_rows, job.equipment, Path(tmp)
+                    )
+                    if job.job_kind == "vault_analysis":
+                        if latest_draft_row is not None:
+                            draft_sha = str(latest_draft_row["sha256"])
+                            draft_blob = store.find_blob(self._blobs, draft_sha)
+                            if draft_blob is not None:
+                                result = run_job(
+                                    job,
+                                    draft_blob,
+                                    corpus_dir=corpus_dir,
+                                    draft_rev=int(latest_draft_row["rev"]),
+                                    draft_sha256=draft_sha,
+                                    draft_size_bytes=int(latest_draft_row["size_bytes"]),
+                                    draft_pages=int(latest_draft_row["pages"]),
+                                )
+                            else:
+                                result = run_job(job, None, corpus_dir=corpus_dir)
+                        else:
+                            result = run_job(job, None, corpus_dir=corpus_dir)
+                    else:
+                        result = run_job(
+                            job, store.blob_path(self._blobs, job.sha256), corpus_dir=corpus_dir
+                        )
+            else:
+                result = self._runner(job, store.blob_path(self._blobs, job.sha256))
         except Exception as e:  # a failed run must not stop the worker
             log.exception("upload job %s failed", job.id)
             cause, cost = _charge(job, e)

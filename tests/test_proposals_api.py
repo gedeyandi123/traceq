@@ -80,11 +80,22 @@ ROUNDS_ROUTES = {
 }
 REGISTRY_ROUTES = {
     ("get", "/equipment"),
+    ("post", "/equipment"),
+    ("patch", "/equipment/{equipment}"),
 }
 UPLOAD_ROUTES = {
     ("get", "/equipment/{equipment}/drafts"),
     ("post", "/equipment/{equipment}/drafts"),
     ("get", "/uploads/{job_id}"),
+    ("post", "/uploads/{job_id}/cancel"),
+    ("get", "/equipment/{equipment}/vault"),
+    ("post", "/equipment/{equipment}/vault/documents"),
+    ("post", "/equipment/{equipment}/vault/analyze"),
+}
+DEMO_ROUTES = {
+    ("get", "/demo/presets"),
+    ("post", "/demo/presets/{preset_equipment}/load-vault"),
+    ("post", "/equipment/{equipment}/drafts/demo-preset"),
 }
 AUDIT_ROUTES = {
     ("get", "/audit"),
@@ -96,6 +107,7 @@ DATABASE_ROUTES = (
     | ROUNDS_ROUTES
     | REGISTRY_ROUTES
     | UPLOAD_ROUTES
+    | DEMO_ROUTES
     | AUDIT_ROUTES
 )
 
@@ -188,6 +200,7 @@ def test_default_settings_answer_401_on_every_database_route_also_for_a_demo_tok
             export_id=1,
             job_id=1,
             equipment="TP-201",
+            preset_equipment="TP-201",
             requirement="URS-TP201-002",
             step="OQ-02",
         )
@@ -231,6 +244,7 @@ def test_only_database_routes_write_and_each_needs_a_token(client: TestClient) -
                 export_id=1,
                 job_id=1,
                 equipment="TP-201",
+                preset_equipment="TP-201",
                 requirement="URS-TP201-002",
                 step="OQ-02",
             ),

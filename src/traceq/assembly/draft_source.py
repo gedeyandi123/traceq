@@ -41,6 +41,7 @@ from traceq.assembly import lifecycle
 from traceq.assembly.lifecycle import AssembledProtocol, Conflict, NotFound, Refused
 from traceq.db import draft_revisions
 from traceq.db.locks import lock_equipment
+from traceq.db.vault_queries import newer_run_or_open_job_for_equipment
 from traceq.proposals import decisions
 from traceq.proposals.store import PROPOSALS, RUN_PROPOSALS
 from traceq.runs.schemas import DraftStepProposal
@@ -287,10 +288,41 @@ class UploaderApproves(Conflict):
     code = "uploader_approves"
 
 
+class StaleReferenceRun(Conflict):
+    """A newer imported run or open job exists for the Equipment."""
+
+    code = "stale_reference_run"
+
+
 def conflict_code(e: Exception) -> str | None:
     """The stable code of a refusal about the Protocol Draft (its revision, or who uploaded
-    it), for the API to send alongside its words; ``None`` for any other conflict."""
-    return e.code if isinstance(e, PinnedBehind | StaleDraftRead | UploaderApproves) else None
+    it) or reference-run staleness, for the API to send alongside its words; ``None`` for any
+    other conflict."""
+    return (
+        e.code
+        if isinstance(e, PinnedBehind | StaleDraftRead | UploaderApproves | StaleReferenceRun)
+        else None
+    )
+
+
+def check_fresh_reference_run(session: Session, protocol: AssembledProtocol) -> None:
+    """Refuses (``StaleReferenceRun``) if a newer imported run or an open job exists for
+    ``protocol.equipment`` (ADR 0012, 30 Nov 2026 amendment)."""
+    lock_equipment(session, protocol.equipment)
+    staleness = newer_run_or_open_job_for_equipment(session, protocol.equipment, protocol.run_id)
+    if staleness is None:
+        return
+    if staleness.open_job_id is not None:
+        raise StaleReferenceRun(
+            f"Equipment {protocol.equipment} has an open {staleness.open_job_kind} job"
+            f" (#{staleness.open_job_id}); wait for it to finish or cancel it before signing"
+            f" Protocol {protocol.id}"
+        )
+    raise StaleReferenceRun(
+        f"Equipment {protocol.equipment} has a newer imported run ({staleness.newer_run_id})"
+        f" than Protocol {protocol.run_id}; withdraw Protocol {protocol.id} and start from the"
+        " latest run"
+    )
 
 
 def check_latest(session: Session, protocol: AssembledProtocol, expected: int | None) -> int | None:
