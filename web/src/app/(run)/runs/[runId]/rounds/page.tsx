@@ -29,10 +29,11 @@ export default async function RoundsPage({
   const draftT = await getTranslations("draft");
   const signin = await getTranslations("signin");
 
-  const [run, session, roundsRes] = await Promise.all([
+  const [run, session, roundsRes, demoPresets] = await Promise.all([
     fetchRun(runId),
     currentSession(),
     fetchRounds(runId),
+    fetchDemoPresets(),
   ]);
   if (!run) notFound();
 
@@ -76,10 +77,7 @@ export default async function RoundsPage({
     );
   }
 
-  const [uploadsRes, demoPresets] = await Promise.all([
-    fetchDraftUploads(run.equipment),
-    fetchDemoPresets(),
-  ]);
+  const uploadsRes = await fetchDraftUploads(run.equipment);
 
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.rounds}>

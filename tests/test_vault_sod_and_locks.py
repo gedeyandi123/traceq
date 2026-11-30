@@ -314,3 +314,35 @@ def test_vault_sod_blocks_reference_doc_uploader_but_allows_vmp_sop_governance_u
     r_hendra = client.post(f"/protocols/{proto['id']}/approve", headers=vmp_uploader, json=body)
     assert r_hendra.status_code == 200, r_hendra.text
     assert r_hendra.json()["status"] == "approved"
+
+
+@pytest.mark.db
+def test_lowercase_equipment_tag_in_drafts_resolves_canonically_and_hits_409_lock(
+    client: TestClient,
+    decider: dict[str, str],
+) -> None:
+    assert client.post(f"/runs/{RUN_ID}/import", headers=decider).status_code == 200
+    proto = client.post(f"/runs/{RUN_ID}/protocol", headers=decider).json()
+    make_ready(client, decider, proto)
+    sub = post_submit(client, decider, proto)
+    assert sub.status_code == 200, sub.text
+
+    # Unknown equipment returns 404
+    r_unknown = client.post(
+        "/equipment/TP-999/drafts",
+        content=pdf(1, "unknown-eq"),
+        headers={**decider, "content-type": "application/pdf"},
+    )
+    assert r_unknown.status_code == 404
+
+    # Lowercase registered tag resolves canonically to TP-201 and still hits 409 lock
+    r_lower_list = client.get("/equipment/tp-201/drafts", headers=decider)
+    assert r_lower_list.status_code == 200
+    assert r_lower_list.json()["equipment"] == "TP-201"
+
+    r_lower_upload = client.post(
+        "/equipment/tp-201/drafts",
+        content=pdf(1, "lower-locked-draft"),
+        headers={**decider, "content-type": "application/pdf"},
+    )
+    assert r_lower_upload.status_code == 409

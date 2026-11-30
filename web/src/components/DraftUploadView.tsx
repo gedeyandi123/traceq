@@ -106,72 +106,87 @@ export function DraftUploadView({
   useEffect(() => {
     if (!pending || stopped) return;
     let cancelled = false;
+    let inFlight = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let abortController: AbortController | null = null;
     let delay = POLL_MS;
     let lostTicks = 0;
     const startedAt = Date.now();
     const stop = (kind: PollProblem) => {
       cancelled = true;
+      abortController?.abort();
       setStopped(true);
       setPollProblem(kind);
     };
     const tick = async () => {
-      if (cancelled) return;
+      if (cancelled || inFlight) return;
       if (Date.now() - startedAt >= POLL_DEADLINE_MS) {
         stop("pollTimeout");
         return;
       }
       if (document.visibilityState === "hidden") return;
-      const open = jobsRef.current.filter((j) => j.status === "queued" || j.status === "running");
-      const next = await Promise.all(
-        open.map(async (j) => {
-          try {
-            const res = await fetch(`/api/uploads/${j.id}`, { cache: "no-store" });
-            if (res.status === 401) return "signedOut" as const;
-            return res.ok ? ((await res.json()) as UploadJobView) : ("lost" as const);
-          } catch {
-            return "lost" as const;
-          }
-        }),
-      );
-      if (cancelled) return;
-      if (next.includes("signedOut")) {
-        stop("unauthorized");
-        return;
-      }
-      // A status that keeps failing (404, 500, no network) is not polled forever.
-      lostTicks = next.every((n) => n === "lost") ? lostTicks + 1 : 0;
-      if (lostTicks >= MAX_LOST_TICKS) {
-        stop("pollLost");
-        return;
-      }
-      const fresh = next.filter((n): n is UploadJobView => typeof n === "object");
-      // Re-render only when a status or run changed (the only columns that depend on a poll;
-      // widen this check if another polled field is ever shown).
-      setJobs((all) => {
-        let changed = false;
-        const merged = all.map((j) => {
-          const n = fresh.find((f) => f.id === j.id);
-          if (n !== undefined && (n.status !== j.status || n.run_id !== j.run_id)) {
-            changed = true;
-            return n;
-          }
-          return j;
+      inFlight = true;
+      const controller = new AbortController();
+      abortController = controller;
+      try {
+        const open = jobsRef.current.filter((j) => j.status === "queued" || j.status === "running");
+        const next = await Promise.all(
+          open.map(async (j) => {
+            try {
+              const res = await fetch(`/api/uploads/${j.id}`, {
+                cache: "no-store",
+                signal: controller.signal,
+              });
+              if (res.status === 401) return "signedOut" as const;
+              return res.ok ? ((await res.json()) as UploadJobView) : ("lost" as const);
+            } catch {
+              return controller.signal.aborted ? ("aborted" as const) : ("lost" as const);
+            }
+          }),
+        );
+        if (cancelled || controller.signal.aborted) return;
+        if (next.includes("signedOut")) {
+          stop("unauthorized");
+          return;
+        }
+        // A status that keeps failing (404, 500, no network) is not polled forever.
+        lostTicks = next.every((n) => n === "lost") ? lostTicks + 1 : 0;
+        if (lostTicks >= MAX_LOST_TICKS) {
+          stop("pollLost");
+          return;
+        }
+        const fresh = next.filter((n): n is UploadJobView => typeof n === "object");
+        // Re-render only when a status or run changed (the only columns that depend on a poll;
+        // widen this check if another polled field is ever shown).
+        setJobs((all) => {
+          let changed = false;
+          const merged = all.map((j) => {
+            const n = fresh.find((f) => f.id === j.id);
+            if (n !== undefined && (n.status !== j.status || n.run_id !== j.run_id)) {
+              changed = true;
+              return n;
+            }
+            return j;
+          });
+          return changed ? merged : all;
         });
-        return changed ? merged : all;
-      });
-      delay = Math.min(delay * BACKOFF, MAX_POLL_MS);
-      if (!cancelled) timer = setTimeout(tick, delay);
+        delay = Math.min(delay * BACKOFF, MAX_POLL_MS);
+        if (!cancelled) timer = setTimeout(tick, delay);
+      } finally {
+        inFlight = false;
+        if (abortController === controller) abortController = null;
+      }
     };
     const onVisibilityChange = () => {
       if (cancelled) return;
       if (document.visibilityState === "hidden") {
         clearTimeout(timer);
         timer = undefined;
+        abortController?.abort();
       } else {
         clearTimeout(timer);
         timer = undefined;
-        void tick();
+        if (!inFlight) void tick();
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -179,6 +194,7 @@ export function DraftUploadView({
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      abortController?.abort();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [pending, stopped, pollEpoch]);

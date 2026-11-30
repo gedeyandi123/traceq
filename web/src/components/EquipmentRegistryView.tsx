@@ -311,7 +311,7 @@ export function EquipmentRegistryView({
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
                           <Link
                             href={docsHref}
-                            className={buttonClasses("soft", "sm")}
+                            className={buttonClasses("soft", "sm", "no-underline")}
                           >
                             <FileText className="h-3 w-3" aria-hidden="true" />
                             <span>

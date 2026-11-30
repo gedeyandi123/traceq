@@ -102,7 +102,7 @@ export function RunContextBar({
           </span>
           <span
             title={run.equipment}
-            className="shrink-0 font-bold whitespace-nowrap text-ink tabular-nums"
+            className="min-w-0 truncate font-bold whitespace-nowrap text-ink tabular-nums"
           >
             {run.equipment}
           </span>

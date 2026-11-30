@@ -40,12 +40,13 @@ export default async function DraftPage({
   ]);
   const path = { params: { path: { run_id: runId } } };
   const headers = await bearerHeaders();
-  const [run, decisions, draft] = await Promise.all([
+  const [run, decisions, draft, demoPresets] = await Promise.all([
     fetchRun(runId),
     loadDecisions(runId),
     headers.authorization
       ? api.GET("/runs/{run_id}/protocol-draft", { ...path, headers }).catch(() => undefined)
       : Promise.resolve(undefined),
+    fetchDemoPresets(),
   ]);
   decisions.error = decisionError(query.error);
   if (!run) notFound();
@@ -80,10 +81,7 @@ export default async function DraftPage({
     );
   }
 
-  const [uploadsRes, demoPresets] = await Promise.all([
-    fetchDraftUploads(run.equipment),
-    fetchDemoPresets(),
-  ]);
+  const uploadsRes = await fetchDraftUploads(run.equipment);
 
   if (!run.review_package) {
     return (

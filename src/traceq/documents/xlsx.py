@@ -27,8 +27,84 @@ XLSX_VERSION = "openpyxl-1"
 ENGINE = "openpyxl"
 DEFAULT_MAX_ROWS = 5000
 DEFAULT_MAX_COLS = 100
+DEFAULT_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+DEFAULT_MAX_ZIP_RATIO = 100.0
+_STREAM_CHUNK_BYTES = 64 * 1024
 
 _CELL_REF_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
+
+
+def read_bounded_zip_entry(
+    zf: zipfile.ZipFile,
+    info_or_name: zipfile.ZipInfo | str,
+    remaining_budget_bytes: int,
+    *,
+    max_uncompressed_bytes: int = DEFAULT_MAX_UNCOMPRESSED_BYTES,
+    compressed_archive_bytes: int | None = None,
+    already_decompressed_bytes: int = 0,
+    max_zip_ratio: float = DEFAULT_MAX_ZIP_RATIO,
+) -> bytes:
+    """Streams a ZIP entry in 64 KiB chunks without trusting ``ZipInfo.file_size``, raising
+    ``ValueError`` immediately if the uncompressed budget or compression-ratio cap is exceeded."""
+    chunks: list[bytes] = []
+    entry_bytes = 0
+    with zf.open(info_or_name, "r") as stream:
+        while True:
+            chunk = stream.read(_STREAM_CHUNK_BYTES)
+            if not chunk:
+                break
+            entry_bytes += len(chunk)
+            if entry_bytes > remaining_budget_bytes:
+                raise ValueError(
+                    f"the spreadsheet expands to more than "
+                    f"{max_uncompressed_bytes // (1024 * 1024)} MB uncompressed; "
+                    f"the safety cap is {max_uncompressed_bytes // (1024 * 1024)} MB"
+                )
+            if compressed_archive_bytes is not None and compressed_archive_bytes > 0:
+                total_so_far = already_decompressed_bytes + entry_bytes
+                if (
+                    total_so_far > 65_536
+                    and (total_so_far / compressed_archive_bytes) > max_zip_ratio
+                ):
+                    raise ValueError(
+                        f"the spreadsheet's compression ratio exceeds the {max_zip_ratio:.0f}x "
+                        "zip-bomb safety cap"
+                    )
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def check_xml_prolog_no_dtd(xml_bytes: bytes, *, context: str) -> None:
+    """Scans the XML prolog past comments, whitespace, and processing instructions up to the root
+    element start, raising ``ValueError`` if ``<!DOCTYPE`` or ``<!ENTITY`` is present."""
+    pos = 0
+    length = len(xml_bytes)
+    while pos < length:
+        lt = xml_bytes.find(b"<", pos)
+        if lt < 0:
+            break
+        if xml_bytes.startswith(b"<!--", lt):
+            end = xml_bytes.find(b"-->", lt + 4)
+            if end < 0:
+                break
+            pos = end + 3
+            continue
+        if xml_bytes.startswith(b"<?", lt):
+            end = xml_bytes.find(b"?>", lt + 2)
+            if end < 0:
+                break
+            pos = end + 2
+            continue
+        if xml_bytes.startswith(b"<!", lt):
+            head_upper = xml_bytes[lt : lt + 16].upper()
+            if head_upper.startswith(b"<!DOCTYPE") or head_upper.startswith(b"<!ENTITY"):
+                raise ValueError(f"{context} contains disallowed XML DTD declarations")
+            end = xml_bytes.find(b">", lt + 2)
+            if end < 0:
+                break
+            pos = end + 1
+            continue
+        break
 
 
 def _local_tag(tag: str) -> str:
@@ -48,9 +124,12 @@ def check_active_bounds(
     *,
     max_rows: int = DEFAULT_MAX_ROWS,
     max_cols: int = DEFAULT_MAX_COLS,
+    max_uncompressed_bytes: int = DEFAULT_MAX_UNCOMPRESSED_BYTES,
+    max_zip_ratio: float = DEFAULT_MAX_ZIP_RATIO,
 ) -> None:
     """Raises ``ValueError`` when any worksheet contains a non-empty cell past ``max_rows`` or
     ``max_cols``, without expanding empty styled cells or declared ``<dimension>`` ranges."""
+    compressed_bytes = len(source) if isinstance(source, bytes) else source.stat().st_size
     raw: Path | io.BytesIO = source if isinstance(source, Path) else io.BytesIO(source)
     with zipfile.ZipFile(raw, "r") as zf:
         sheet_names = sorted(
@@ -58,11 +137,21 @@ def check_active_bounds(
             for name in zf.namelist()
             if name.startswith("xl/worksheets/") and name.endswith(".xml")
         )
+        already_decompressed = 0
+        remaining_budget = max_uncompressed_bytes
         for sheet_name in sheet_names:
-            xml_bytes = zf.read(sheet_name)
-            upper_head = xml_bytes[:4096].upper()
-            if b"<!ENTITY" in upper_head or b"<!DOCTYPE" in upper_head:
-                raise ValueError(f"{sheet_name} contains disallowed XML DTD declarations")
+            xml_bytes = read_bounded_zip_entry(
+                zf,
+                sheet_name,
+                remaining_budget,
+                max_uncompressed_bytes=max_uncompressed_bytes,
+                compressed_archive_bytes=compressed_bytes,
+                already_decompressed_bytes=already_decompressed,
+                max_zip_ratio=max_zip_ratio,
+            )
+            already_decompressed += len(xml_bytes)
+            remaining_budget -= len(xml_bytes)
+            check_xml_prolog_no_dtd(xml_bytes, context=sheet_name)
             current_row = 0
             current_col = 0
             in_cell = False

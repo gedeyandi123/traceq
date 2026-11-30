@@ -299,6 +299,75 @@ def test_zip_bomb_uncompressed_cap_and_ratio_guard_refuse_fast() -> None:
         check_xlsx(bomb, max_uncompressed_bytes=50 * 1024 * 1024)
 
 
+def test_spoofed_zipinfo_file_size_is_refused_without_full_decompression(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import struct
+
+    payload_size = 2 * 1024 * 1024
+    base = _xlsx_bytes(sheets=1)
+    bomb_buf = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(base), "r") as zin,
+        zipfile.ZipFile(bomb_buf, "w", compression=zipfile.ZIP_DEFLATED) as zout,
+    ):
+        for info in zin.infolist():
+            zout.writestr(info, zin.read(info.filename))
+        zout.writestr("xl/sharedStrings_extra.xml", b"0" * payload_size)
+
+    # Spoof Central Directory (PK\x01\x02) uncompressed file_size (offset +24, 4 bytes) to 10.
+    raw = bytearray(bomb_buf.getvalue())
+    packed_real = struct.pack("<I", payload_size)
+    packed_spoof = struct.pack("<I", 10)
+    cd_offset = raw.find(b"PK\x01\x02")
+    assert cd_offset != -1
+    idx = raw.find(packed_real, cd_offset)
+    assert idx != -1
+    raw[idx : idx + 4] = packed_spoof
+    spoofed = bytes(raw)
+
+    with zipfile.ZipFile(io.BytesIO(spoofed), "r") as zf:
+        extra_info = zf.getinfo("xl/sharedStrings_extra.xml")
+        assert extra_info.file_size == 10
+
+    total_decompressed_in_stream = 0
+    orig_open = zipfile.ZipFile.open
+
+    def tracking_open(self: zipfile.ZipFile, name: Any, mode: Any = "r", pwd: Any = None) -> Any:
+        fh = orig_open(self, name, mode, pwd)
+        orig_read = fh.read
+
+        def counting_read(n: int = -1) -> bytes:
+            nonlocal total_decompressed_in_stream
+            chunk = orig_read(n)
+            total_decompressed_in_stream += len(chunk)
+            return chunk
+
+        fh.read = counting_read  # type: ignore[method-assign]
+        return fh
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", tracking_open)
+    with pytest.raises(Refused):
+        check_xlsx(spoofed, max_uncompressed_bytes=256 * 1024)
+
+    assert total_decompressed_in_stream < payload_size // 2
+
+
+def test_xlsx_dtd_after_large_comment_is_refused() -> None:
+    base = _xlsx_bytes(sheets=1)
+    padded_dtd_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f"<!-- {'x' * 8192} -->\n"
+        '<!DOCTYPE worksheet [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>\n'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        "<sheetData/>"
+        "</worksheet>"
+    )
+    crafted = _patch_xlsx_sheet_xml(base, padded_dtd_xml)
+    with pytest.raises(Refused, match=r"DTD"):
+        check_xlsx(crafted)
+
+
 def test_xlsx_sheet_row_and_column_caps_are_enforced() -> None:
     many_sheets = _xlsx_bytes(sheets=4)
     with pytest.raises(Refused, match=r"4 sheets.*cap is 3"):

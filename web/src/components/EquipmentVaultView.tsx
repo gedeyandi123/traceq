@@ -25,6 +25,7 @@ import { FieldInput, FieldSelect } from "@/components/ui/FormControls";
 import { Button, EmptyState, SectionHeading, buttonClasses } from "@/components/ui/ui";
 
 const POLL_MS = 2000;
+const POLL_DEADLINE_MS = 2_700_000;
 const MAX_LOST_TICKS = 5;
 
 const DOC_TYPES = [
@@ -117,6 +118,62 @@ function formatElapsed(startedAtIso: string | null, fallbackIso: string, nowMs: 
   return `${mm}:${ss}`;
 }
 
+function ElapsedTimer({
+  startedAt,
+  fallback,
+}: {
+  startedAt: string | null;
+  fallback: string;
+}) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <span className="font-mono text-xs text-ink-muted tabular-nums">
+      {formatElapsed(startedAt, fallback, nowMs)}
+    </span>
+  );
+}
+
+function vaultChanged(prev: VaultView, next: VaultView): boolean {
+  if (
+    prev.protocol_locked !== next.protocol_locked ||
+    prev.has_urs !== next.has_urs ||
+    prev.documents.length !== next.documents.length
+  ) {
+    return true;
+  }
+  for (let i = 0; i < prev.documents.length; i += 1) {
+    const a = prev.documents[i];
+    const b = next.documents[i];
+    if (!a || !b || a.doc_id !== b.doc_id || a.latest.rev !== b.latest.rev || a.latest.id !== b.latest.id) {
+      return true;
+    }
+  }
+  const prevJobs = (prev.jobs as UploadJobView[]) ?? [];
+  const nextJobs = (next.jobs as UploadJobView[]) ?? [];
+  if (prevJobs.length !== nextJobs.length) return true;
+  for (let i = 0; i < prevJobs.length; i += 1) {
+    const a = prevJobs[i];
+    const b = nextJobs[i];
+    if (
+      !a ||
+      !b ||
+      a.id !== b.id ||
+      a.status !== b.status ||
+      a.run_id !== b.run_id ||
+      a.message !== b.message
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -155,6 +212,7 @@ export function EquipmentVaultView({
 
   // Upload form state
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const autoSuggestedDocIdRef = useRef<string | null>(null);
   const [docType, setDocType] = useState<DocType>("urs");
   const [language, setLanguage] = useState<"id" | "en">("id");
   const [docId, setDocId] = useState("");
@@ -172,69 +230,89 @@ export function EquipmentVaultView({
   const [presetProblem, setPresetProblem] = useState<UploadProblem | null>(null);
   const [pollLost, setPollLost] = useState(false);
 
-  // Live elapsed timer for running jobs
-  const hasRunningJob = jobs.some((j) => j.status === "running");
   const hasOpenJob = jobs.some((j) => j.status === "queued" || j.status === "running");
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!hasRunningJob) return;
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [hasRunningJob]);
 
   // Poll `/api/equipment/[equipment]/vault` every 2s while any job is queued or running
   useEffect(() => {
     if (!hasOpenJob) return;
     let cancelled = false;
+    let inFlight = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let abortController: AbortController | null = null;
     let lostTicks = 0;
+    const startedAt = Date.now();
 
     const tick = async () => {
-      if (cancelled) return;
-      if (document.visibilityState !== "hidden") {
-        try {
-          const res = await fetch(
-            `/api/equipment/${encodeURIComponent(vault.equipment)}/vault`,
-            { cache: "no-store" },
-          );
-          if (cancelled) return;
-          if (res.status === 401) {
-            setPollLost(true);
-            return;
-          }
-          if (res.ok) {
-            const fresh = (await res.json()) as VaultView;
-            setVault(fresh);
-            setPollLost(false);
-            lostTicks = 0;
-            const stillOpen = ((fresh.jobs as UploadJobView[]) ?? []).some(
-              (j) => j.status === "queued" || j.status === "running",
-            );
-            if (!stillOpen) {
-              router.refresh();
-              return;
-            }
-          } else {
-            lostTicks += 1;
-          }
-        } catch {
-          lostTicks += 1;
-        }
-        if (lostTicks >= MAX_LOST_TICKS) {
+      if (cancelled || inFlight) return;
+      if (Date.now() - startedAt >= POLL_DEADLINE_MS) {
+        setPollLost(true);
+        return;
+      }
+      if (document.visibilityState === "hidden") return;
+      inFlight = true;
+      const controller = new AbortController();
+      abortController = controller;
+      try {
+        const res = await fetch(
+          `/api/equipment/${encodeURIComponent(vault.equipment)}/vault`,
+          { cache: "no-store", signal: controller.signal },
+        );
+        if (cancelled || controller.signal.aborted) return;
+        if (res.status === 401) {
           setPollLost(true);
           return;
         }
+        if (res.ok) {
+          const fresh = (await res.json()) as VaultView;
+          if (cancelled || controller.signal.aborted) return;
+          setVault((prev) => (vaultChanged(prev, fresh) ? fresh : prev));
+          setPollLost(false);
+          lostTicks = 0;
+          const stillOpen = ((fresh.jobs as UploadJobView[]) ?? []).some(
+            (j) => j.status === "queued" || j.status === "running",
+          );
+          if (!stillOpen) {
+            return;
+          }
+        } else {
+          lostTicks += 1;
+        }
+      } catch {
+        if (cancelled || controller.signal.aborted) return;
+        lostTicks += 1;
+      } finally {
+        inFlight = false;
+        if (abortController === controller) abortController = null;
+      }
+      if (lostTicks >= MAX_LOST_TICKS) {
+        setPollLost(true);
+        return;
       }
       if (!cancelled) timer = setTimeout(tick, POLL_MS);
     };
 
-    timer = setTimeout(tick, POLL_MS);
+    const onVisibilityChange = () => {
+      if (cancelled) return;
+      if (document.visibilityState === "hidden") {
+        clearTimeout(timer);
+        timer = undefined;
+        abortController?.abort();
+      } else {
+        clearTimeout(timer);
+        timer = undefined;
+        if (!inFlight) void tick();
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    if (document.visibilityState !== "hidden") timer = setTimeout(tick, POLL_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      abortController?.abort();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [hasOpenJob, vault.equipment, router]);
+  }, [hasOpenJob, vault.equipment]);
 
   function nextRevFor(candidateDocId: string): number {
     const existing = vault.documents.find((d) => d.doc_id === candidateDocId);
@@ -248,11 +326,13 @@ export function EquipmentVaultView({
       if (existing) {
         setDocId(existing.doc_id);
         setRev(String(existing.latest.rev + 1));
+        autoSuggestedDocIdRef.current = existing.doc_id;
       }
     }
   }
 
   function handleDocIdChange(nextId: string) {
+    autoSuggestedDocIdRef.current = null;
     setDocId(nextId);
     const trimmed = nextId.trim();
     if (trimmed) {
@@ -281,17 +361,31 @@ export function EquipmentVaultView({
       return;
     }
 
+    const singleton =
+      docType === "urs" || docType === "vmp"
+        ? vault.documents.find((d) => d.doc_type === docType)
+        : undefined;
+    const trimmedDocId = docId.trim();
+    const isBlankOrAuto = trimmedDocId === "" || trimmedDocId === autoSuggestedDocIdRef.current;
+
     const mapped: QueuedFile[] = files.map((file, idx) => {
-      const suggested =
-        files.length === 1 && docId.trim() !== ""
-          ? docId.trim()
-          : suggestDocId(file.name);
-      const suggestedRev =
-        files.length === 1 && docId.trim() !== ""
-          ? Number.isInteger(Number(rev)) && Number(rev) >= 0
-            ? Number(rev)
-            : nextRevFor(suggested)
-          : nextRevFor(suggested);
+      let suggested: string;
+      let suggestedRev: number;
+      if (files.length === 1 && singleton && isBlankOrAuto) {
+        suggested = singleton.doc_id;
+        suggestedRev = singleton.latest.rev + 1;
+        autoSuggestedDocIdRef.current = suggested;
+      } else if (files.length === 1 && trimmedDocId !== "") {
+        suggested = trimmedDocId;
+        suggestedRev =
+          Number.isInteger(Number(rev)) && Number(rev) >= 0 ? Number(rev) : nextRevFor(suggested);
+      } else {
+        suggested = suggestDocId(file.name);
+        suggestedRev = nextRevFor(suggested);
+        if (files.length === 1) {
+          autoSuggestedDocIdRef.current = suggested;
+        }
+      }
       return {
         id: `${file.name}-${file.size}-${idx}`,
         file,
@@ -569,7 +663,7 @@ export function EquipmentVaultView({
                   accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   onChange={handleFilesSelected}
                   disabled={uploadBusy || vault.protocol_locked}
-                  className="rounded-md border border-input-border bg-surface px-2.5 py-1.5 text-sm text-ink file:mr-3 file:rounded file:border-0 file:bg-sunken file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-ink"
+                  className="w-full min-w-0 rounded-md border border-input-border bg-surface px-2.5 py-1.5 text-sm text-ink file:mr-3 file:rounded file:border-0 file:bg-sunken file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-ink"
                 />
                 <span className="text-[11px] text-ink-muted">{t("fileHelp")}</span>
               </div>
@@ -911,9 +1005,7 @@ export function EquipmentVaultView({
                           <span>{t(`jobStatus.${job.status}`)}</span>
                         </span>
                         {job.status === "running" && (
-                          <span className="font-mono text-xs text-ink-muted tabular-nums">
-                            {formatElapsed(job.started_at, job.at, nowMs)}
-                          </span>
+                          <ElapsedTimer startedAt={job.started_at} fallback={job.at} />
                         )}
                       </div>
                     </td>
@@ -932,7 +1024,7 @@ export function EquipmentVaultView({
                       {job.status === "succeeded" && job.run_id !== null && (
                         <Link
                           href={`/runs/${encodeURIComponent(job.run_id)}`}
-                          className={buttonClasses("primary", "sm")}
+                          className={buttonClasses("primary", "sm", "no-underline")}
                         >
                           <span>{t("openMatrixAndFindings")}</span>
                           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

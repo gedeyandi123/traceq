@@ -26,6 +26,8 @@ from traceq.documents.xlsx import (
     DEFAULT_MAX_COLS,
     DEFAULT_MAX_ROWS,
     check_active_bounds,
+    check_xml_prolog_no_dtd,
+    read_bounded_zip_entry,
 )
 
 SIGNATURE = b"%PDF-"
@@ -264,32 +266,45 @@ def check_xlsx(
                 raise Refused("encrypted or password-protected spreadsheets are not accepted")
             if "word/document.xml" in lower_names:
                 raise Refused(DOCX_REFUSED_MESSAGE)
-            total_uncompressed = sum(max(0, info.file_size) for info in infolist)
-            if total_uncompressed > max_uncompressed_bytes:
-                raise Refused(
-                    f"the spreadsheet expands to more than "
-                    f"{max_uncompressed_bytes // (1024 * 1024)} MB uncompressed; "
-                    f"the safety cap is {max_uncompressed_bytes // (1024 * 1024)} MB"
-                )
-            if total_uncompressed > 65_536 and (total_uncompressed / len(data)) > max_zip_ratio:
-                raise Refused(
-                    f"the spreadsheet's compression ratio exceeds the {max_zip_ratio:.0f}x "
-                    "zip-bomb safety limit"
-                )
             if "xl/workbook.xml" not in lower_names:
                 raise Refused("the file is not an .xlsx workbook (missing xl/workbook.xml)")
+            already_decompressed = 0
+            remaining_budget = max_uncompressed_bytes
             for info in infolist:
+                try:
+                    entry_bytes = read_bounded_zip_entry(
+                        zf,
+                        info,
+                        remaining_budget,
+                        max_uncompressed_bytes=max_uncompressed_bytes,
+                        compressed_archive_bytes=len(data),
+                        already_decompressed_bytes=already_decompressed,
+                        max_zip_ratio=max_zip_ratio,
+                    )
+                except ValueError as e:
+                    raise Refused(str(e)) from e
+                already_decompressed += len(entry_bytes)
+                remaining_budget -= len(entry_bytes)
                 if info.filename.lower().endswith((".xml", ".rels")):
-                    head = zf.read(info.filename)[:4096].upper()
-                    if b"<!ENTITY" in head or b"<!DOCTYPE" in head:
-                        raise Refused("the spreadsheet contains disallowed XML DTD declarations")
+                    try:
+                        check_xml_prolog_no_dtd(entry_bytes, context="the spreadsheet")
+                    except ValueError as e:
+                        raise Refused(
+                            "the spreadsheet contains disallowed XML DTD declarations"
+                        ) from e
     except Refused:
         raise
     except (zipfile.BadZipFile, OSError, EOFError) as e:
         raise Refused("the file is not a readable .xlsx ZIP archive") from e
 
     try:
-        check_active_bounds(data, max_rows=max_rows, max_cols=max_cols)
+        check_active_bounds(
+            data,
+            max_rows=max_rows,
+            max_cols=max_cols,
+            max_uncompressed_bytes=max_uncompressed_bytes,
+            max_zip_ratio=max_zip_ratio,
+        )
     except ValueError as e:
         raise Refused(str(e)) from e
 

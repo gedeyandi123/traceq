@@ -265,15 +265,8 @@ test("mobile navigation dialog opens on button click and closes on Escape", asyn
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("auto-collapses desktop sidebar to icon-rail (hiding section labels & brand text) when drawer opens below 1440px", () => {
+test("auto-collapses desktop sidebar to icon-rail (hiding section labels & brand text) via CSS responsive classes when drawer opens", () => {
   mockSegment = null;
-  const origMatchMedia = window.matchMedia;
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: false,
-    media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }));
 
   function DrawerTrigger() {
     const { setDrawerOpen } = useRunShell();
@@ -284,24 +277,25 @@ test("auto-collapses desktop sidebar to icon-rail (hiding section labels & brand
     );
   }
 
-  try {
-    const signOutAction = vi.fn(async () => {});
-    render(
-      <NextIntlClientProvider locale="id" messages={messages}>
-        <RunShell run={run} session={session} signOutAction={signOutAction}>
-          <DrawerTrigger />
-        </RunShell>
-      </NextIntlClientProvider>,
-    );
+  const signOutAction = vi.fn(async () => {});
+  render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <RunShell run={run} session={session} signOutAction={signOutAction}>
+        <DrawerTrigger />
+      </RunShell>
+    </NextIntlClientProvider>,
+  );
 
-    expect(screen.getByText("Alur kualifikasi")).toBeDefined();
-    expect(screen.getByText("TraceQ")).toBeDefined();
+  const aside = screen.getByText("TraceQ").closest("aside");
+  expect(aside?.className).toContain("w-64");
+  expect(screen.getByText("Alur kualifikasi").className).not.toContain("hidden");
 
-    fireEvent.click(screen.getByRole("button", { name: "Buka drawer" }));
+  fireEvent.click(screen.getByRole("button", { name: "Buka drawer" }));
 
-    expect(screen.queryByText("Alur kualifikasi")).toBeNull();
-    expect(screen.queryByText("TraceQ")).toBeNull();
-  } finally {
-    window.matchMedia = origMatchMedia;
-  }
+  expect(aside?.className).toContain("lg:w-14");
+  expect(aside?.className).toContain("2xl:w-64");
+  expect(screen.getByText("Alur kualifikasi").className).toContain("hidden");
+  expect(screen.getByText("Alur kualifikasi").className).toContain("2xl:block");
+  expect(screen.getByText("TraceQ").closest("a")?.className).toContain("hidden");
+  expect(screen.getByText("TraceQ").closest("a")?.className).toContain("2xl:inline-flex");
 });

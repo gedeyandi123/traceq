@@ -27,13 +27,18 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from traceq.audit import Actor
 from traceq.db import transaction
 from traceq.db.draft_revisions import latest_draft_revision
 from traceq.db.locks import lock_equipment
 from traceq.db.ranges import BIGINT_MAX
-from traceq.db.vault_queries import has_blocking_protocol_for_new_run
+from traceq.db.vault_queries import (
+    EQUIPMENT_TAG_RE,
+    get_registered_equipment,
+    has_blocking_protocol_for_new_run,
+)
 from traceq.identity import Principal
 from traceq.uploads import checks, store
 from traceq.uploads.runner import UploadSettings, draft_doc_id, has_draft_recording
@@ -208,6 +213,20 @@ def create_router(
             raise HTTPException(403, f"uploads are not enabled for {equipment}")
         return settings
 
+    def resolve_equipment(session: Session, conf: UploadSettings, equipment: str) -> str:
+        if conf.equipment is not None:
+            return conf.equipment
+        normalized = equipment.strip().upper()
+        if not EQUIPMENT_TAG_RE.match(normalized):
+            raise HTTPException(
+                422,
+                "Equipment tag must be 2-32 characters [A-Z0-9_-] starting with a letter or digit",
+            )
+        reg = get_registered_equipment(session, normalized)
+        if reg is None:
+            raise HTTPException(404, f"Equipment {normalized} is not registered")
+        return reg.tag
+
     def reserve(
         conf: UploadSettings, actor: Actor, data: bytes, checked: checks.Checked, equipment: str
     ) -> store.Job:
@@ -261,12 +280,13 @@ def create_router(
         """The Equipment's uploaded drafts and the limits an upload must keep."""
         conf = scoped(who, equipment)
         with transaction(database()) as session:
-            jobs = store.for_equipment(session, equipment)
-            total = store.count_for_equipment(session, equipment)
+            canonical_eq = resolve_equipment(session, conf, equipment)
+            jobs = store.for_equipment(session, canonical_eq)
+            total = store.count_for_equipment(session, canonical_eq)
             reserved, spent = store.budget(session)
         ceiling = store.usd(conf.budget_usd)
         return DraftUploads(
-            equipment=equipment,
+            equipment=canonical_eq,
             max_bytes=conf.max_bytes,
             max_pages=conf.max_pages,
             live_budget_usd=float(ceiling),
@@ -304,6 +324,11 @@ def create_router(
                     "too many upload requests; try again later",
                     headers={"Retry-After": str(retry_after)},
                 )
+        if conf.equipment is not None:
+            canonical_eq = conf.equipment
+        else:
+            with transaction(database()) as session:
+                canonical_eq = resolve_equipment(session, conf, equipment)
         if (
             request.headers.get("content-type", "").split(";")[0].strip().lower()
             != "application/pdf"
@@ -324,7 +349,7 @@ def create_router(
 
         def accept() -> store.Job:
             checked = checks.check_pdf(data, max_bytes=conf.max_bytes, max_pages=conf.max_pages)
-            return reserve(conf, actor, data, checked, equipment)
+            return reserve(conf, actor, data, checked, canonical_eq)
 
         try:
             job = await run_in_threadpool(accept)
