@@ -64,6 +64,7 @@ UPLOAD_JOBS = Table(
     Column("id", BigInteger, primary_key=True),
     Column("equipment", Text),
     Column("rev", Integer),
+    Column("job_kind", Text),
     Column("sha256", Text),
     Column("status", Text),
     Column("subject", Text),
@@ -74,6 +75,8 @@ UPLOAD_JOBS = Table(
 
 DRAFT_SOURCE = "review_package_draft"
 """The ``document_versions.source`` of the Protocol Draft a Review Package run read."""
+DRAFT_JOB_KIND = "draft_upload"
+"""The ``upload_jobs.job_kind`` of an uploaded Protocol Draft revision."""
 OPEN_STATUSES = ("queued", "running")
 """The statuses of an upload that has not ended."""
 
@@ -107,6 +110,7 @@ def open_upload_revision_above(session: Session, equipment: str, pinned: int) ->
     newest = session.execute(
         select(func.max(UPLOAD_JOBS.c.rev)).where(
             UPLOAD_JOBS.c.equipment == equipment,
+            UPLOAD_JOBS.c.job_kind == DRAFT_JOB_KIND,
             UPLOAD_JOBS.c.status.in_(OPEN_STATUSES),
             UPLOAD_JOBS.c.rev > pinned,
         )
@@ -119,7 +123,11 @@ def uploaders_of_bytes(session: Session, equipment: str, sha256: str) -> list[Pe
     whatever its status or revision number, in a stable order."""
     rows = session.execute(
         select(UPLOAD_JOBS.c.subject, UPLOAD_JOBS.c.issuer, UPLOAD_JOBS.c.name)
-        .where(UPLOAD_JOBS.c.equipment == equipment, UPLOAD_JOBS.c.sha256 == sha256)
+        .where(
+            UPLOAD_JOBS.c.equipment == equipment,
+            UPLOAD_JOBS.c.job_kind == DRAFT_JOB_KIND,
+            UPLOAD_JOBS.c.sha256 == sha256,
+        )
         .distinct()
         .order_by(UPLOAD_JOBS.c.subject, UPLOAD_JOBS.c.issuer, UPLOAD_JOBS.c.name)
     ).all()

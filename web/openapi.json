@@ -2448,7 +2448,7 @@
     "/equipment": {
       "get": {
         "summary": "List Equipment",
-        "description": "Lists every Equipment known from disk runs or database records, with latest round,\nprotocol, execution, and qualification report summaries.",
+        "description": "Lists every Equipment known from registration, disk runs, or database records, with\nlatest round, protocol, execution, and qualification report summaries.",
         "operationId": "listEquipment",
         "responses": {
           "200": {
@@ -5442,6 +5442,39 @@
             "type": "string",
             "title": "Equipment"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "run_count": {
             "type": "integer",
             "title": "Run Count"
@@ -5504,7 +5537,7 @@
           "run_count"
         ],
         "title": "EquipmentSummary",
-        "description": "One Equipment's merged disk + DB lifecycle summary."
+        "description": "One Equipment's merged registration, disk run, and DB lifecycle summary."
       },
       "EvidenceStep": {
         "properties": {

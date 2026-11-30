@@ -21,7 +21,7 @@ import importlib
 import importlib.util
 import math
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -38,6 +38,8 @@ RAPIDOCR = "3.10.0"
 SCAN_VERSION = f"{OCR_VERSION}-{MODEL_TYPE}-rapidocr-{RAPIDOCR}-2"
 """Part of the ingest cache key: bump the last part when a change alters the output."""
 ENGINE = f"{OCR_VERSION} {MODEL_TYPE} via RapidOCR {RAPIDOCR}"
+MIN_RENDER_DPI = 150.0
+MAX_RENDER_DPI = 300.0
 
 MAX_GAP = 0.5
 """A cell's next line starts at most this many line heights below the previous one."""
@@ -77,12 +79,17 @@ def _module(name: str) -> Any:
     return importlib.import_module(name)
 
 
+def is_ocr_available() -> bool:
+    """Whether RapidOCR and ONNX Runtime are installed locally."""
+    return (
+        importlib.util.find_spec("rapidocr") is not None
+        and importlib.util.find_spec("onnxruntime") is not None
+    )
+
+
 @cache
 def _engine() -> Any:
-    if (
-        importlib.util.find_spec("rapidocr") is None
-        or importlib.util.find_spec("onnxruntime") is None
-    ):
+    if not is_ocr_available():
         raise OcrUnavailable(
             "the OCR model is not installed (uv sync --extra ocr) and a scan is not in the"
             " ingest cache"
@@ -219,20 +226,35 @@ def _pt(points: Sequence[Sequence[float]], dpi: float) -> Quad:
     return (p[0], p[1], p[2], p[3])
 
 
-def _images(path: Path) -> list[tuple[Any, float]]:
-    """Each page as a PIL image at the scan's own resolution, with that dpi."""
+def _images(path: Path) -> Iterator[tuple[Any, float]]:
+    """Yields each page one at a time as an RGB PIL image, clamping render DPI to [150, 300]."""
     pdfium, raw = _module("pypdfium2"), _module("pypdfium2.raw")
-    out: list[tuple[Any, float]] = []
     pdf = pdfium.PdfDocument(str(path))
     try:
         for page in pdf:
-            width_pt = float(page.get_width())
-            images = list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE]))
-            dpi = images[0].get_px_size()[0] / width_pt * 72 if images else 150.0
-            out.append((page.render(scale=dpi / 72).to_pil().convert("RGB"), float(dpi)))
+            try:
+                width_pt = float(page.get_width())
+                images = list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE]))
+                raw_dpi = (
+                    max(float(img.get_px_size()[0]) for img in images) / width_pt * 72
+                    if images and width_pt > 0
+                    else MIN_RENDER_DPI
+                )
+                dpi = min(MAX_RENDER_DPI, max(MIN_RENDER_DPI, raw_dpi))
+                bitmap = page.render(scale=dpi / 72)
+                try:
+                    rgb = bitmap.to_pil().convert("RGB")
+                finally:
+                    close_bitmap = getattr(bitmap, "close", None)
+                    if callable(close_bitmap):
+                        close_bitmap()
+            finally:
+                close_page = getattr(page, "close", None)
+                if callable(close_page):
+                    close_page()
+            yield rgb, float(dpi)
     finally:
         pdf.close()
-    return out
 
 
 def read_scan(path: Path) -> ScanRead:

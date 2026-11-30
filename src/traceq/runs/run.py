@@ -391,7 +391,7 @@ def run(
         "corpus": {
             "equipment": corpus.equipment,
             "documents": [
-                {"doc_id": d.doc_id, "rev": d.rev, "sha256": d.sha256}
+                {"doc_id": d.doc_id, "rev": d.rev, "type": d.type, "sha256": d.sha256}
                 for d in corpus.documents
                 if d.sha256 in read
             ],

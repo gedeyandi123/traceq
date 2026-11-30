@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from traceq import audit
 from traceq.db.draft_revisions import DOCUMENT_VERSIONS
 from traceq.db.locks import lock_equipment
+from traceq.db.vault_queries import EQUIPMENT, EQUIPMENT_EVENTS, EQUIPMENT_TAG_RE
 from traceq.proposals import decisions
 from traceq.proposals.store import (
     PROPOSALS,
@@ -279,6 +280,38 @@ def register_import(
     for a run the upload worker imports): a version first registered here
     names them as its registrant, and a version registered before keeps its own."""
     lock_equipment(session, imported.equipment)
+
+    if EQUIPMENT_TAG_RE.match(imported.equipment):
+        existing_eq_id = session.execute(
+            select(EQUIPMENT.c.id)
+            .where(func.lower(EQUIPMENT.c.tag) == imported.equipment.lower())
+            .limit(1)
+        ).scalar_one_or_none()
+        if existing_eq_id is None:
+            inserted_id = session.execute(
+                insert(EQUIPMENT)
+                .values(
+                    tag=imported.equipment,
+                    subject=actor.subject,
+                    issuer=actor.issuer,
+                    name=actor.name,
+                )
+                .on_conflict_do_nothing()
+                .returning(EQUIPMENT.c.id)
+            ).scalar_one_or_none()
+            if inserted_id is not None:
+                session.execute(
+                    insert(EQUIPMENT_EVENTS).values(
+                        equipment_id=int(inserted_id),
+                        name=imported.equipment,
+                        category=None,
+                        notes=None,
+                        reason=None,
+                        subject=actor.subject,
+                        issuer=actor.issuer,
+                        actor_name=actor.name,
+                    )
+                )
 
     docs = _extract_documents(run)
     if docs:

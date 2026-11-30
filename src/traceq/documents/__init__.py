@@ -5,7 +5,7 @@ from traceq.documents.cache import IngestCache, Ingested
 from traceq.documents.corpus import VERSIONS, Corpus, CorpusDocument, normalise
 from traceq.documents.package import ReviewPackage
 from traceq.documents.pages import OcrLine, Page, Table
-from traceq.documents.scan import OcrUnavailable
+from traceq.documents.scan import OcrUnavailable, is_ocr_available
 
 __all__ = [
     "VERSIONS",
@@ -18,5 +18,6 @@ __all__ = [
     "Page",
     "ReviewPackage",
     "Table",
+    "is_ocr_available",
     "normalise",
 ]
