@@ -12,6 +12,20 @@ function isMutatingMethod(method: string | undefined): boolean {
   return m !== "GET" && m !== "HEAD" && m !== "OPTIONS";
 }
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function isSameOrLoopbackOrigin(origin: string, expectedOrigin: string): boolean {
+  if (origin === expectedOrigin) return true;
+  const a = new URL(origin);
+  const b = new URL(expectedOrigin);
+  return (
+    a.protocol === b.protocol &&
+    a.port === b.port &&
+    LOOPBACK_HOSTS.has(a.hostname.toLowerCase()) &&
+    LOOPBACK_HOSTS.has(b.hostname.toLowerCase())
+  );
+}
+
 function checkSameOrigin(request: Request): Response | null {
   const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
   if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
@@ -22,7 +36,11 @@ function checkSameOrigin(request: Request): Response | null {
     try {
       const reqOrigin = new URL(request.url).origin;
       const configuredOrigin = publicOrigin(reqOrigin);
-      if (origin !== reqOrigin && origin !== configuredOrigin) {
+      // Local `next start` often reports `request.url` as `localhost` while browsers open `127.0.0.1`.
+      if (
+        !isSameOrLoopbackOrigin(origin, reqOrigin) &&
+        !isSameOrLoopbackOrigin(origin, configuredOrigin)
+      ) {
         return NextResponse.json({ detail: "Origin mismatch" }, { status: 403 });
       }
     } catch {
