@@ -40,9 +40,11 @@ test("groups dropped claims by kind, apart from Acceptance Criteria left to a hu
 
   const req = within(screen.getByRole("region", { name: "Jenis: Persyaratan" }));
   expect(req.getByText("URS-TP201 p2")).toBeDefined();
-  expect(req.getByText("bad answer")).toBeDefined();
+  expect(req.getByText("Jawaban model tidak sesuai format")).toBeDefined();
   const value = within(screen.getByRole("region", { name: "Jenis: Nilai" }));
-  expect(value.getByText("quote not on page or value not in it")).toBeDefined();
+  expect(
+    value.getByText("Kutipan tidak ditemukan di halaman atau nilai tidak tercantum di dalamnya"),
+  ).toBeDefined();
   expect(screen.queryByRole("region", { name: "Jenis: Kriteria penerimaan" })).toBeNull();
 
   const human = within(screen.getByRole("region", { name: "Kriteria penerimaan yang diserahkan ke manusia" }));

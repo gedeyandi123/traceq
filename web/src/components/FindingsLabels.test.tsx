@@ -26,7 +26,12 @@ test("a missing document's type shows as its label, and as the raw value when no
   const [iq] = base.missing_documents;
   renderFindings({
     ...base,
-    missing_documents: [iq!, { ...iq!, doc_id: "XX-TP201", type: "pump_manual" }],
+    missing_documents: [
+      iq!,
+      { ...iq!, doc_id: "PQ-TP201", type: "pq_protocol" },
+      { ...iq!, doc_id: "VMP-001", type: "vmp" },
+      { ...iq!, doc_id: "XX-TP201", type: "pump_manual" },
+    ],
   });
 
   const missingTab = screen.getByRole("tab", { name: /Dokumen yang tidak ada/ });
@@ -34,10 +39,14 @@ test("a missing document's type shows as its label, and as the raw value when no
   fireEvent.click(missingTab);
 
   const missing = within(screen.getByRole("region", { name: "Dokumen yang tidak ada" }));
-  const [first, second] = missing.getAllByRole("row").slice(1);
+  const [first, second, third, fourth] = missing.getAllByRole("row").slice(1);
   expect(within(first!).getByText("Protokol IQ")).toBeDefined();
   expect(within(first!).queryByText("iq_protocol")).toBeNull();
-  expect(within(second!).getByText("pump_manual")).toBeDefined();
+  expect(within(second!).getByText("Protokol PQ")).toBeDefined();
+  expect(within(second!).queryByText("pq_protocol")).toBeNull();
+  expect(within(third!).getByText("VMP")).toBeDefined();
+  expect(within(third!).queryByText("vmp")).toBeNull();
+  expect(within(fourth!).getByText("pump_manual")).toBeDefined();
 });
 
 test("an AI Finding's timestamp reads like a decision's", () => {
