@@ -1,12 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { ExecutionRowView } from "@/api/client";
 import { formatAttemptValue } from "./ExecutionRowDrawer";
 import { formatValue } from "./MatrixTable";
 import { FilterBar, type FilterPillOption } from "./ui/FilterBar";
+import { FIELD_BASE_CLASS } from "./ui/FormControls";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { StageBadge, VerdictBadge } from "./ui/StatusBadge";
 import { Button } from "./ui/ui";
@@ -53,6 +54,7 @@ export function ExecutionRowsTable({
   onSelectRow,
   canRecordRow,
   onRecordRow,
+  onVisibleIdsChange,
 }: {
   rows: readonly ExecutionRowView[];
   runId: string;
@@ -60,11 +62,13 @@ export function ExecutionRowsTable({
   onSelectRow: (requirement: string) => void;
   canRecordRow: (row: ExecutionRowView) => boolean;
   onRecordRow: (row: ExecutionRowView) => void;
+  onVisibleIdsChange?: (ids: readonly string[]) => void;
 }) {
   const t = useTranslations("execution");
   const m = useTranslations("matrix");
   const ui = useTranslations("ui");
   const [filter, setFilter] = useState<ExecutionFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const filterOptions = useMemo<readonly FilterPillOption<ExecutionFilter>[]>(
     () => [
@@ -98,7 +102,26 @@ export function ExecutionRowsTable({
     [rows, t],
   );
 
-  const filtered = useMemo(() => rows.filter((r) => matchesFilter(r, filter)), [rows, filter]);
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filtered = useMemo(
+    () =>
+      rows.filter((r) => {
+        if (!matchesFilter(r, filter)) return false;
+        if (normalizedSearch !== "") {
+          return (
+            r.requirement.toLowerCase().includes(normalizedSearch) ||
+            r.text.toLowerCase().includes(normalizedSearch)
+          );
+        }
+        return true;
+      }),
+    [rows, filter, normalizedSearch],
+  );
+
+  const visibleIds = useMemo(() => filtered.map((r) => r.requirement), [filtered]);
+  useEffect(() => {
+    onVisibleIdsChange?.(visibleIds);
+  }, [onVisibleIdsChange, visibleIds]);
 
   return (
     <section aria-labelledby="execution-rows" className="space-y-3">
@@ -115,15 +138,28 @@ export function ExecutionRowsTable({
         options={filterOptions}
         activeId={filter}
         onSelect={setFilter}
+        trailing={
+          <input
+            type="search"
+            aria-label={t("searchLabel")}
+            placeholder={t("searchPlaceholder")}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className={`h-7 w-48 py-0 text-xs ${FIELD_BASE_CLASS}`}
+          />
+        }
       />
 
       {filtered.length === 0 ? (
         <div className="space-y-2 rounded-lg border border-border bg-surface p-6 text-center text-xs text-ink-muted">
           <p className="m-0">{t("filters.noMatches")}</p>
-          {filter !== "all" && (
+          {(filter !== "all" || normalizedSearch !== "") && (
             <button
               type="button"
-              onClick={() => setFilter("all")}
+              onClick={() => {
+                setFilter("all");
+                setSearchQuery("");
+              }}
               className="cursor-pointer font-semibold text-accent hover:underline"
             >
               {ui("resetFilter")}

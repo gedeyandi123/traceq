@@ -9,6 +9,7 @@ import type { Signer, SigningAuthState } from "@/auth/session";
 import { Alert } from "./ui/Alert";
 import { Modal } from "./ui/Modal";
 import { SubmitButton } from "./ui/SubmitButton";
+import { Button } from "./ui/ui";
 
 const REAUTH_WINDOW_SECONDS = 60;
 
@@ -58,7 +59,7 @@ export function ElectronicSignatureDialog({
   const t = useTranslations("signature");
   const tp = useTranslations("protocol");
 
-  const [nowSeconds, setNowSeconds] = useState(() => signingAuth.reauthAuthTime ?? 0);
+  const [nowSeconds, setNowSeconds] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open || !signingAuth.oidcMode || signingAuth.reauthAuthTime === null) return;
@@ -79,11 +80,14 @@ export function ElectronicSignatureDialog({
   }, [open, signingAuth.oidcMode, signingAuth.reauthAuthTime]);
 
   const remainingSeconds =
-    signingAuth.oidcMode && signingAuth.reauthAuthTime !== null
+    signingAuth.oidcMode && signingAuth.reauthAuthTime !== null && nowSeconds !== null
       ? Math.max(0, signingAuth.reauthAuthTime + REAUTH_WINDOW_SECONDS - nowSeconds)
       : 0;
   const reauthExpired =
-    signingAuth.oidcMode && signingAuth.reauthAuthTime !== null && remainingSeconds <= 0;
+    signingAuth.oidcMode &&
+    signingAuth.reauthAuthTime !== null &&
+    nowSeconds !== null &&
+    remainingSeconds <= 0;
   const isReauthFresh =
     signingAuth.oidcMode && remainingSeconds > 0 && !isReauthError;
 
@@ -169,13 +173,9 @@ export function ElectronicSignatureDialog({
               </Alert>
               <p className="m-0 text-[11px] text-ink-muted">{t("oidcConfirmHint")}</p>
               <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenChange(false)}
-                  className="cursor-pointer rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sunken"
-                >
+                <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
                   {cancelLabel ?? tp("cancel")}
-                </button>
+                </Button>
                 <SubmitButton variant="primary">
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{confirmLabel}</span>
@@ -188,21 +188,13 @@ export function ElectronicSignatureDialog({
                 {reauthExpired ? t("reauthExpired") : t("reauthPrompt")}
               </Alert>
               <div className="flex flex-wrap justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenChange(false)}
-                  className="cursor-pointer rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sunken"
-                >
+                <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
                   {cancelLabel ?? tp("cancel")}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleReauthClick}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-accent bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
-                >
+                </Button>
+                <Button type="button" variant="primary" onClick={handleReauthClick}>
                   <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t("reauthButton")}</span>
-                </button>
+                </Button>
               </div>
             </div>
           )
@@ -211,13 +203,9 @@ export function ElectronicSignatureDialog({
             {children}
             <p className="m-0 text-[11px] text-ink-muted">{t("demoConfirmHint")}</p>
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => onOpenChange(false)}
-                className="cursor-pointer rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sunken"
-              >
+              <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
                 {cancelLabel ?? tp("cancel")}
-              </button>
+              </Button>
               <SubmitButton variant="primary">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{confirmLabel}</span>

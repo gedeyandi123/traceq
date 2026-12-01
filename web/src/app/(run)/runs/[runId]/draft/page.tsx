@@ -43,12 +43,15 @@ export default async function DraftPage({
   const uploadsPromise = runPromise.then((r) =>
     r.kind === "ok" ? fetchDraftUploads(r.data.equipment) : null,
   );
+  const draftPromise = runPromise.then((r) =>
+    r.kind === "ok" && r.data.review_package && headers.authorization
+      ? api.GET("/runs/{run_id}/protocol-draft", { ...path, headers }).catch(() => undefined)
+      : undefined,
+  );
   const [runRes, decisions, draft, demoPresets, uploadsRes] = await Promise.all([
     runPromise,
     loadDecisions(runId),
-    headers.authorization
-      ? api.GET("/runs/{run_id}/protocol-draft", { ...path, headers }).catch(() => undefined)
-      : Promise.resolve(undefined),
+    draftPromise,
     fetchDemoPresets(),
     uploadsPromise,
   ]);

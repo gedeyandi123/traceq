@@ -144,7 +144,7 @@ export function DataTable({
     <div className="relative overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
       <table
         {...props}
-        className={`w-full border-collapse text-left [&_tbody_tr:hover_td]:bg-sunken/40 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0 [&_td]:border-b [&_td]:border-border [&_td]:align-top [&_th]:border-b [&_th]:border-border [&_th]:align-top [&_thead_th]:bg-sunken/70 [&_thead_th]:py-2 [&_thead_th]:text-[11px] [&_thead_th]:font-semibold [&_thead_th]:tracking-wide [&_thead_th]:whitespace-nowrap [&_thead_th]:text-ink-muted [&_thead_th]:uppercase ${densityClass} ${className ?? ""}`.trim()}
+        className={`w-full border-collapse text-left [&_tbody_tr:hover_td]:bg-sunken/40 [&_tbody_tr:hover_th]:bg-sunken/40 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0 [&_td]:border-b [&_td]:border-border [&_td]:align-top [&_th]:border-b [&_th]:border-border [&_th]:align-top [&_thead_th]:bg-sunken/70 [&_thead_th]:py-2 [&_thead_th]:text-[11px] [&_thead_th]:font-semibold [&_thead_th]:tracking-wide [&_thead_th]:whitespace-nowrap [&_thead_th]:text-ink-muted [&_thead_th]:uppercase ${densityClass} ${className ?? ""}`.trim()}
       />
     </div>
   );

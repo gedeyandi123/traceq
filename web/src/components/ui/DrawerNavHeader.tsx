@@ -38,7 +38,7 @@ export function DrawerNavHeader({
         <span className="hidden sm:inline">{prevLabel}</span>
       </Button>
       <span className="px-1.5 text-xs font-medium text-ink-muted tabular-nums">
-        {positionLabel ?? `${index + 1} / ${total}`}
+        {index < 0 ? `— / ${total}` : (positionLabel ?? `${index + 1} / ${total}`)}
       </span>
       <Button
         type="button"

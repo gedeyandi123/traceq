@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 
@@ -933,8 +933,9 @@ test("shows all attempts and versions in order, Koreksi only for attempt Perform
   expect(screen.getByLabelText("Alasan perubahan")).toBeDefined();
   await user.keyboard("{Escape}");
 
-  // Opening Uji ulang drawer shows Open Deviation select & reason field
-  await user.click(within(rowDialog).getByRole("button", { name: "Uji ulang" }));
+  // Opening Uji ulang drawer shows Open Deviation select & reason field (row drawer reopened cleanly)
+  const reopenedRowDialog = await screen.findByRole("dialog", { name: "URS-TP201-002" });
+  await user.click(within(reopenedRowDialog).getByRole("button", { name: "Uji ulang" }));
   expect(screen.getByLabelText("Deviasi terbuka terkait")).toBeDefined();
   expect(screen.getByLabelText("Alasan uji ulang")).toBeDefined();
   unmount();
@@ -1205,4 +1206,43 @@ test("Deviasi tab distinguishes open (fail crimson) vs submitted (info sky) coun
   const submittedBadge = within(devTab).getByLabelText("2 deviasi diajukan");
   expect(submittedBadge.className).toContain("bg-info-soft");
   expect(submittedBadge.className).toContain("text-info");
+});
+
+test("ExecutionView closes ExecutionRowDrawer before opening ExecutionResultDrawer, supports J/K + ?selected= pushState, and client-side search (UX-05, UX-08)", async () => {
+  const pushSpy = vi.spyOn(window.history, "pushState");
+  const ex = executionFixture();
+  const noop = async () => ({ ok: true });
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <ExecutionViewPanel
+        execution={ex}
+        protocol={approved}
+        runId={RUN_ID}
+        startAction={noop}
+        recordAction={noop}
+        correctAction={noop}
+        retestAction={noop}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  // Client-side search filters rows
+  const searchInput = screen.getByRole("searchbox");
+  fireEvent.change(searchInput, { target: { value: "002" } });
+  expect(screen.getByTestId("exec-row-URS-TP201-002")).toBeDefined();
+  expect(screen.queryByTestId("exec-row-URS-TP201-010")).toBeNull();
+  fireEvent.change(searchInput, { target: { value: "" } });
+
+  // J opens first row (URS-TP201-002) and updates ?selected= via pushState
+  fireEvent.keyDown(window, { key: "j" });
+  const rowDialog = await screen.findByRole("dialog", { name: "URS-TP201-002" });
+  expect(pushSpy).toHaveBeenCalled();
+
+  // Clicking "Catat hasil" from ExecutionRowDrawer closes row drawer before opening result drawer (only 1 dialog open)
+  const recordBtn = within(rowDialog).getByRole("button", { name: /Catat hasil/i });
+  fireEvent.click(recordBtn);
+  await waitFor(() => {
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+  pushSpy.mockRestore();
 });

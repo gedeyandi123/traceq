@@ -35,13 +35,17 @@ export default async function ExecutionPage({
   searchParams,
 }: {
   params: Promise<{ runId: string }>;
-  searchParams: Promise<{ reauth_target?: string | string[] }>;
+  searchParams: Promise<{ reauth_target?: string | string[]; selected?: string | string[] }>;
 }) {
   const { runId } = await params;
   const query = await searchParams;
   const reauthTarget =
     typeof query.reauth_target === "string" && query.reauth_target.trim() !== ""
       ? query.reauth_target
+      : null;
+  const selected =
+    typeof query.selected === "string" && query.selected.trim() !== ""
+      ? query.selected
       : null;
   const t = await getTranslations("execution");
   const [runRes, session, signingAuth, protocolRes, executionRes] = await Promise.all([
@@ -79,6 +83,7 @@ export default async function ExecutionPage({
           execution={executionRes.kind === "ok" ? executionRes.data : null}
           protocol={protocolRes.kind === "ok" ? protocolRes.data : null}
           runId={runId}
+          initialSelected={selected}
           currentUser={{ subject: session.subject, issuer: session.issuer }}
           startAction={session.mayExecute ? startExecution : null}
           recordAction={session.mayExecute ? recordAttempt : null}

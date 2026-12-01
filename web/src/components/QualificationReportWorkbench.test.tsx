@@ -581,3 +581,66 @@ test("maps retest_deviation_id to deviation_number and prefers frozen_copy.rows 
   expect(screen.getByText(/Percobaan #2 \(Deviasi #1\)/)).toBeDefined();
   expect(screen.queryByText(/Deviasi #47/)).toBeNull();
 });
+
+test("hybrid approver preview renders inline AC, final observed value, expandable instruments/investigation/CAPA, and moves totalSummary out of vendorRef card (DATA-06)", async () => {
+  const ex = executionFixture();
+  const stepAttempt = ex.rows[0]!.attempts[0]!;
+  stepAttempt.latest!.instruments = [
+    { identifier: "TACH-07", calibration_due_date: "2027-06-30" },
+  ];
+  stepAttempt.latest!.observation = "Turret stabil di 45 rpm tanpa getaran.";
+  ex.deviations[0]!.investigations = [
+    {
+      id: 11,
+      at: "2026-11-25T08:15:00Z",
+      version: 1,
+      deviation_class: "minor",
+      investigation: "Sensor takometer sempat kendor saat pemindahan unit.",
+      capa: "Tambahkan cek kekencangan sensor pada checklist pra-eksekusi.",
+      reason_for_change: null,
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu",
+    },
+  ];
+
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <QualificationReportWorkbench
+        runId="r7 TP/201"
+        report={reportFixture()}
+        execution={ex}
+        session={approverSession}
+        approveAction={vi.fn(async () => ({ ok: true }))}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  // totalSummary is in top summary header bar, NOT inside Referensi Vendor KPI card
+  const vendorCard = screen.getByText("Referensi Vendor").closest("div")?.parentElement;
+  expect(vendorCard?.textContent).not.toContain("4 total baris");
+  expect(screen.getByText("4 total baris · 1 deviasi")).toBeDefined();
+
+  // Test Steps table shows Acceptance Criteria and final Observed Value inline
+  const stepsTable = screen.getByRole("table", { name: "Langkah Uji & Silsilah Uji Ulang" });
+  expect(within(stepsTable).getByText("Kriteria penerimaan")).toBeDefined();
+  expect(within(stepsTable).getByText("Nilai Teramati Akhir")).toBeDefined();
+  expect(within(stepsTable).getByText("20–70 rpm")).toBeDefined();
+  expect(within(stepsTable).getByText("45 rpm")).toBeDefined();
+
+  // Instruments, observation, investigation, and CAPA are revealed when expanding the step detail
+  expect(within(stepsTable).queryByText(/TACH-07/)).toBeNull();
+  const user = userEvent.setup();
+  const expandBtn = within(stepsTable).getByRole("button", { name: /Detail/i });
+  await user.click(expandBtn);
+
+  expect(within(stepsTable).getByText(/TACH-07/)).toBeDefined();
+  expect(within(stepsTable).getByText(/2027-06-30/)).toBeDefined();
+  expect(within(stepsTable).getByText(/Turret stabil di 45 rpm tanpa getaran/)).toBeDefined();
+  expect(
+    within(stepsTable).getByText(/Sensor takometer sempat kendor saat pemindahan unit/),
+  ).toBeDefined();
+  expect(
+    within(stepsTable).getByText(/Tambahkan cek kekencangan sensor pada checklist pra-eksekusi/),
+  ).toBeDefined();
+});

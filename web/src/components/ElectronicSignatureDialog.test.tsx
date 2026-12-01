@@ -155,8 +155,8 @@ describe("ElectronicSignatureDialog", () => {
       ),
     );
 
-    // Initial render uses nowSeconds = reauthAuthTime, so remainingSeconds = 60 before post-mount sync.
-    expect(screen.getByText(/60 detik tersisa/i)).toBeTruthy();
+    // Initial render uses nowSeconds = null, so it never flashes "60 detik tersisa" before post-mount sync.
+    expect(screen.queryByText(/60 detik tersisa/i)).toBeNull();
 
     act(() => {
       vi.advanceTimersByTime(0);
@@ -253,5 +253,40 @@ describe("ElectronicSignatureDialog", () => {
       ),
     );
     expect(screen.getByTestId("signature-signer").textContent).toMatch(/tidak diketahui/);
+  });
+
+  it("never flashes 60 detik tersisa on initial paint when OIDC reauthAuthTime is already expired (UX-05)", () => {
+    vi.useFakeTimers();
+    const baseMs = new Date("2026-11-26T05:05:00Z").getTime();
+    vi.setSystemTime(baseMs);
+    const expiredAuthTime = Math.floor(baseMs / 1000) - 120; // expired 60s ago
+
+    render(
+      wrap(
+        <ElectronicSignatureDialog
+          open
+          onOpenChange={vi.fn()}
+          title="Setujui Laporan"
+          targetSummary="Laporan Kualifikasi · Eksekusi #12"
+          signatureMeaning="approved"
+          contentHash={"b".repeat(64)}
+          signingAuth={{ oidcMode: true, reauthAuthTime: expiredAuthTime, signer: SIGNER }}
+          signer={SIGNER}
+          reauthNextUrl="/runs/r7/report?reauth_target=qualification_report"
+          action={vi.fn()}
+          confirmLabel="Terbitkan Laporan"
+        />,
+      ),
+    );
+
+    // Initial paint must never flash "60 detik tersisa"; after post-mount sync it shows expired.
+    expect(screen.queryByText(/detik tersisa/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Terbitkan Laporan" })).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(screen.getByText(/Jendela autentikasi ulang \(60 detik\) telah berakhir/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Terbitkan Laporan" })).toBeNull();
   });
 });

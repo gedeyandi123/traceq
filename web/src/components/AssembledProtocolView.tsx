@@ -27,6 +27,12 @@ type RowFilter = "all" | "blocking" | "vendor" | "testStep";
 /** Why the API refused a start or a withdrawal, as the page reports it. */
 export type ProtocolError =
   | "conflict"
+  | "conflict_open_protocol"
+  | "conflict_not_draft"
+  | "conflict_blocked"
+  | "conflict_stale_copy"
+  | "conflict_sod"
+  | "conflict_existing_step"
   | "refused"
   | "invalid"
   | "forbidden"
@@ -50,6 +56,7 @@ type InlineAction = (
 export type ProtocolControls = {
   start: Action;
   withdraw: Action;
+  withdrawInline?: InlineAction;
   write: Action;
   remove: Action;
   edit: Action;
@@ -65,7 +72,11 @@ export type ProtocolControls = {
 } | null;
 
 /** The approve and return actions, for a viewer with the approving role; `null` otherwise. */
-export type ApprovalControls = { approve: Action; return: Action } | null;
+export type ApprovalControls = {
+  approve: Action;
+  return: Action;
+  returnInline?: InlineAction;
+} | null;
 
 type T = ReturnType<typeof useTranslations<"protocol">>;
 
@@ -138,6 +149,7 @@ export function AssembledProtocolView({
   }, [selectedReq]);
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [pendingReq, setPendingReq] = useState<string | null | undefined>(undefined);
+  const [pendingRowFilter, setPendingRowFilter] = useState<RowFilter | undefined>(undefined);
 
   // A refused action (notably a stale-draft conflict) must be seen: move focus to the alert, after
   // any signature dialog has closed and Radix has handed focus back to its trigger.
@@ -161,15 +173,20 @@ export function AssembledProtocolView({
     }
   }, [selectedReq]);
 
+  const matchesRowFilter = useCallback(
+    (r: NonNullable<typeof rows>[number], f: RowFilter) => {
+      if (f === "blocking") return r.blockers.length > 0;
+      if (f === "vendor") return r.kind === "vendor_reference";
+      if (f === "testStep") return r.kind === "test_step";
+      return true;
+    },
+    [],
+  );
+
   const filteredRows = useMemo(() => {
     if (!rows) return [];
-    return rows.filter((r) => {
-      if (rowFilter === "blocking") return r.blockers.length > 0;
-      if (rowFilter === "vendor") return r.kind === "vendor_reference";
-      if (rowFilter === "testStep") return r.kind === "test_step";
-      return true;
-    });
-  }, [rows, rowFilter]);
+    return rows.filter((r) => matchesRowFilter(r, rowFilter));
+  }, [rows, rowFilter, matchesRowFilter]);
 
   const selectedIndex = useMemo(
     () => (selectedReq ? filteredRows.findIndex((r) => r.requirement === selectedReq) : -1),
@@ -213,6 +230,27 @@ export function AssembledProtocolView({
       applySelection(nextReq);
     },
     [selectedReq, isFormDirty, applySelection],
+  );
+
+  const requestRowFilter = useCallback(
+    (nextFilter: RowFilter) => {
+      if (nextFilter === rowFilter) return;
+      if (selectedReq !== null && rows) {
+        const current = rows.find((r) => r.requirement === selectedReq);
+        const staysVisible = current !== undefined && matchesRowFilter(current, nextFilter);
+        if (!staysVisible && isFormDirty) {
+          setPendingRowFilter(nextFilter);
+          return;
+        }
+        if (!staysVisible) {
+          setRowFilter(nextFilter);
+          applySelection(null);
+          return;
+        }
+      }
+      setRowFilter(nextFilter);
+    },
+    [rowFilter, selectedReq, rows, matchesRowFilter, isFormDirty, applySelection],
   );
 
   const filteredReqs = useMemo(() => filteredRows.map((r) => r.requirement), [filteredRows]);
@@ -377,7 +415,7 @@ export function AssembledProtocolView({
                       },
                     ]}
                     activeId={rowFilter}
-                    onSelect={setRowFilter}
+                    onSelect={requestRowFilter}
                   />
                   <section aria-labelledby="protocol-rows" className="space-y-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -436,7 +474,7 @@ export function AssembledProtocolView({
                 open={selectedRow !== null}
                 rowIndex={selectedIndex}
                 totalRows={filteredRows.length}
-                dirtyPrompt={pendingReq !== undefined}
+                dirtyPrompt={pendingReq !== undefined || pendingRowFilter !== undefined}
                 onClose={() => requestSelection(null)}
                 onCloseAutoFocus={(event) => {
                   const targetReq = lastSelectedReqRef.current;
@@ -461,9 +499,18 @@ export function AssembledProtocolView({
                 }}
                 onDirtyChange={setIsFormDirty}
                 onDiscardAndProceed={() => {
-                  if (pendingReq !== undefined) applySelection(pendingReq);
+                  if (pendingReq !== undefined) {
+                    applySelection(pendingReq);
+                  } else if (pendingRowFilter !== undefined) {
+                    setRowFilter(pendingRowFilter);
+                    setPendingRowFilter(undefined);
+                    applySelection(null);
+                  }
                 }}
-                onCancelProceed={() => setPendingReq(undefined)}
+                onCancelProceed={() => {
+                  setPendingReq(undefined);
+                  setPendingRowFilter(undefined);
+                }}
               />
             </>
           )}

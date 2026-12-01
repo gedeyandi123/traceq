@@ -27,13 +27,52 @@ function latestRev(form: FormData): number | null {
   return raw === undefined || !Number.isInteger(Number(raw)) ? null : Number(raw);
 }
 
-function errorFromResponse(response: Pick<Response, "status" | "headers">): ProtocolError | undefined {
+function classifyConflict(detail: unknown): ProtocolError {
+  const msg = typeof detail === "string" ? detail.toLowerCase() : "";
+  if (msg.includes("open") || msg.includes("already approved") || msg.includes("active protocol")) {
+    return "conflict_open_protocol";
+  }
+  if (msg.includes("draft status") || msg.includes("not in draft") || msg.includes("not submitted")) {
+    return "conflict_not_draft";
+  }
+  if (msg.includes("block")) {
+    return "conflict_blocked";
+  }
+  if (msg.includes("hash") || msg.includes("stale") || msg.includes("changed") || msg.includes("current submission")) {
+    return "conflict_stale_copy";
+  }
+  if (msg.includes("preparer") || msg.includes("author") || msg.includes("separation")) {
+    return "conflict_sod";
+  }
+  if (msg.includes("test step") || msg.includes("already has")) {
+    return "conflict_existing_step";
+  }
+  return "conflict";
+}
+
+function errorFromResponse(
+  response: Pick<Response, "status" | "headers">,
+  errBody?: unknown,
+): ProtocolError | undefined {
   if (isReauthRequiredResponse(response)) return "reauth_required";
+  if (response.status === 409) {
+    const detail =
+      typeof errBody === "object" && errBody !== null && "detail" in errBody
+        ? (errBody as { detail?: unknown }).detail
+        : undefined;
+    return classifyConflict(detail);
+  }
   return error(response.status);
 }
 
-function error(status: number): ProtocolError | undefined {
-  if (status === 409) return "conflict";
+function error(status: number, errBody?: unknown): ProtocolError | undefined {
+  if (status === 409) {
+    const detail =
+      typeof errBody === "object" && errBody !== null && "detail" in errBody
+        ? (errBody as { detail?: unknown }).detail
+        : undefined;
+    return classifyConflict(detail);
+  }
   if (status === 422) return "refused";
   if (status === 401) return "unauthorized";
   if (status === 403) return "forbidden";
@@ -186,16 +225,37 @@ export async function withdrawProtocol(form: FormData): Promise<void> {
   if (!Number.isInteger(protocolId)) back(runId, "failed");
   let failed: ProtocolError | undefined;
   try {
-    const { response } = await api.POST("/protocols/{protocol_id}/withdraw", {
+    const { response, error: errBody } = await api.POST("/protocols/{protocol_id}/withdraw", {
       params: { path: { protocol_id: protocolId } },
       headers: await bearerHeaders(),
       body: { reason: field(form, "reason") ?? "" },
     });
-    failed = error(response.status);
+    failed = error(response.status, errBody);
   } catch {
     failed = "failed";
   }
   back(runId, failed);
+}
+
+/** Inline `useActionState` variant of `withdrawProtocol` so Reason for Change is preserved on error. */
+export async function withdrawProtocolInline(
+  _prevState: ProtocolFormActionState,
+  form: FormData,
+): Promise<ProtocolFormActionState> {
+  const protocolId = Number(field(form, "protocol_id"));
+  if (!Number.isInteger(protocolId)) return { ok: false, error: "failed" };
+  let failed: ProtocolError | undefined;
+  try {
+    const { response, error: errBody } = await api.POST("/protocols/{protocol_id}/withdraw", {
+      params: { path: { protocol_id: protocolId } },
+      headers: await bearerHeaders(),
+      body: { reason: field(form, "reason") ?? "" },
+    });
+    failed = error(response.status, errBody);
+  } catch {
+    failed = "failed";
+  }
+  return inlineResult(failed);
 }
 
 /** Approves a Submitted Protocol, bound to the submission the Approver read (its event id and
@@ -209,12 +269,12 @@ export async function approveProtocol(form: FormData): Promise<void> {
   if (!Number.isInteger(protocolId) || !Number.isInteger(eventId) || hash === "") back(runId, "failed");
   let failed: ProtocolError | undefined;
   try {
-    const { response } = await api.POST("/protocols/{protocol_id}/approve", {
+    const { response, error: errBody } = await api.POST("/protocols/{protocol_id}/approve", {
       params: { path: { protocol_id: protocolId } },
       headers: await consumeSignatureBearerHeaders(),
       body: { submission_event_id: eventId, hash, expected_latest_draft_rev: latestRev(form) },
     });
-    failed = draftRevisionError(response) ?? errorFromResponse(response);
+    failed = draftRevisionError(response) ?? errorFromResponse(response, errBody);
   } catch {
     failed = "failed";
   }
@@ -228,16 +288,37 @@ export async function returnProtocol(form: FormData): Promise<void> {
   if (!Number.isInteger(protocolId)) back(runId, "failed");
   let failed: ProtocolError | undefined;
   try {
-    const { response } = await api.POST("/protocols/{protocol_id}/return", {
+    const { response, error: errBody } = await api.POST("/protocols/{protocol_id}/return", {
       params: { path: { protocol_id: protocolId } },
       headers: await bearerHeaders(),
       body: { reason: field(form, "reason") ?? "" },
     });
-    failed = error(response.status);
+    failed = error(response.status, errBody);
   } catch {
     failed = "failed";
   }
   back(runId, failed);
+}
+
+/** Inline `useActionState` variant of `returnProtocol` so Reason for Change is preserved on error. */
+export async function returnProtocolInline(
+  _prevState: ProtocolFormActionState,
+  form: FormData,
+): Promise<ProtocolFormActionState> {
+  const protocolId = Number(field(form, "protocol_id"));
+  if (!Number.isInteger(protocolId)) return { ok: false, error: "failed" };
+  let failed: ProtocolError | undefined;
+  try {
+    const { response, error: errBody } = await api.POST("/protocols/{protocol_id}/return", {
+      params: { path: { protocol_id: protocolId } },
+      headers: await bearerHeaders(),
+      body: { reason: field(form, "reason") ?? "" },
+    });
+    failed = error(response.status, errBody);
+  } catch {
+    failed = "failed";
+  }
+  return inlineResult(failed);
 }
 
 /** Submits a Protocol in Draft status that nothing blocks, bound to the draft the Preparer
@@ -251,12 +332,12 @@ export async function submitProtocol(form: FormData): Promise<void> {
   if (!Number.isInteger(protocolId) || draftHash === "") back(runId, "failed");
   let failed: ProtocolError | undefined;
   try {
-    const { response } = await api.POST("/protocols/{protocol_id}/submit", {
+    const { response, error: errBody } = await api.POST("/protocols/{protocol_id}/submit", {
       params: { path: { protocol_id: protocolId } },
       headers: await consumeSignatureBearerHeaders(),
       body: { expected_draft_hash: draftHash, expected_latest_draft_rev: latestRev(form) },
     });
-    failed = draftRevisionError(response) ?? errorFromResponse(response);
+    failed = draftRevisionError(response) ?? errorFromResponse(response, errBody);
   } catch {
     failed = "failed";
   }

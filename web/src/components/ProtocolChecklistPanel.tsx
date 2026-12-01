@@ -8,6 +8,7 @@ import type { ChecklistItem } from "@/api/client";
 import type { SigningAuthState } from "@/auth/session";
 import type { ProtocolControls, ProtocolError } from "./AssembledProtocolView";
 import { ElectronicSignatureDialog } from "./ElectronicSignatureDialog";
+import { Button } from "./ui/ui";
 import { useSigningDialog } from "./useSigningDialog";
 
 type T = ReturnType<typeof useTranslations<"protocol">>;
@@ -76,29 +77,30 @@ export function ProtocolChecklistPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <Button
             type="button"
+            variant="secondary"
             aria-expanded={!collapsed}
             onClick={() => setCollapsed((c) => !c)}
-            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-ink-muted hover:bg-sunken hover:text-ink"
+            className="gap-1 font-medium text-ink-muted"
           >
             <span>{t(collapsed ? "checklist.expand" : "checklist.collapse")}</span>
             <ChevronDown
               className={`h-3.5 w-3.5 transition-transform ${collapsed ? "" : "rotate-180"}`}
               aria-hidden="true"
             />
-          </button>
+          </Button>
 
           {controls !== null && (
             <>
-              <button
+              <Button
                 type="button"
+                variant="primary"
                 disabled={blocked}
                 onClick={() => setSubmitOpen(true)}
-                className="inline-flex h-8 cursor-pointer items-center justify-center rounded-md bg-accent px-3 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55"
               >
                 {t("submit")}
-              </button>
+              </Button>
               <ElectronicSignatureDialog
                 open={submitOpen}
                 onOpenChange={setSubmitOpen}
