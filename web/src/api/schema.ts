@@ -4019,6 +4019,19 @@ export interface components {
             /** Rev */
             rev: number;
         };
+        /**
+         * RunRoundBadge
+         * @description Compact review round badge for a run's workspace sidebar.
+         */
+        RunRoundBadge: {
+            /** Round Number */
+            round_number: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "returned_for_revision" | "ready_for_protocol";
+        };
         /** RunRoundsView */
         RunRoundsView: {
             /** Equipment */
@@ -4028,6 +4041,21 @@ export interface components {
             /** Rounds */
             rounds: components["schemas"]["ReviewRoundView"][];
             diff: components["schemas"]["RoundDiffView"] | null;
+        };
+        /**
+         * RunStageSummary
+         * @description Compact lifecycle stage summary for a run's workspace sidebar (avoids speculative 404s).
+         */
+        RunStageSummary: {
+            /** Protocol Status */
+            protocol_status?: ("draft" | "submitted" | "approved" | "withdrawn") | null;
+            /** Execution Status */
+            execution_status?: ("in_progress" | "completed") | null;
+            /** Open Deviations */
+            open_deviations?: number | null;
+            /** Submitted Deviations */
+            submitted_deviations?: number | null;
+            current_round?: components["schemas"]["RunRoundBadge"] | null;
         };
         /**
          * RunSummary
@@ -4050,6 +4078,7 @@ export interface components {
             /** Pipeline Version */
             pipeline_version: string;
             review_package?: components["schemas"]["RunPackage"] | null;
+            stage_summary?: components["schemas"]["RunStageSummary"] | null;
         };
         /** @enum {string} */
         SignatureMeaning: "prepared" | "approved" | "witnessed";

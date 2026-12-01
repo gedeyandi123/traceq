@@ -24,21 +24,27 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import URL, make_url
+from sqlalchemy import URL, make_url, select
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from traceq.app.demo_presets import create_demo_presets_router
+from traceq.assembly import lifecycle as assembly_lifecycle
 from traceq.assembly import written
 from traceq.assembly.api import create_router as assembly_router
 from traceq.audit.api import create_router as audit_router
 from traceq.db import engine, transaction
+from traceq.execution import lifecycle as execution_lifecycle
 from traceq.execution.api import create_router as execution_router
+from traceq.execution.results import DEVIATION_EVENTS, DEVIATIONS
 from traceq.identity import IdentitySettings, Verifier
 from traceq.identity.http import authenticate, require_fresh_auth
 from traceq.proposals.api import create_router as proposals_router
 from traceq.registry import create_router as registry_router
 from traceq.rounds import create_router as rounds_router
 from traceq.rounds import register_import as register_round_import
+from traceq.rounds.store import REVIEW_ROUND_EVENTS, REVIEW_ROUNDS, RoundStatus
 from traceq.runs.api import create_router as runs_router
+from traceq.runs.schemas import RunRoundBadge, RunStageSummary
 from traceq.uploads import UploadSettings, Worker, subprocess_runner
 from traceq.uploads import create_router as uploads_router
 from traceq.uploads.store import find_blob, reap_queued
@@ -178,9 +184,102 @@ def create_app(
             return _resolve_package_document(review_package, doc_id, rev, expected_sha256)
         return None
 
+    def _stage_summary(run_id: str) -> RunStageSummary | None:
+        if db is None:
+            return None
+        with transaction(db) as session:
+            protocol = assembly_lifecycle.latest_of_run(session, run_id)
+            protocol_status = protocol.status if protocol is not None else None
+            execution_status = None
+            open_deviations: int | None = None
+            submitted_deviations: int | None = None
+            if protocol is not None and protocol.status == "approved":
+                ex = execution_lifecycle.of_protocol(session, protocol.id)
+                if ex is not None:
+                    execution_status = ex.status
+                    latest_dev_ev = (
+                        select(
+                            DEVIATIONS.c.id.label("deviation_id"),
+                            DEVIATION_EVENTS.c.event,
+                        )
+                        .select_from(
+                            DEVIATIONS.outerjoin(
+                                DEVIATION_EVENTS,
+                                DEVIATION_EVENTS.c.deviation_id == DEVIATIONS.c.id,
+                            )
+                        )
+                        .where(DEVIATIONS.c.execution_id == ex.id)
+                        .ext(distinct_on(DEVIATIONS.c.id))
+                        .order_by(DEVIATIONS.c.id, DEVIATION_EVENTS.c.id.desc())
+                    )
+                    open_count = 0
+                    submitted_count = 0
+                    for row in session.execute(latest_dev_ev).mappings():
+                        ev = row["event"]
+                        if ev in (None, "opened", "returned"):
+                            open_count += 1
+                        elif ev == "submitted":
+                            submitted_count += 1
+                    open_deviations = open_count
+                    submitted_deviations = submitted_count
+
+            latest_round_ev = (
+                select(
+                    REVIEW_ROUND_EVENTS.c.round_id,
+                    REVIEW_ROUND_EVENTS.c.event,
+                )
+                .ext(distinct_on(REVIEW_ROUND_EVENTS.c.round_id))
+                .order_by(REVIEW_ROUND_EVENTS.c.round_id, REVIEW_ROUND_EVENTS.c.id.desc())
+                .subquery()
+            )
+            rr = (
+                session.execute(
+                    select(
+                        REVIEW_ROUNDS.c.round_number,
+                        latest_round_ev.c.event.label("ev_event"),
+                    )
+                    .select_from(
+                        REVIEW_ROUNDS.outerjoin(
+                            latest_round_ev,
+                            latest_round_ev.c.round_id == REVIEW_ROUNDS.c.id,
+                        )
+                    )
+                    .where(REVIEW_ROUNDS.c.run_id == run_id)
+                    .order_by(REVIEW_ROUNDS.c.id.desc())
+                    .limit(1)
+                )
+                .mappings()
+                .first()
+            )
+            current_round: RunRoundBadge | None = None
+            if rr is not None:
+                r_status: RoundStatus = "open"
+                ev_kind = rr["ev_event"]
+                if ev_kind == "returned_for_revision":
+                    r_status = "returned_for_revision"
+                elif ev_kind == "ready_for_protocol":
+                    r_status = "ready_for_protocol"
+                current_round = RunRoundBadge(
+                    round_number=int(rr["round_number"]),
+                    status=r_status,
+                )
+
+            return RunStageSummary(
+                protocol_status=protocol_status,
+                execution_status=execution_status,
+                open_deviations=open_deviations,
+                submitted_deviations=submitted_deviations,
+                current_round=current_round,
+            )
+
     extra_document = _extra_document if uploads is not None or review_package is not None else None
     app.include_router(
-        runs_router(runs, corpus, extra_document=extra_document),
+        runs_router(
+            runs,
+            corpus,
+            extra_document=extra_document,
+            stage_summary=_stage_summary if db is not None else None,
+        ),
         dependencies=[Depends(principal)],
     )
     app.include_router(

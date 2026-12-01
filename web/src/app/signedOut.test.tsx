@@ -113,6 +113,46 @@ describe("signed out, 401, 503, and 404 handling (P0-4, UX-04)", () => {
     ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
+  it("RunWorkspaceLayout uses stage_summary from GET /runs/{run_id} without speculative /protocol, /rounds, or /execution calls (Phase 4.2)", async () => {
+    session.mockResolvedValue(ACTIVE_SESSION);
+    get.mockImplementation(async (path: string) => {
+      if (path === "/runs/{run_id}") {
+        return {
+          response: { status: 200 },
+          data: {
+            run_id: "run-stage-1",
+            created: "2026-12-01T00:00:00Z",
+            equipment: "TP-201",
+            model: "claude-haiku-5-5",
+            mode: "replay",
+            pipeline_version: "1",
+            review_package: null,
+            stage_summary: {
+              protocol_status: "approved",
+              execution_status: "in_progress",
+              open_deviations: 1,
+              submitted_deviations: 0,
+              current_round: { round_number: 2, status: "ready_for_protocol" },
+            },
+          },
+          error: undefined,
+        };
+      }
+      return { response: { status: 404 }, data: undefined, error: undefined };
+    });
+
+    await RunWorkspaceLayout({
+      params: Promise.resolve({ runId: "run-stage-1" }),
+      children: <p>run content</p>,
+    });
+
+    const calledPaths = get.mock.calls.map((c) => String(c[0]));
+    expect(calledPaths).toContain("/runs/{run_id}");
+    expect(calledPaths).not.toContain("/runs/{run_id}/protocol");
+    expect(calledPaths).not.toContain("/runs/{run_id}/rounds");
+    expect(calledPaths).not.toContain("/runs/{run_id}/execution");
+  });
+
   it("the /runs list asks to sign in instead of saying the API is down (signed out & 401)", async () => {
     const { unmount } = render(await RunsPage());
     expect(screen.getByText(messages.runs.signedOutBody)).toBeTruthy();
