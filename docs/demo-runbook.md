@@ -42,7 +42,7 @@ Jalankan dari root repo, masing-masing di terminal sendiri:
    - `uv run python -m traceq_eval.screen serve --runs runs-demo --port 8001`
 
    Penilaian sengaja tidak masuk `demo.py`: sistem tidak boleh membaca answer key (`tests/test_isolation.py`), dan penilaian adalah tugas harness.
-3. **UI:** `cd web; npm start`, lalu buka http://127.0.0.1:3000.
+3. **UI:** `cd web; $env:TRACEQ_PUBLIC_URL = "http://127.0.0.1:3000"; npm start`, lalu buka http://127.0.0.1:3000 (menyetel `TRACEQ_PUBLIC_URL` mencegah `403 Origin mismatch` pada proxy mutasi BFF bila `next start` memakai origin bawaan `http://localhost:3000`).
 
 **Cek siap (2 menit):** http://127.0.0.1:9000/demo/personas menampilkan 5 persona (Ayu, Bima, Citra, Dewi, Eko). Di `/`, daftar "Run analisis" berisi satu run TP-201 dengan mode "Putar ulang". Matriks menampilkan 38 baris dan baris "0/38 usulan sudah diputuskan"; buka "Jumlah keputusan" untuk melihat "Belum diputuskan 38".
 
@@ -429,3 +429,16 @@ Alur UI dari nol-data (`http://127.0.0.1:3000`):
 3. **Matriks & Triase (`/runs/[runId]`)**: setelah pekerjaan analisis berstatus `Selesai`, buka run baru; putuskan matriks cakupan dan temuan pra-tinjauan.
 4. **Pra-Tinjauan Draf (`/runs/[runId]/draft`)**: bilah sisi selalu menampilkan **`Pra-Tinjauan Draf`** (`Opsional` sebelum PDF diunggah) serta tautan **`Dokumen Acuan`** di bagian atas alur. Unggah PDF draf eksternal (atau klik **`Muat contoh Draf OQ (Rev 0)`** / **`Rev 1`** saat demo presets aktif), lalu klik **`Buka Hasil Pra-Tinjauan (Run Terbaru)`** untuk berpindah ke `run_id` terbaru.
 5. **Protokol Kualifikasi (`/runs/[runId]/protocol`)**: pilih **`Dari Draf Eksternal yang Ditinjau (Hibrida)`** (lencana sumber **`Sumber: Draf Eksternal Rev {n} (Hibrida)`**) atau **`Susun Baru dari Matriks`** (**`Sumber: Disusun dari Matriks`**); status awal tampil sebagai **`Sedang Disusun`** (`Disusun` di bilah sisi).
+
+### 17.1 Hasil gladi nol-data & penuh (`main` `95b9e29`, 1 Des 2026)
+
+Gladi browser nyata (Chrome headless CDP pada build produksi `npm run build; npm start`) dijalankan pada `main` `95b9e29` (pasca-Epic `#508` + hardening PR `#520` & `#521`, biaya API live `$0`):
+
+- **Temuan konfigurasi BFF (`apiProxy.ts`):** menjalankan `npm start` tanpa `TRACEQ_PUBLIC_URL=http://127.0.0.1:3000` saat browser membuka `http://127.0.0.1:3000` memicu `403 {"detail":"Origin mismatch"}` pada permintaan mutasi `/api/*` (karena `request.url` Next.js memakai origin bawaan `http://localhost:3000`). Menyetel `$env:TRACEQ_PUBLIC_URL = "http://127.0.0.1:3000"` sebelum `npm start` (atau membuka `http://localhost:3000`) menyelesaikan hal ini.
+- **Alur 0-data & TP-201 penuh (`scripts/demo.py --empty --upload-drafts`):**
+  - `/signin` (`ayu`) → `/` (`+ Daftarkan Equipment` `EQ-GLADI-1417` & `Ubah Info` dengan alasan perubahan) → `Muat paket contoh sintetis (TP-201)` → Vault `/equipment/TP-201/documents` → `Jalankan Analisis` → polling & transisi ke Run baru (`20261201T082939Z-86aa41`).
+  - Matriks (`1/38`), `PdfCitationModal` (`SAT-TP201 rev 0, hlm. 2`), Temuan pra-tinjauan (`1/7`), Pra-Tinjauan Draf (unggah `OQ-TP201_rev0.pdf` → `20261201T083450Z-230e45`), Ronde (`/rounds`), Protokol Hibrida (`Sedang Disusun`, `Hibrida`), serta unggah `OQ-TP201_rev1.pdf` yang memunculkan banner `pinned_behind` pada Protokol Rev 0.
+  - Jalur Rev 1 (`20261201T083618Z-38e96d`) via `demo_seed.py --from-draft --stage qualification-report`: Protokol Disetujui (`Hash cocok`, PDF `200 application/pdf`), Eksekusi Selesai, Laporan Kualifikasi `v3.0.0` (`qualified`, PDF `200 application/pdf`), Audit Trail (`/audit`, WIB, 50 baris), dan Daftar Equipment (`/`) seluruhnya lulus.
+- **Greenfield, SoD, & antrean:** multi-file upload (`URS-TP201.pdf` + `DS-TP201.pdf`) ke Vault `EQ-GLADI-1417` berhasil; penegakan `uploader_approves`, `stale_reference_run`, dan pembatalan job `queued` terverifikasi melalui `uv run pytest -m db tests/test_vault_sod_and_locks.py` (`5 passed in 22.43s`).
+- **Viewport & console/network:** `0` horizontal overflow (`scrollWidth <= innerWidth`), `0` console error, `0` page error, dan `0` request gagal (selain `/favicon.ico` 404) pada `1366x768`, `1440x900`, dan `390x844` di seluruh rute yang diuji.
+- **Keycloak 26 OIDC:** login PKCE (`code_challenge_method=S256`) `ayu`/`demo` ke `http://127.0.0.1:3000/` (`Ayu Kartika Sari`) lulus dengan `0` error pada `1366x768`/`1440x900`/`390x844`; server & kontainer `traceq-keycloak-1` dihentikan bersih sesudahnya.
