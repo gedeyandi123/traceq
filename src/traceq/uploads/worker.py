@@ -155,7 +155,7 @@ class Worker:
                 raise FileNotFoundError(
                     f"vault blob {sha} for {row['doc_id']} rev {row['rev']} is missing"
                 )
-            filename = f"{row['doc_id']}_rev{int(row['rev'])}{ext}"
+            filename = f"{int(row['id'])}_{sha[:12]}{ext}"
             rel_path = f"{equipment}/{filename}"
             shutil.copyfile(blob, eq_dir / filename)
             entry: dict[str, Any] = {

@@ -31,6 +31,7 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Session
 
 from traceq import audit
+from traceq.db.vault_queries import newer_run_or_open_job_for_equipment
 from traceq.proposals.store import PROPOSALS, RUN_PROPOSALS, RUNS
 
 type Status = Literal["draft", "submitted", "approved", "withdrawn"]
@@ -85,6 +86,12 @@ class NotFound(Exception):
 
 class Conflict(Exception):
     """The state change is refused in this state; the message says why in words."""
+
+
+class StaleReferenceRun(Conflict):
+    """A newer imported run or open job exists for the Equipment."""
+
+    code = "stale_reference_run"
 
 
 class Refused(Exception):
@@ -318,6 +325,18 @@ def start(
                 f"Protocol {p.id} of {equipment} is open ({p.status} status, started from run"
                 f" {p.run_id}): one Protocol per Equipment may be open; withdraw it first"
             )
+    staleness = newer_run_or_open_job_for_equipment(session, equipment, run_id)
+    if staleness is not None:
+        if staleness.open_job_id is not None:
+            raise StaleReferenceRun(
+                f"Equipment {equipment} has an open {staleness.open_job_kind} job"
+                f" (#{staleness.open_job_id}); wait for it to finish or cancel it before starting"
+                " a Protocol"
+            )
+        raise StaleReferenceRun(
+            f"Equipment {equipment} has a newer imported run ({staleness.newer_run_id})"
+            f" than {run_id}; start the Protocol from the latest run"
+        )
     if drafted:
         held = session.execute(
             select(func.count())

@@ -30,6 +30,7 @@ from traceq.db.vault_queries import (
     VAULT_DOCUMENTS,
     get_registered_equipment,
     list_registered_equipment,
+    resolve_known_equipment,
 )
 from traceq.execution import lifecycle as execution_lifecycle
 from traceq.execution.lifecycle import EVENTS as EXECUTION_EVENTS
@@ -501,7 +502,44 @@ def create_router(runs: Path, db: Engine | None, principal: Callable[..., Princi
         with transaction(database()) as session:
             existing = get_registered_equipment(session, equipment)
             if existing is None:
-                raise HTTPException(404, f"Equipment {equipment} is not registered")
+                known = resolve_known_equipment(session, equipment)
+                if known is None:
+                    raise HTTPException(404, f"Equipment {equipment} is not registered")
+                canonical_tag = known[0]
+                eq_id = int(
+                    session.execute(
+                        insert(EQUIPMENT)
+                        .values(
+                            tag=canonical_tag,
+                            subject=actor.subject,
+                            issuer=actor.issuer,
+                            name=actor.name,
+                        )
+                        .returning(EQUIPMENT.c.id)
+                    ).scalar_one()
+                )
+                session.execute(
+                    insert(EQUIPMENT_EVENTS).values(
+                        equipment_id=eq_id,
+                        name=canonical_tag,
+                        category=None,
+                        notes=None,
+                        reason=None,
+                        subject=actor.subject,
+                        issuer=actor.issuer,
+                        actor_name=actor.name,
+                    )
+                )
+                audit.append(
+                    session,
+                    actor,
+                    "equipment registered",
+                    "equipment",
+                    canonical_tag,
+                    new={"equipment": canonical_tag, "name": canonical_tag},
+                )
+                existing = get_registered_equipment(session, canonical_tag)
+                assert existing is not None
             session.execute(
                 insert(EQUIPMENT_EVENTS).values(
                     equipment_id=existing.id,

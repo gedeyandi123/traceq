@@ -55,7 +55,7 @@ class DemoPresetDraftRequest(_Model):
 def _read_manifest(directory: Path) -> dict[str, Any]:
     manifest_path = directory / "manifest.json"
     if not manifest_path.is_file():
-        raise HTTPException(404, f"manifest.json not found in {directory}")
+        raise HTTPException(404, "demo preset manifest.json not found")
     return cast(dict[str, Any], json.loads(manifest_path.read_text(encoding="utf-8")))
 
 

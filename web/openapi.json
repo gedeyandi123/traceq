@@ -2978,7 +2978,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "title": "Response Analyzevault"
+                  "$ref": "#/components/schemas/UploadJobView"
                 }
               }
             }
@@ -12364,7 +12364,9 @@
             "title": "Cloud Notice"
           },
           "jobs": {
-            "items": {},
+            "items": {
+              "$ref": "#/components/schemas/UploadJobView"
+            },
             "type": "array",
             "title": "Jobs"
           }

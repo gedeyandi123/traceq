@@ -38,7 +38,13 @@ from sqlalchemy.orm import Session
 
 from traceq import audit
 from traceq.assembly import lifecycle
-from traceq.assembly.lifecycle import AssembledProtocol, Conflict, NotFound, Refused
+from traceq.assembly.lifecycle import (
+    AssembledProtocol,
+    Conflict,
+    NotFound,
+    Refused,
+    StaleReferenceRun,
+)
 from traceq.db import draft_revisions
 from traceq.db.locks import lock_equipment
 from traceq.db.vault_queries import newer_run_or_open_job_for_equipment
@@ -286,12 +292,6 @@ class UploaderApproves(Conflict):
     registered it by an import."""
 
     code = "uploader_approves"
-
-
-class StaleReferenceRun(Conflict):
-    """A newer imported run or open job exists for the Equipment."""
-
-    code = "stale_reference_run"
 
 
 def conflict_code(e: Exception) -> str | None:

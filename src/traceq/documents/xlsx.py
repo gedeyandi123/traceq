@@ -74,32 +74,53 @@ def read_bounded_zip_entry(
     return b"".join(chunks)
 
 
+def _decode_xml_prolog(xml_bytes: bytes) -> str:
+    """Decodes raw XML bytes using BOM or UTF-16/UTF-32 null-byte detection for prolog checks."""
+    if xml_bytes.startswith(b"\xff\xfe\x00\x00"):
+        return xml_bytes[4:].decode("utf-32-le", errors="replace")
+    if xml_bytes.startswith(b"\x00\x00\xfe\xff"):
+        return xml_bytes[4:].decode("utf-32-be", errors="replace")
+    if xml_bytes.startswith(b"\xff\xfe"):
+        return xml_bytes[2:].decode("utf-16-le", errors="replace")
+    if xml_bytes.startswith(b"\xfe\xff"):
+        return xml_bytes[2:].decode("utf-16-be", errors="replace")
+    if xml_bytes.startswith(b"\xef\xbb\xbf"):
+        return xml_bytes[3:].decode("utf-8", errors="replace")
+    head = xml_bytes[:64]
+    if b"<\x00" in head:
+        return xml_bytes.decode("utf-16-le", errors="replace")
+    if b"\x00<" in head:
+        return xml_bytes.decode("utf-16-be", errors="replace")
+    return xml_bytes.decode("utf-8", errors="replace")
+
+
 def check_xml_prolog_no_dtd(xml_bytes: bytes, *, context: str) -> None:
     """Scans the XML prolog past comments, whitespace, and processing instructions up to the root
     element start, raising ``ValueError`` if ``<!DOCTYPE`` or ``<!ENTITY`` is present."""
+    text = _decode_xml_prolog(xml_bytes)
     pos = 0
-    length = len(xml_bytes)
+    length = len(text)
     while pos < length:
-        lt = xml_bytes.find(b"<", pos)
+        lt = text.find("<", pos)
         if lt < 0:
             break
-        if xml_bytes.startswith(b"<!--", lt):
-            end = xml_bytes.find(b"-->", lt + 4)
+        if text.startswith("<!--", lt):
+            end = text.find("-->", lt + 4)
             if end < 0:
                 break
             pos = end + 3
             continue
-        if xml_bytes.startswith(b"<?", lt):
-            end = xml_bytes.find(b"?>", lt + 2)
+        if text.startswith("<?", lt):
+            end = text.find("?>", lt + 2)
             if end < 0:
                 break
             pos = end + 2
             continue
-        if xml_bytes.startswith(b"<!", lt):
-            head_upper = xml_bytes[lt : lt + 16].upper()
-            if head_upper.startswith(b"<!DOCTYPE") or head_upper.startswith(b"<!ENTITY"):
+        if text.startswith("<!", lt):
+            head_upper = text[lt : lt + 16].upper()
+            if head_upper.startswith("<!DOCTYPE") or head_upper.startswith("<!ENTITY"):
                 raise ValueError(f"{context} contains disallowed XML DTD declarations")
-            end = xml_bytes.find(b">", lt + 2)
+            end = text.find(">", lt + 2)
             if end < 0:
                 break
             pos = end + 1
@@ -119,6 +140,50 @@ def _col_index(letters: str) -> int:
     return col
 
 
+def _resolve_worksheet_entries(
+    zf: zipfile.ZipFile,
+    *,
+    max_uncompressed_bytes: int,
+    compressed_bytes: int,
+    max_zip_ratio: float,
+) -> list[str]:
+    """Resolves worksheet ZIP entry names from ``xl/_rels/workbook.xml.rels`` plus any
+    ``xl/worksheets/*.xml`` fallback (case-insensitive)."""
+    names_by_lower = {name.lower(): name for name in zf.namelist()}
+    found: set[str] = {
+        orig
+        for lower, orig in names_by_lower.items()
+        if lower.startswith("xl/worksheets/") and lower.endswith(".xml")
+    }
+    rels_name = names_by_lower.get("xl/_rels/workbook.xml.rels")
+    if rels_name is not None:
+        rels_bytes = read_bounded_zip_entry(
+            zf,
+            rels_name,
+            max_uncompressed_bytes,
+            max_uncompressed_bytes=max_uncompressed_bytes,
+            compressed_archive_bytes=compressed_bytes,
+            already_decompressed_bytes=0,
+            max_zip_ratio=max_zip_ratio,
+        )
+        check_xml_prolog_no_dtd(rels_bytes, context=rels_name)
+        root = ET.fromstring(rels_bytes)
+        for elem in root.iter():
+            if _local_tag(elem.tag) != "Relationship":
+                continue
+            rel_type = elem.attrib.get("Type", "")
+            target = elem.attrib.get("Target", "").strip()
+            if not target or not rel_type.lower().endswith("/worksheet"):
+                continue
+            normalized = target.lstrip("/")
+            if not normalized.lower().startswith("xl/"):
+                normalized = f"xl/{normalized}"
+            matched = names_by_lower.get(normalized.lower())
+            if matched is not None:
+                found.add(matched)
+    return sorted(found)
+
+
 def check_active_bounds(
     source: Path | bytes,
     *,
@@ -132,10 +197,11 @@ def check_active_bounds(
     compressed_bytes = len(source) if isinstance(source, bytes) else source.stat().st_size
     raw: Path | io.BytesIO = source if isinstance(source, Path) else io.BytesIO(source)
     with zipfile.ZipFile(raw, "r") as zf:
-        sheet_names = sorted(
-            name
-            for name in zf.namelist()
-            if name.startswith("xl/worksheets/") and name.endswith(".xml")
+        sheet_names = _resolve_worksheet_entries(
+            zf,
+            max_uncompressed_bytes=max_uncompressed_bytes,
+            compressed_bytes=compressed_bytes,
+            max_zip_ratio=max_zip_ratio,
         )
         already_decompressed = 0
         remaining_budget = max_uncompressed_bytes
