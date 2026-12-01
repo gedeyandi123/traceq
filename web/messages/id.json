@@ -90,6 +90,13 @@
       "IQ": "IQ",
       "OQ": "OQ",
       "unsplit": "IQ/OQ (Belum Dipisah)"
+    },
+    "humanAcReasons": {
+      "no_ac_in_sources": "tidak ada kriteria penerimaan di dokumen sumber",
+      "no_source_cited": "tidak ada sumber yang dikutip",
+      "source_not_given": "dokumen sumber tidak disertakan",
+      "quote_not_on_page": "kutipan tidak ditemukan di halaman",
+      "value_not_in_quote": "nilai tidak tercantum dalam kutipan"
     }
   },
   "homeNav": {
@@ -380,7 +387,13 @@
       "fat": "Protokol FAT",
       "sat": "Protokol SAT",
       "iq_protocol": "Protokol IQ",
-      "oq_protocol": "Protokol OQ"
+      "oq_protocol": "Protokol OQ",
+      "pq_protocol": "Protokol PQ",
+      "vmp": "VMP",
+      "sop": "SOP",
+      "vendor_assessment": "Penilaian vendor",
+      "protocol_draft": "Draf protokol",
+      "other": "Dokumen lainnya"
     },
     "tabs": {
       "findings": "Temuan pemeriksaan & AI",
@@ -412,6 +425,7 @@
     "droppedNote": "Isinya gagal pemeriksaan kutipan, jadi hanya jenis, subjek, dan alasannya yang ditampilkan.",
     "group": "Jenis: {kind}",
     "humanAc": "Kriteria penerimaan yang diserahkan ke manusia",
+    "humanAcPrefix": "Harus ditetapkan oleh manusia: {reason}",
     "humanAcNote": "Langkah penyusunan tidak menemukan nilai bersumber, jadi kriteria ini harus ditetapkan manusia.",
     "kind": "Jenis",
     "subject": "Subjek",
@@ -430,11 +444,45 @@
     "claimKinds": {
       "requirement": "Persyaratan",
       "value": "Nilai",
+      "step": "Langkah pengujian",
+      "row": "Baris nilai",
+      "date": "Tanggal",
+      "link": "Tautan bukti",
+      "signature": "Tanda tangan",
+      "calibration": "Kalibrasi",
+      "instrument": "Instrumen",
+      "deviation": "Deviasi",
+      "calculation": "Perhitungan",
+      "required_document": "Dokumen wajib",
+      "site_rule": "Aturan lokasi",
+      "assessment": "Penilaian vendor",
       "evidence": "Bukti",
       "design": "Data desain",
       "finding": "Temuan",
       "acceptance": "Kriteria penerimaan",
-      "test_step": "Langkah uji"
+      "test_step": "Langkah uji",
+      "ai_finding": "Temuan AI",
+      "draft_step": "Langkah draf protokol",
+      "trace_row": "Baris ketertelusuran draf",
+      "draft_reference": "Referensi draf protokol"
+    },
+    "dropReasons": {
+      "bad_answer": "Jawaban model tidak sesuai format",
+      "quote_check": "Gagal pemeriksaan kutipan",
+      "quote_not_on_page": "Kutipan tidak ditemukan di halaman",
+      "quote_or_value_missing": "Kutipan tidak ditemukan di halaman atau nilai tidak tercantum di dalamnya",
+      "duplicate_id": "ID duplikat",
+      "uncertain_ocr": "Pembacaan OCR tidak pasti",
+      "document_not_given": "Dokumen tidak disertakan",
+      "no_detail": "Tidak ada rincian",
+      "stage_not_in_quote": "Tahap tidak tercantum dalam kutipan",
+      "number_not_read": "Angka tidak terbaca",
+      "value_not_read": "Nilai tidak terbaca dari teks tercetak",
+      "unknown_id": "ID tidak dikenal",
+      "unknown_area": "Area tidak dikenal",
+      "not_on_page": "Tidak ditemukan di halaman",
+      "id_not_on_page": "ID tidak ditemukan di halaman",
+      "unknown_context": "Konteks referensi tidak dikenal"
     }
   },
   "eval": {
@@ -1164,7 +1212,12 @@
         "sat": "SAT",
         "iq_protocol": "Protokol IQ",
         "oq_protocol": "Protokol OQ",
-        "protocol_draft": "Draf protokol"
+        "pq_protocol": "Protokol PQ",
+        "vmp": "VMP",
+        "sop": "SOP",
+        "vendor_assessment": "Penilaian vendor",
+        "protocol_draft": "Draf protokol",
+        "other": "Dokumen lainnya"
       }
     },
     "reviewRounds": {

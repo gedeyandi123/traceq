@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import type { ProtocolRowView } from "@/api/client";
 import { NotReviewedLabel } from "./DraftProtocolPanels";
+import { localizeAcceptanceFlag } from "./localizeReasons";
 import { formatValue } from "./MatrixTable";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { CoverageStatusBadge, DecisionStateBadge, StageBadge } from "./ui/StatusBadge";
@@ -25,6 +26,7 @@ export function ProtocolRowsTable({
 }) {
   const t = useTranslations("protocol");
   const m = useTranslations("matrix");
+  const ui = useTranslations("ui");
 
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
@@ -124,7 +126,7 @@ export function ProtocolRowsTable({
                   {step && (
                     <div className="mt-0.5 space-y-0.5">
                       <div
-                        title={`${step.origin === "written" ? t(step.proposal_id === null ? "writtenStep" : "editedStep", { version: step.version ?? 1 }) : t("fromDraft")} · ${step.acceptance ? formatValue(m, step.acceptance) : t("acToSet", { flag: step.acceptance_flag ?? "" })}`}
+                        title={`${step.origin === "written" ? t(step.proposal_id === null ? "writtenStep" : "editedStep", { version: step.version ?? 1 }) : t("fromDraft")} · ${step.acceptance ? formatValue(m, step.acceptance) : t("acToSet", { flag: localizeAcceptanceFlag(ui, step.acceptance_flag) })}`}
                         className="line-clamp-1 text-[11px] text-ink-muted"
                       >
                         {step.origin === "written"
@@ -136,7 +138,7 @@ export function ProtocolRowsTable({
                         <span className="font-medium text-ink tabular-nums">
                           {step.acceptance
                             ? formatValue(m, step.acceptance)
-                            : t("acToSet", { flag: step.acceptance_flag ?? "" })}
+                            : t("acToSet", { flag: localizeAcceptanceFlag(ui, step.acceptance_flag) })}
                         </span>
                       </div>
                     </div>

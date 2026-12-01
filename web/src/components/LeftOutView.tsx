@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 
 import type { Completeness, DroppedClaim } from "@/api/client";
+import { localizeDropReason } from "./localizeReasons";
 import { UnquotedDisclosure } from "./UnquotedDisclosure";
 import { cell, DataTable, EmptyState, SectionHeading } from "./ui/ui";
 
@@ -27,6 +28,7 @@ function DroppedTable({
   runId?: string;
 }) {
   const t = useTranslations("leftOut");
+  const ui = useTranslations("ui");
   return (
     <DataTable>
       <thead>
@@ -52,7 +54,7 @@ function DroppedTable({
                   d.id
                 )}
               </td>
-              <td className="text-ink-muted">{d.reason}</td>
+              <td className="text-ink-muted">{localizeDropReason(t, ui, d.reason)}</td>
             </tr>
           );
         })}

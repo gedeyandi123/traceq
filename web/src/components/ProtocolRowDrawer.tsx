@@ -11,6 +11,7 @@ import type { ProtocolControls } from "./AssembledProtocolView";
 import type { DecisionView } from "./Decisions";
 import { DraftLabels, DraftRowSections } from "./DraftProtocolPanels";
 import { FindingDecisionPanel } from "./FindingDecisionPanel";
+import { localizeAcceptanceFlag } from "./localizeReasons";
 import { formatValue } from "./MatrixTable";
 import { EditDraftForm, Versions, WriteForm } from "./TestStepForms";
 import { DirtyGuardBanner } from "./ui/DirtyGuardBanner";
@@ -142,6 +143,7 @@ export function ProtocolRowDrawer({
 }) {
   const t = useTranslations("protocol");
   const m = useTranslations("matrix");
+  const ui = useTranslations("ui");
 
   if (!row) {
     return (
@@ -266,7 +268,7 @@ export function ProtocolRowDrawer({
               <dd className="m-0 font-medium text-ink tabular-nums">
                 {step.acceptance
                   ? formatValue(m, step.acceptance)
-                  : t("acToSet", { flag: step.acceptance_flag ?? "" })}
+                  : t("acToSet", { flag: localizeAcceptanceFlag(ui, step.acceptance_flag) })}
               </dd>
             </dl>
           </section>
@@ -342,7 +344,7 @@ export function ProtocolRowDrawer({
                         {t("ac")}:{" "}
                         {x.acceptance
                           ? formatValue(m, x.acceptance)
-                          : t("acToSet", { flag: x.acceptance_flag ?? "" })}
+                          : t("acToSet", { flag: localizeAcceptanceFlag(ui, x.acceptance_flag) })}
                       </span>
                       {x.acceptance_citation && (
                         <PdfCitationButton runId={runId} cite={x.acceptance_citation} compact />
