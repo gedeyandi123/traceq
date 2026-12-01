@@ -402,10 +402,11 @@ def finish(
         ),
         {"reserved": job.reserved_usd, "cost": cost},
     )
+    audit_prefix = "vault analysis" if job.job_kind == "vault_analysis" else "draft upload"
     audit.append(
         session,
         WORKER_ACTOR,
-        "draft upload interrupted" if interrupted else f"draft upload {status}",
+        f"{audit_prefix} interrupted" if interrupted else f"{audit_prefix} {status}",
         "upload_job",
         str(job.id),
         old={"status": "running"},
@@ -413,6 +414,7 @@ def finish(
             "status": status,
             "equipment": job.equipment,
             "rev": job.rev,
+            "job_kind": job.job_kind,
             "run_id": run_id,
             "cost_usd": str(cost),
             "reserved_usd": str(job.reserved_usd),
@@ -480,10 +482,11 @@ def cancel(
         ),
         {"reserved": job.reserved_usd, "cost": cost},
     )
+    audit_prefix = "vault analysis" if job.job_kind == "vault_analysis" else "draft upload"
     audit.append(
         session,
         actor,
-        "draft upload cancelled",
+        f"{audit_prefix} cancelled",
         "upload_job",
         str(job_id),
         old={"status": job.status},
@@ -491,6 +494,7 @@ def cancel(
             "status": "failed",
             "equipment": job.equipment,
             "rev": job.rev,
+            "job_kind": job.job_kind,
             "cost_usd": str(cost),
             "reserved_usd": str(job.reserved_usd),
             "message": message,
@@ -524,13 +528,15 @@ def cancel_queued_job(session: Session, job_id: int, actor: audit.Actor) -> Job:
         )
     except DBAPIError as e:
         sqlstate = getattr(e.orig, "sqlstate", None)
-        msg = str(e.orig) if e.orig is not None else str(e)
+        primary = getattr(getattr(e.orig, "diag", None), "message_primary", None)
         if sqlstate == "P0002":
             raise UnknownJob(f"no upload has the id {job_id}") from e
         if sqlstate == "42501":
             raise NotJobOwner(f"upload {job_id} belongs to another user") from e
         if sqlstate == "22023":
-            raise NotCancellable(msg) from e
+            raise NotCancellable(
+                str(primary) if primary else f"upload job {job_id} can no longer be cancelled"
+            ) from e
         raise
     return _job(m)
 

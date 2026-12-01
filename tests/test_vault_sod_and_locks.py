@@ -346,3 +346,20 @@ def test_lowercase_equipment_tag_in_drafts_resolves_canonically_and_hits_409_loc
         headers={**decider, "content-type": "application/pdf"},
     )
     assert r_lower_upload.status_code == 409
+
+
+@pytest.mark.db
+def test_start_protocol_on_stale_reference_run_refused_early(
+    client: TestClient,
+    runs_dir: Path,
+    decider: dict[str, str],
+) -> None:
+    """O6.2: Starting a Protocol on a run superseded by a newer imported run returns 409."""
+    assert client.post(f"/runs/{RUN_ID}/import", headers=decider).status_code == 200
+    newer_run = "20261130T160000Z-newer3"
+    add_run(runs_dir, newer_run)
+    assert client.post(f"/runs/{newer_run}/import", headers=decider).status_code == 200
+
+    res = client.post(f"/runs/{RUN_ID}/protocol", headers=decider)
+    assert res.status_code == 409
+    assert res.headers.get("X-TraceQ-Conflict") == "stale_reference_run"

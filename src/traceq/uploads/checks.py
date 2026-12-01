@@ -42,6 +42,7 @@ DEFAULT_MAX_RENDER_PIXELS = 400_000_000
 RENDER_DPI = 200
 DEFAULT_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 DEFAULT_MAX_ZIP_RATIO = 100.0
+DEFAULT_MAX_ZIP_ENTRIES = 1000
 DEFAULT_MAX_SHEETS = 20
 MIN_BORN_DIGITAL_CHARS = 32
 
@@ -82,6 +83,7 @@ def check_not_docx(
     *,
     filename: str | None = None,
     content_type: str | None = None,
+    max_zip_entries: int = DEFAULT_MAX_ZIP_ENTRIES,
 ) -> None:
     """Raises ``Refused`` with PDF export guidance when metadata or ZIP entries indicate Word."""
     if filename is not None:
@@ -95,7 +97,12 @@ def check_not_docx(
     if data.startswith(ZIP_SIGNATURE):
         try:
             with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
-                names = {name.lower() for name in zf.namelist()}
+                infolist = zf.infolist()
+                if len(infolist) > max_zip_entries:
+                    raise Refused(
+                        f"the archive has {len(infolist)} entries; the cap is {max_zip_entries}"
+                    )
+                names = {info.filename.lower() for info in infolist}
         except zipfile.BadZipFile:
             return
         if "word/document.xml" in names:
@@ -232,12 +239,18 @@ def _is_ole_encrypted_ooxml(data: bytes) -> bool:
     )
 
 
+def _looks_like_xml(entry_bytes: bytes) -> bool:
+    head = entry_bytes[:64].lstrip(b" \t\r\n\x00\xef\xbb\xbf\xff\xfe")
+    return head.startswith(b"<")
+
+
 def check_xlsx(
     data: bytes,
     *,
     max_bytes: int = DEFAULT_MAX_BYTES,
     max_uncompressed_bytes: int = DEFAULT_MAX_UNCOMPRESSED_BYTES,
     max_zip_ratio: float = DEFAULT_MAX_ZIP_RATIO,
+    max_zip_entries: int = DEFAULT_MAX_ZIP_ENTRIES,
     max_sheets: int = DEFAULT_MAX_SHEETS,
     max_rows: int = DEFAULT_MAX_ROWS,
     max_cols: int = DEFAULT_MAX_COLS,
@@ -256,6 +269,11 @@ def check_xlsx(
     try:
         with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
             infolist = zf.infolist()
+            if len(infolist) > max_zip_entries:
+                raise Refused(
+                    f"the spreadsheet archive has {len(infolist)} entries; the cap is"
+                    f" {max_zip_entries}"
+                )
             lower_names = {info.filename.lower() for info in infolist}
             basenames = {info.filename.rsplit("/", 1)[-1].lower() for info in infolist}
             if (
@@ -285,7 +303,9 @@ def check_xlsx(
                     raise Refused(str(e)) from e
                 already_decompressed += len(entry_bytes)
                 remaining_budget -= len(entry_bytes)
-                if info.filename.lower().endswith((".xml", ".rels")):
+                if info.filename.lower().endswith((".xml", ".rels")) or _looks_like_xml(
+                    entry_bytes
+                ):
                     try:
                         check_xml_prolog_no_dtd(entry_bytes, context="the spreadsheet")
                     except ValueError as e:

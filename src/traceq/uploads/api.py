@@ -19,14 +19,12 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
 from traceq.audit import Actor
@@ -36,12 +34,15 @@ from traceq.db.locks import lock_equipment
 from traceq.db.ranges import BIGINT_MAX
 from traceq.db.vault_queries import (
     EQUIPMENT_TAG_RE,
-    get_registered_equipment,
+    VAULT_DOCUMENTS,
+    canonical_vault_manifest_sha256,
     has_blocking_protocol_for_new_run,
+    resolve_known_equipment,
 )
 from traceq.identity import Principal
 from traceq.uploads import checks, store
 from traceq.uploads.runner import UploadSettings, draft_doc_id, has_draft_recording
+from traceq.uploads.schemas import JobStatus, UploadJobView, UploadModel
 from traceq.uploads.vault_api import create_vault_router
 
 CLOUD_NOTICE = (
@@ -50,39 +51,7 @@ CLOUD_NOTICE = (
 )
 
 
-JobStatus = Literal["queued", "running", "succeeded", "failed"]
-
-
-class _Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class UploadJobView(_Model):
-    id: int
-    equipment: str
-    job_kind: Literal["draft_upload", "vault_analysis"] = "draft_upload"
-    rev: int
-    """The draft revision number the upload was given, assigned under a lock per Equipment."""
-    sha256: str
-    size_bytes: int
-    pages: int
-    status: JobStatus
-    reserved_usd: float
-    """The live budget held for it; 0 when this revision of its bytes is recorded and it
-    replays."""
-    cost_usd: float | None
-    run_id: str | None
-    """The run it produced, once ``succeeded``."""
-    message: str | None
-    """Why it ``failed``."""
-    at: datetime
-    started_at: datetime | None
-    finished_at: datetime | None
-    name: str
-    """Who uploaded it, as shown at the time."""
-
-
-class DraftUploads(_Model):
+class DraftUploads(UploadModel):
     equipment: str
     max_bytes: int
     max_pages: int
@@ -208,7 +177,7 @@ def create_router(
         if (
             equipment is not None
             and settings.equipment is not None
-            and equipment != settings.equipment
+            and equipment.strip().upper() != settings.equipment.strip().upper()
         ):
             raise HTTPException(403, f"uploads are not enabled for {equipment}")
         return settings
@@ -222,10 +191,10 @@ def create_router(
                 422,
                 "Equipment tag must be 2-32 characters [A-Z0-9_-] starting with a letter or digit",
             )
-        reg = get_registered_equipment(session, normalized)
-        if reg is None:
+        resolved = resolve_known_equipment(session, normalized)
+        if resolved is None:
             raise HTTPException(404, f"Equipment {normalized} is not registered")
-        return reg.tag
+        return resolved[0]
 
     def reserve(
         conf: UploadSettings, actor: Actor, data: bytes, checked: checks.Checked, equipment: str
@@ -241,6 +210,37 @@ def create_router(
                     f"Equipment {equipment} has a submitted or approved Protocol; return it to"
                     " Draft before uploading a new Protocol Draft"
                 )
+            vault_rows = [
+                dict(r)
+                for r in session.execute(
+                    select(VAULT_DOCUMENTS)
+                    .where(VAULT_DOCUMENTS.c.equipment == equipment)
+                    .order_by(VAULT_DOCUMENTS.c.doc_id, VAULT_DOCUMENTS.c.rev.desc())
+                )
+                .mappings()
+                .all()
+            ]
+            if vault_rows:
+                manifest_sha = canonical_vault_manifest_sha256(equipment, vault_rows)
+                analyzed = (
+                    session.execute(
+                        text(
+                            "SELECT 1 FROM upload_jobs"
+                            " WHERE equipment = :equipment"
+                            " AND job_kind = 'vault_analysis'"
+                            " AND sha256 = :sha"
+                            " AND status = 'succeeded'"
+                            " LIMIT 1"
+                        ),
+                        {"equipment": equipment, "sha": manifest_sha},
+                    ).first()
+                    is not None
+                )
+                if not analyzed:
+                    raise store.DuplicateUpload(
+                        f"Equipment {equipment} has unanalyzed documents in its Reference Vault;"
+                        " run Vault Analysis before uploading a Protocol Draft"
+                    )
             if store.already_uploaded(session, equipment, checked.sha256):
                 raise store.DuplicateUpload(
                     "these bytes were already uploaded for this Equipment; a revision needs"

@@ -880,7 +880,7 @@ def create_router(
         except lifecycle.NotFound as e:
             raise HTTPException(404, str(e)) from e
         except lifecycle.Conflict as e:
-            raise HTTPException(409, str(e)) from e
+            raise _signing_conflict(e) from e
 
     @router.get("/runs/{run_id}/protocol", operation_id="getProtocol")
     def get_protocol(run_id: str, who: Annotated[Principal, Depends(principal)]) -> ProtocolView:
@@ -925,7 +925,7 @@ def create_router(
         except lifecycle.NotFound as e:
             raise HTTPException(404, str(e)) from e
         except lifecycle.Conflict as e:
-            raise HTTPException(409, str(e)) from e
+            raise _signing_conflict(e) from e
 
     @router.post(
         "/protocols/{protocol_id}/drafts/{proposal_id}/edit",
@@ -1154,7 +1154,7 @@ step 6). With its Audit Trail entry. Needs the approving role.""",
         except lifecycle.NotFound as e:
             raise HTTPException(404, str(e)) from e
         except lifecycle.Conflict as e:
-            raise HTTPException(409, str(e)) from e
+            raise _signing_conflict(e) from e
 
     @router.put(
         "/protocols/{protocol_id}/draft-steps/{step}/mapping",
@@ -1183,7 +1183,7 @@ step 6). With its Audit Trail entry. Needs the approving role.""",
         except lifecycle.NotFound as e:
             raise HTTPException(404, str(e)) from e
         except lifecycle.Conflict as e:
-            raise HTTPException(409, str(e)) from e
+            raise _signing_conflict(e) from e
 
     @router.post(
         "/protocols/{protocol_id}/findings/{proposal_id}/reason",

@@ -11,6 +11,8 @@ ADR 0008 / ``lint-imports``) so every upper layer shares one definition of:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -253,6 +255,49 @@ def get_registered_equipment(session: Session, equipment: str) -> EquipmentRecor
         issuer=str(ev_row["issuer"]),
         actor_name=str(ev_row["actor_name"]),
     )
+
+
+def resolve_known_equipment(
+    session: Session, equipment: str
+) -> tuple[str, EquipmentRecord | None] | None:
+    """Resolves a known Equipment tag (case-insensitive) from ``equipment``, ``imported_runs``,
+    or ``vault_documents``."""
+    reg = get_registered_equipment(session, equipment)
+    if reg is not None:
+        return reg.tag, reg
+    has_run = session.execute(
+        select(_IMPORTED_RUNS.c.equipment)
+        .where(func.lower(_IMPORTED_RUNS.c.equipment) == equipment.lower())
+        .limit(1)
+    ).scalar_one_or_none()
+    if has_run is not None:
+        return str(has_run), None
+    has_vault = session.execute(
+        select(VAULT_DOCUMENTS.c.equipment)
+        .where(func.lower(VAULT_DOCUMENTS.c.equipment) == equipment.lower())
+        .limit(1)
+    ).scalar_one_or_none()
+    if has_vault is not None:
+        return str(has_vault), None
+    return None
+
+
+def canonical_vault_manifest_sha256(equipment: str, rows: list[dict[str, Any]]) -> str:
+    """Canonical SHA-256 over the full set of ``vault_documents`` rows for ``equipment``."""
+    entries = [
+        {
+            "doc_id": str(r["doc_id"]),
+            "rev": int(r["rev"]),
+            "doc_type": str(r["doc_type"]),
+            "format": str(r["format"]),
+            "language": str(r["language"]),
+            "scope": str(r["scope"]),
+            "sha256": str(r["sha256"]),
+        }
+        for r in sorted(rows, key=lambda x: (str(x["doc_id"]), int(x["rev"])))
+    ]
+    payload = json.dumps({"equipment": equipment, "documents": entries}, sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _dict_items(value: object) -> list[dict[str, Any]]:

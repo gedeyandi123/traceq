@@ -25,7 +25,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -40,6 +40,7 @@ SCAN_VERSION = f"{OCR_VERSION}-{MODEL_TYPE}-rapidocr-{RAPIDOCR}-2"
 ENGINE = f"{OCR_VERSION} {MODEL_TYPE} via RapidOCR {RAPIDOCR}"
 MIN_RENDER_DPI = 150.0
 MAX_RENDER_DPI = 300.0
+MAX_PAGE_RENDER_PIXELS = 100_000_000
 
 MAX_GAP = 0.5
 """A cell's next line starts at most this many line heights below the previous one."""
@@ -241,6 +242,13 @@ def _images(path: Path) -> Iterator[tuple[Any, float]]:
                     else MIN_RENDER_DPI
                 )
                 dpi = min(MAX_RENDER_DPI, max(MIN_RENDER_DPI, raw_dpi))
+                get_height: Any = getattr(page, "get_height", None)
+                height_pt = float(cast(Any, get_height())) if callable(get_height) else width_pt
+                if width_pt > 0 and height_pt > 0:
+                    max_dpi_for_page = math.sqrt(
+                        MAX_PAGE_RENDER_PIXELS * 72.0 * 72.0 / (width_pt * height_pt)
+                    )
+                    dpi = min(dpi, max(1.0, max_dpi_for_page))
                 bitmap = page.render(scale=dpi / 72)
                 try:
                     rgb = bitmap.to_pil().convert("RGB")

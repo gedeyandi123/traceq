@@ -4394,7 +4394,7 @@ export interface components {
             /** Cloud Notice */
             cloud_notice: string;
             /** Jobs */
-            jobs: unknown[];
+            jobs: components["schemas"]["UploadJobView"][];
         };
         /**
          * VendorDocument
@@ -6290,7 +6290,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["UploadJobView"];
                 };
             };
             /** @description Validation Error */

@@ -447,3 +447,75 @@ def test_detect_pdf_kind_distinguishes_born_digital_and_scan() -> None:
 
     with pytest.raises(checks.TooLarge):
         detect_pdf_kind(_born_digital_pdf(), max_bytes=50)
+
+
+# --- 5. Post-PR #517 Hardening (UTF-16 DTD, rels worksheet paths, ZIP entry cap) ---------
+
+
+def test_xlsx_utf16_dtd_is_refused() -> None:
+    base = _xlsx_bytes(sheets=1)
+    for encoding in ("utf-16-le", "utf-16-be"):
+        bom = b"\xff\xfe" if encoding == "utf-16-le" else b"\xfe\xff"
+        xml_text = (
+            '<?xml version="1.0" encoding="UTF-16"?>'
+            '<!DOCTYPE worksheet [<!ENTITY xxe "boom">]>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<sheetData/></worksheet>"
+        )
+        crafted = _patch_xlsx_sheet_xml(
+            base,
+            (bom + xml_text.encode(encoding)).decode("latin1"),  # placeholder replaced below
+        )
+        # Write raw UTF-16 bytes directly into ZIP entry
+        buf = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(base), "r") as zin, zipfile.ZipFile(buf, "w") as zout:
+            for item in zin.infolist():
+                if item.filename == "xl/worksheets/sheet1.xml":
+                    zout.writestr(item, bom + xml_text.encode(encoding))
+                else:
+                    zout.writestr(item, zin.read(item.filename))
+        crafted = buf.getvalue()
+        with pytest.raises(Refused, match=r"DTD"):
+            check_xlsx(crafted)
+
+
+def test_xlsx_relocated_worksheet_via_rels_enforces_active_bounds() -> None:
+    base = _xlsx_bytes(sheets=1)
+    far_row_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetData><row r="5001"><c r="A5001" t="inlineStr"><is><t>far</t></is></c></row>'
+        "</sheetData></worksheet>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(base), "r") as zin, zipfile.ZipFile(buf, "w") as zout:
+        for item in zin.infolist():
+            if item.filename == "xl/worksheets/sheet1.xml":
+                zout.writestr("xl/sheets/custom1.xml", far_row_xml.encode("utf-8"))
+            elif item.filename == "xl/_rels/workbook.xml.rels":
+                rels = (
+                    zin.read(item.filename)
+                    .decode("utf-8")
+                    .replace("worksheets/sheet1.xml", "sheets/custom1.xml")
+                )
+                zout.writestr(item, rels.encode("utf-8"))
+            else:
+                zout.writestr(item, zin.read(item.filename))
+    with pytest.raises(Refused, match=r"row 5001.*cap is 5000"):
+        check_xlsx(buf.getvalue(), max_rows=5000)
+
+
+def test_xlsx_and_docx_check_reject_excessive_zip_entries() -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(
+            "xl/workbook.xml",
+            '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>',
+        )
+        for i in range(50):
+            zf.writestr(f"empty_{i}.txt", b"")
+    data = buf.getvalue()
+    with pytest.raises(Refused, match=r"entries"):
+        check_xlsx(data, max_zip_entries=10)
+    with pytest.raises(Refused, match=r"entries"):
+        checks.check_not_docx(data, max_zip_entries=10)

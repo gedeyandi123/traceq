@@ -880,3 +880,383 @@ def test_vault_worker_replay_citations_draft_upload_and_round_continuity(
     assert resolved_draft_findings == []
     # R10 and PACKAGE_RUN_R3 remain untouched (new calls wrote to settings.store / 'recordings')
     shutil.rmtree(settings.store, ignore_errors=True)
+
+
+# --- Post-PR #517 Hardening Tests (F1, F3, F5, F6, F7, F10, O5) -------------------------
+
+
+@pytest.mark.db
+def test_replays_at_zero_usd_false_when_only_live_ingest_cached_without_succeeded_job(
+    tmp_path: Path,
+    runs_dir: Path,
+    fresh_database: Databases,
+    demo_issuer: DemoIssuer,
+) -> None:
+    """F1: If docs are cached only in live_recordings/ingest (e.g. after partial failure),
+    replays_at_zero_usd MUST be False so analyze_vault reserves > $0 and keeps live enabled."""
+    from traceq.documents import VERSIONS
+    from traceq.documents.cache import IngestCache, Ingested
+    from traceq.documents.pages import Page
+    from traceq.uploads.runner import live_recordings
+
+    identity = IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience)
+    settings = UploadSettings(
+        store=tmp_path / "uploads",
+        corpus=tmp_path / "empty-corpus",
+        recordings=tmp_path / "empty-rec",
+        package_recordings=tmp_path / "empty-pkg-rec",
+        model="claude-haiku-5-5",
+        equipment=None,
+        budget_usd=1.0,
+        max_reserved_usd_per_user=1.0,
+        live=lambda: _StubLive(),
+    )
+    settings.corpus.mkdir()
+    settings.recordings.mkdir()
+    settings.package_recordings.mkdir()
+    (settings.corpus / "manifest.json").write_text(
+        json.dumps({"version": "0.2.0", "equipment": [], "documents": []}),
+        encoding="utf-8",
+    )
+    client = TestClient(
+        create_app(
+            runs_dir,
+            corpus=None,
+            identity=identity,
+            database=fresh_database.app,
+            uploads=settings,
+        )
+    )
+    decider = bearer(token(demo_issuer, decider=True))
+    assert (
+        client.post(
+            "/equipment",
+            json={"tag": "TP-301", "name": "Mixer 301"},
+            headers=decider,
+        ).status_code
+        == 201
+    )
+    urs_bytes = born_digital_pdf("URS-TP301-001", pages=1)
+    r_up = client.post(
+        "/equipment/TP-301/vault/documents?doc_type=urs&language=id&doc_id=URS-301",
+        content=urs_bytes,
+        headers={**decider, **PDF_CT},
+    )
+    assert r_up.status_code == 201
+    sha = r_up.json()["sha256"]
+
+    # Simulate partial failure: ingest + URS segment recording landed in live_recordings,
+    # but no vault_analysis job succeeded (e.g. failed in trace/review).
+    live_dir = live_recordings(settings)
+    IngestCache(live_dir / "ingest").put(
+        Ingested(
+            sha,
+            VERSIONS["born_digital"],
+            "test",
+            (Page(1, "URS-TP301-001"),),
+            (0.0,),
+            0.0,
+            None,
+        )
+    )
+    from traceq.ai import Recorder
+    from traceq.documents import CorpusDocument
+    from traceq.runs.run import PIPELINE_VERSION
+    from traceq.traceability.pipeline import segment_request
+
+    rec = Recorder(live_dir, settings.model, PIPELINE_VERSION)
+    cdoc = CorpusDocument("URS-301", 0, "urs", "born_digital", "id", Path(), sha)
+    req = segment_request(cdoc, 1, "URS-TP301-001")
+    rec_file = live_dir / f"{rec.key(req)}.json"
+    rec_file.parent.mkdir(parents=True, exist_ok=True)
+    rec_file.write_text("{}", encoding="utf-8")
+
+    vv = client.get("/equipment/TP-301/vault", headers=decider).json()
+    assert vv["replays_at_zero_usd"] is False
+    assert vv["estimated_live_usd"] > 0.0
+
+    r_an = client.post("/equipment/TP-301/vault/analyze", headers=decider)
+    assert r_an.status_code == 202
+    assert r_an.json()["reserved_usd"] > 0.0
+
+
+@pytest.mark.db
+def test_materialize_vault_corpus_avoids_case_insensitive_collision(tmp_path: Path) -> None:
+    """F7: Mixed-case doc_ids (DS-01 vs ds-01) must materialize to distinct files."""
+    from traceq.uploads import store
+
+    blobs = tmp_path / "blobs"
+    b1 = born_digital_pdf("doc-upper", pages=1)
+    b2 = born_digital_pdf("doc-lower", pages=1)
+    s1 = sha256_of(b1)
+    s2 = sha256_of(b2)
+    store.save_blob(blobs, s1, b1, suffix=".pdf")
+    store.save_blob(blobs, s2, b2, suffix=".pdf")
+
+    w = Worker(None, lambda j, p: None, blobs, tmp_path / "runs")  # type: ignore[arg-type]
+    dest = tmp_path / "corpus"
+    w._materialize_vault_corpus(
+        [
+            {
+                "id": 10,
+                "doc_id": "DS-01",
+                "rev": 0,
+                "doc_type": "datasheet",
+                "format": "born_digital",
+                "language": "id",
+                "size_bytes": len(b1),
+                "pages": 1,
+                "sha256": s1,
+            },
+            {
+                "id": 11,
+                "doc_id": "ds-01",
+                "rev": 0,
+                "doc_type": "datasheet",
+                "format": "born_digital",
+                "language": "id",
+                "size_bytes": len(b2),
+                "pages": 1,
+                "sha256": s2,
+            },
+        ],
+        "TP-201",
+        dest,
+    )
+    manifest = json.loads((dest / "manifest.json").read_text(encoding="utf-8"))
+    paths = [d["path"] for d in manifest["documents"]]
+    assert len(set(paths)) == 2
+    for d in manifest["documents"]:
+        assert sha256_of((dest / d["path"]).read_bytes()) == d["sha256"]
+
+
+@pytest.mark.db
+def test_vault_upload_rate_limiter_runs_before_body_validation_and_draft_guard(
+    tmp_path: Path,
+    runs_dir: Path,
+    fresh_database: Databases,
+    demo_issuer: DemoIssuer,
+) -> None:
+    """F5, F6, O5: Rate limiter triggers on invalid payloads; unanalyzed Vault docs block draft
+    upload with 409; lowercase equipment works with settings.equipment."""
+    identity = IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience)
+    settings = UploadSettings(
+        store=tmp_path / "uploads",
+        corpus=tmp_path / "empty-corpus",
+        recordings=tmp_path / "empty-rec",
+        package_recordings=tmp_path / "empty-pkg-rec",
+        model="claude-haiku-5-5",
+        equipment="TP-201",
+        budget_usd=1.0,
+        rate_limit_requests=2,
+        rate_limit_window_seconds=60.0,
+        live=lambda: _StubLive(),
+    )
+    settings.corpus.mkdir()
+    settings.recordings.mkdir()
+    settings.package_recordings.mkdir()
+    (settings.corpus / "manifest.json").write_text(
+        json.dumps({"version": "0.2.0", "equipment": [], "documents": []}),
+        encoding="utf-8",
+    )
+    client = TestClient(
+        create_app(
+            runs_dir,
+            corpus=None,
+            identity=identity,
+            database=fresh_database.app,
+            uploads=settings,
+        )
+    )
+    decider = bearer(token(demo_issuer, decider=True))
+    assert (
+        client.post(
+            "/equipment",
+            json={"tag": "TP-201", "name": "Mixer"},
+            headers=decider,
+        ).status_code
+        == 201
+    )
+    # O5: lowercase equipment tag accepted when settings.equipment == "TP-201"
+    r_vault = client.get("/equipment/tp-201/vault", headers=decider)
+    assert r_vault.status_code == 200
+
+    # F6: Two invalid uploads consume rate limit; third returns 429 before parsing
+    for _ in range(2):
+        r_bad = client.post(
+            "/equipment/TP-201/vault/documents?doc_type=urs&language=id",
+            content=b"not-a-pdf",
+            headers={**decider, **PDF_CT},
+        )
+        assert r_bad.status_code == 422
+    r_rl = client.post(
+        "/equipment/TP-201/vault/documents?doc_type=urs&language=id",
+        content=b"not-a-pdf",
+        headers={**decider, **PDF_CT},
+    )
+    assert r_rl.status_code == 429
+
+    # F5: Upload valid URS without running vault_analysis -> draft upload returns 409
+    settings_no_rl = UploadSettings(
+        store=settings.store,
+        corpus=settings.corpus,
+        recordings=settings.recordings,
+        package_recordings=settings.package_recordings,
+        model=settings.model,
+        equipment="TP-201",
+        budget_usd=1.0,
+        rate_limit_requests=100,
+        live=lambda: _StubLive(),
+    )
+    client2 = TestClient(
+        create_app(
+            runs_dir,
+            corpus=None,
+            identity=identity,
+            database=fresh_database.app,
+            uploads=settings_no_rl,
+        )
+    )
+    r_urs = client2.post(
+        "/equipment/TP-201/vault/documents?doc_type=urs&language=id",
+        content=born_digital_pdf("URS-1", pages=1),
+        headers={**decider, **PDF_CT},
+    )
+    assert r_urs.status_code == 201
+    r_draft = client2.post(
+        "/equipment/TP-201/drafts",
+        content=born_digital_pdf("Draft-1", pages=1),
+        headers={**decider, **PDF_CT},
+    )
+    assert r_draft.status_code == 409
+    assert "unanalyzed" in r_draft.json()["detail"].lower()
+
+
+class _StubLive:
+    model = "claude-haiku-5-5"
+
+    def complete(self, requests: Any) -> list[Any]:
+        return []
+
+
+@pytest.mark.db
+def test_legacy_imported_equipment_patch_and_drafts_plus_audit_and_cancel_hygiene(
+    tmp_path: Path,
+    runs_dir: Path,
+    fresh_database: Databases,
+    demo_issuer: DemoIssuer,
+) -> None:
+    """F3, F10, O5: Imported-only Equipment works on PATCH /equipment and GET /drafts;
+    vault_analysis cancellation records 'vault analysis cancelled' and clean 409 message."""
+    from test_proposals_api import add_run
+
+    identity = IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience)
+    settings = UploadSettings(
+        store=tmp_path / "uploads",
+        corpus=tmp_path / "empty-corpus",
+        recordings=tmp_path / "empty-rec",
+        package_recordings=tmp_path / "empty-pkg-rec",
+        model="claude-haiku-5-5",
+        equipment=None,
+        budget_usd=1.0,
+        live=lambda: _StubLive(),
+    )
+    settings.corpus.mkdir()
+    settings.recordings.mkdir()
+    settings.package_recordings.mkdir()
+    (settings.corpus / "manifest.json").write_text(
+        json.dumps({"version": "0.2.0", "equipment": [], "documents": []}),
+        encoding="utf-8",
+    )
+    add_run(runs_dir, "20261130T100000Z-leg01")
+    client = TestClient(
+        create_app(
+            runs_dir,
+            corpus=None,
+            identity=identity,
+            database=fresh_database.app,
+            uploads=settings,
+        )
+    )
+    decider = bearer(token(demo_issuer, decider=True))
+    assert client.post("/runs/20261130T100000Z-leg01/import", headers=decider).status_code == 200
+
+    # F3: GET /equipment/TP-201/drafts & PATCH /equipment/TP-201 succeed for imported-only EQ
+    r_drafts = client.get("/equipment/TP-201/drafts", headers=decider)
+    assert r_drafts.status_code == 200
+    assert r_drafts.json()["equipment"] == "TP-201"
+
+    r_patch = client.patch(
+        "/equipment/TP-201",
+        json={"name": "Tablet Press 201", "reason": "Initial metadata backfill"},
+        headers=decider,
+    )
+    assert r_patch.status_code == 200, r_patch.text
+    assert r_patch.json()["name"] == "Tablet Press 201"
+
+    # F10 & O5: Cancel queued vault_analysis job -> audit says 'vault analysis cancelled',
+    # second cancel returns 409 without PL/pgSQL CONTEXT leak.
+    assert (
+        client.post(
+            "/equipment/TP-201/vault/documents?doc_type=urs&language=id",
+            content=born_digital_pdf("URS-201", pages=1),
+            headers={**decider, **PDF_CT},
+        ).status_code
+        == 201
+    )
+    r_an = client.post("/equipment/TP-201/vault/analyze", headers=decider)
+    assert r_an.status_code == 202
+    job_id = r_an.json()["id"]
+
+    assert client.post(f"/uploads/{job_id}/cancel", headers=decider).status_code == 200
+    r_cancel2 = client.post(f"/uploads/{job_id}/cancel", headers=decider)
+    assert r_cancel2.status_code == 409
+    assert "PL/pgSQL" not in r_cancel2.json()["detail"]
+
+    from sqlalchemy import text
+
+    from traceq import audit
+    from traceq.db import transaction
+    from traceq.uploads import store
+
+    with transaction(engine(fresh_database.app)) as s:
+        row = (
+            s.execute(
+                text(
+                    "SELECT action, new_value FROM audit_trail"
+                    " WHERE record_type = 'upload_job' AND record_id = :jid"
+                    " ORDER BY id DESC LIMIT 1"
+                ),
+                {"jid": str(job_id)},
+            )
+            .mappings()
+            .one()
+        )
+        assert row["action"] == "upload job cancelled"
+        assert row["new_value"]["job_kind"] == "vault_analysis"
+
+    # Also verify store.cancel() labels vault_analysis as 'vault analysis cancelled'
+    r_an2 = client.post("/equipment/TP-201/vault/analyze", headers=decider)
+    assert r_an2.status_code == 202
+    job2_id = r_an2.json()["id"]
+    with transaction(engine(fresh_database.owner)) as s_owner:
+        store.cancel(
+            s_owner,
+            job2_id,
+            audit.Actor(subject="op", issuer="traceq", name="Operator"),
+            queued_only=True,
+        )
+        row2 = (
+            s_owner.execute(
+                text(
+                    "SELECT action, new_value FROM audit_trail"
+                    " WHERE record_type = 'upload_job' AND record_id = :jid"
+                    " ORDER BY id DESC LIMIT 1"
+                ),
+                {"jid": str(job2_id)},
+            )
+            .mappings()
+            .one()
+        )
+        assert row2["action"] == "vault analysis cancelled"
+        assert row2["new_value"]["job_kind"] == "vault_analysis"

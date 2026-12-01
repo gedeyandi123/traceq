@@ -4,8 +4,6 @@ No ``from __future__ import annotations``: FastAPI reads the annotations naming 
 per-application dependency (``principal``), a local name, at definition time.
 """
 
-import hashlib
-import json
 from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
@@ -27,8 +25,9 @@ from traceq.db.vault_queries import (
     VAULT_DOC_ID_RE,
     VAULT_DOCUMENTS,
     EquipmentRecord,
-    get_registered_equipment,
+    canonical_vault_manifest_sha256,
     has_blocking_protocol_for_new_run,
+    resolve_known_equipment,
 )
 from traceq.documents import VERSIONS, CorpusDocument, IngestCache
 from traceq.documents.scan import is_ocr_available
@@ -41,6 +40,7 @@ from traceq.uploads.runner import (
     has_draft_recording,
     live_recordings,
 )
+from traceq.uploads.schemas import UploadJobView
 
 CLOUD_NOTICE = (
     "Mode Cloud sends the text of the document to an external model provider. Upload only"
@@ -121,7 +121,7 @@ class VaultView(_Model):
     max_run_pages: int
     ocr_available: bool
     cloud_notice: str
-    jobs: list[Any]
+    jobs: list[UploadJobView]
 
 
 def _doc_view(row: dict[str, Any]) -> VaultDocumentView:
@@ -164,54 +164,40 @@ def _group_documents(rows: list[dict[str, Any]]) -> list[VaultDocumentGroup]:
     return groups
 
 
-def _resolve_known_equipment(
-    session: Session, equipment: str
-) -> tuple[str, EquipmentRecord | None] | None:
-    reg = get_registered_equipment(session, equipment)
-    if reg is not None:
-        return reg.tag, reg
-    has_run = session.execute(
-        text("SELECT equipment FROM imported_runs WHERE equipment = :eq LIMIT 1"),
-        {"eq": equipment},
-    ).scalar_one_or_none()
-    if has_run is not None:
-        return str(has_run), None
-    has_vault = session.execute(
-        select(VAULT_DOCUMENTS.c.equipment).where(VAULT_DOCUMENTS.c.equipment == equipment).limit(1)
-    ).scalar_one_or_none()
-    if has_vault is not None:
-        return str(has_vault), None
-    return None
-
-
 def _vault_replays_at_zero_usd(
     session: Session,
     conf: UploadSettings,
     equipment: str,
     groups: list[VaultDocumentGroup],
+    manifest_sha: str,
 ) -> bool:
     if not groups or not any(g.doc_type == "urs" for g in groups):
         return False
     live = live_recordings(conf)
-    cache = IngestCache(
+    prerecorded_cache = IngestCache(
         None,
         reads=[
-            live / INGEST_DIR,
             conf.recordings / INGEST_DIR,
             conf.package_recordings / INGEST_DIR,
         ],
     )
+    live_cache = IngestCache(None, reads=[live / INGEST_DIR])
     recorder = Recorder(
         live,
         conf.model,
         PIPELINE_VERSION,
         reads=(conf.recordings, conf.package_recordings),
     )
+    used_live_cache = False
     for g in groups:
         d = g.latest
-        ingested = cache.get(d.sha256, VERSIONS[d.format])
+        ver = VERSIONS[d.format]
+        ingested = prerecorded_cache.get(d.sha256, ver)
         if ingested is None:
-            return False
+            ingested = live_cache.get(d.sha256, ver)
+            if ingested is None:
+                return False
+            used_live_cache = True
         if d.doc_type == "urs":
             cdoc = CorpusDocument(
                 doc_id=d.doc_id,
@@ -226,6 +212,24 @@ def _vault_replays_at_zero_usd(
                 req = segment_request(cdoc, page_num, page.text)
                 if not recorder.is_recorded(req):
                     return False
+
+    if used_live_cache:
+        has_succeeded_manifest = (
+            session.execute(
+                text(
+                    "SELECT 1 FROM upload_jobs"
+                    " WHERE equipment = :equipment"
+                    " AND job_kind = 'vault_analysis'"
+                    " AND sha256 = :sha"
+                    " AND status = 'succeeded'"
+                    " LIMIT 1"
+                ),
+                {"equipment": equipment, "sha": manifest_sha},
+            ).first()
+            is not None
+        )
+        if not has_succeeded_manifest:
+            return False
 
     latest_draft = (
         session.execute(
@@ -248,29 +252,12 @@ def _vault_replays_at_zero_usd(
     )
 
 
-def _canonical_manifest_sha256(equipment: str, rows: list[dict[str, Any]]) -> str:
-    entries = [
-        {
-            "doc_id": str(r["doc_id"]),
-            "rev": int(r["rev"]),
-            "doc_type": str(r["doc_type"]),
-            "format": str(r["format"]),
-            "language": str(r["language"]),
-            "scope": str(r["scope"]),
-            "sha256": str(r["sha256"]),
-        }
-        for r in sorted(rows, key=lambda x: (str(x["doc_id"]), int(x["rev"])))
-    ]
-    payload = json.dumps({"equipment": equipment, "documents": entries}, sort_keys=True)
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
 def build_vault_view(
     session: Session,
     conf: UploadSettings,
     canonical_eq: str,
     reg: EquipmentRecord | None,
-    view_job: Callable[[store.Job], Any],
+    view_job: Callable[[store.Job], UploadJobView],
 ) -> VaultView:
     raw_rows = [
         dict(r)
@@ -286,7 +273,8 @@ def build_vault_view(
     has_urs = any(g.doc_type == "urs" for g in groups)
     active_pages = sum(g.latest.pages for g in groups)
     protocol_locked = has_blocking_protocol_for_new_run(session, canonical_eq)
-    replays = _vault_replays_at_zero_usd(session, conf, canonical_eq, groups)
+    manifest_sha = canonical_vault_manifest_sha256(canonical_eq, raw_rows)
+    replays = _vault_replays_at_zero_usd(session, conf, canonical_eq, groups, manifest_sha)
     estimated = (
         0.0 if replays else float(store.usd(active_pages * conf.analysis_estimate_per_page_usd))
     )
@@ -323,7 +311,7 @@ def create_vault_router(
     settings: UploadSettings | None,
     *,
     rate_limiter: Any | None,
-    view_job: Callable[[store.Job], Any],
+    view_job: Callable[[store.Job], UploadJobView],
 ) -> APIRouter:
     router = APIRouter()
 
@@ -337,7 +325,10 @@ def create_vault_router(
             raise HTTPException(403, "modifying the Reference Vault needs the deciding role")
         if settings is None:
             raise HTTPException(404, "uploads are not enabled")
-        if settings.equipment is not None and equipment != settings.equipment:
+        if (
+            settings.equipment is not None
+            and equipment.strip().upper() != settings.equipment.strip().upper()
+        ):
             raise HTTPException(403, f"uploads are not enabled for {equipment}")
         return settings
 
@@ -347,7 +338,7 @@ def create_vault_router(
         recent analysis/draft jobs."""
         conf = scoped(who, equipment, require_decider=False)
         with transaction(database()) as session:
-            resolved = _resolve_known_equipment(session, equipment)
+            resolved = resolve_known_equipment(session, equipment)
             if resolved is None:
                 raise HTTPException(404, f"Equipment {equipment} is not registered")
             canonical_eq, reg = resolved
@@ -397,6 +388,14 @@ def create_vault_router(
         }
         if raw_ct not in allowed_cts:
             raise HTTPException(415, "send a PDF or XLSX file as the request body")
+        if rate_limiter is not None:
+            retry_after = rate_limiter.check((who.subject, who.issuer))
+            if retry_after is not None:
+                raise HTTPException(
+                    429,
+                    "too many upload requests; try again later",
+                    headers={"Retry-After": str(retry_after)},
+                )
 
         max_stream = max(conf.max_pdf_bytes, conf.max_xlsx_bytes)
         declared = request.headers.get("content-length")
@@ -474,16 +473,8 @@ def create_vault_router(
                     )
 
             scope: VaultDocScope = "site" if doc_type in ("vmp", "sop") else "equipment"
-            if rate_limiter is not None:
-                retry_after = rate_limiter.check((who.subject, who.issuer))
-                if retry_after is not None:
-                    raise HTTPException(
-                        429,
-                        "too many upload requests; try again later",
-                        headers={"Retry-After": str(retry_after)},
-                    )
             with transaction(database()) as session:
-                resolved = _resolve_known_equipment(session, equipment)
+                resolved = resolve_known_equipment(session, equipment)
                 if resolved is None:
                     raise HTTPException(404, f"Equipment {equipment} is not registered")
                 canonical_eq, _ = resolved
@@ -599,14 +590,16 @@ def create_vault_router(
         operation_id="analyzeVault",
         status_code=202,
     )
-    def analyze_vault(equipment: str, who: Annotated[Principal, Depends(principal)]) -> Any:
+    def analyze_vault(
+        equipment: str, who: Annotated[Principal, Depends(principal)]
+    ) -> UploadJobView:
         """Queues a unified Vault Analysis job over the Equipment's Reference Vault."""
         conf = scoped(who, equipment, require_decider=True)
         actor = Actor(subject=who.subject, issuer=who.issuer, name=who.name)
         ceiling = store.usd(conf.budget_usd)
         try:
             with transaction(database()) as session:
-                resolved = _resolve_known_equipment(session, equipment)
+                resolved = resolve_known_equipment(session, equipment)
                 if resolved is None:
                     raise HTTPException(404, f"Equipment {equipment} is not registered")
                 canonical_eq, _ = resolved
@@ -646,7 +639,10 @@ def create_vault_router(
                         f"the Reference Vault has {active_pages} active pages; the run cap is"
                         f" {conf.max_run_pages}",
                     )
-                replays = _vault_replays_at_zero_usd(session, conf, canonical_eq, groups)
+                manifest_sha = canonical_vault_manifest_sha256(canonical_eq, raw_rows)
+                replays = _vault_replays_at_zero_usd(
+                    session, conf, canonical_eq, groups, manifest_sha
+                )
                 if not replays and (conf.live is None or conf.budget_usd <= 0):
                     raise store.BudgetRefused(
                         "no model recording exists for this Reference Vault, and live analysis is"
@@ -657,7 +653,6 @@ def create_vault_router(
                     if replays
                     else store.usd(active_pages * conf.analysis_estimate_per_page_usd)
                 )
-                manifest_sha = _canonical_manifest_sha256(canonical_eq, raw_rows)
                 total_bytes = sum(g.latest.size_bytes for g in groups)
                 job = store.accept(
                     session,
