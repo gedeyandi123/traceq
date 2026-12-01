@@ -27,15 +27,22 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from traceq.audit import Actor
 from traceq.db import transaction
 from traceq.db.draft_revisions import latest_draft_revision
 from traceq.db.locks import lock_equipment
 from traceq.db.ranges import BIGINT_MAX
+from traceq.db.vault_queries import (
+    EQUIPMENT_TAG_RE,
+    get_registered_equipment,
+    has_blocking_protocol_for_new_run,
+)
 from traceq.identity import Principal
 from traceq.uploads import checks, store
 from traceq.uploads.runner import UploadSettings, draft_doc_id, has_draft_recording
+from traceq.uploads.vault_api import create_vault_router
 
 CLOUD_NOTICE = (
     "Mode Cloud sends the text of the document to an external model provider. Upload only"
@@ -53,6 +60,7 @@ class _Model(BaseModel):
 class UploadJobView(_Model):
     id: int
     equipment: str
+    job_kind: Literal["draft_upload", "vault_analysis"] = "draft_upload"
     rev: int
     """The draft revision number the upload was given, assigned under a lock per Equipment."""
     sha256: str
@@ -93,6 +101,7 @@ def _view(j: store.Job) -> UploadJobView:
     return UploadJobView(
         id=j.id,
         equipment=j.equipment,
+        job_kind=cast(Literal["draft_upload", "vault_analysis"], j.job_kind),
         rev=j.rev,
         sha256=j.sha256,
         size_bytes=j.size_bytes,
@@ -196,9 +205,27 @@ def create_router(
             raise HTTPException(403, "uploading a draft needs the deciding role")
         if settings is None:
             raise HTTPException(404, "uploads are not enabled")
-        if equipment is not None and equipment != settings.equipment:
+        if (
+            equipment is not None
+            and settings.equipment is not None
+            and equipment != settings.equipment
+        ):
             raise HTTPException(403, f"uploads are not enabled for {equipment}")
         return settings
+
+    def resolve_equipment(session: Session, conf: UploadSettings, equipment: str) -> str:
+        if conf.equipment is not None:
+            return conf.equipment
+        normalized = equipment.strip().upper()
+        if not EQUIPMENT_TAG_RE.match(normalized):
+            raise HTTPException(
+                422,
+                "Equipment tag must be 2-32 characters [A-Z0-9_-] starting with a letter or digit",
+            )
+        reg = get_registered_equipment(session, normalized)
+        if reg is None:
+            raise HTTPException(404, f"Equipment {normalized} is not registered")
+        return reg.tag
 
     def reserve(
         conf: UploadSettings, actor: Actor, data: bytes, checked: checks.Checked, equipment: str
@@ -209,6 +236,11 @@ def create_router(
         store.save_blob(conf.blobs, checked.sha256, data)
         with transaction(database()) as session:
             lock_equipment(session, equipment)
+            if has_blocking_protocol_for_new_run(session, equipment):
+                raise store.DuplicateUpload(
+                    f"Equipment {equipment} has a submitted or approved Protocol; return it to"
+                    " Draft before uploading a new Protocol Draft"
+                )
             if store.already_uploaded(session, equipment, checked.sha256):
                 raise store.DuplicateUpload(
                     "these bytes were already uploaded for this Equipment; a revision needs"
@@ -219,7 +251,7 @@ def create_router(
                 equipment,
                 latest_draft_revision(session, equipment, draft_doc_id(equipment)),
             )
-            replays = has_draft_recording(conf, checked.sha256, rev)
+            replays = has_draft_recording(conf, checked.sha256, rev, equipment=equipment)
             if not replays and (conf.live is None or conf.budget_usd <= 0):
                 raise store.BudgetRefused(
                     f"no model recording exists for these bytes as revision {rev}, and reading"
@@ -248,12 +280,13 @@ def create_router(
         """The Equipment's uploaded drafts and the limits an upload must keep."""
         conf = scoped(who, equipment)
         with transaction(database()) as session:
-            jobs = store.for_equipment(session, equipment)
-            total = store.count_for_equipment(session, equipment)
+            canonical_eq = resolve_equipment(session, conf, equipment)
+            jobs = store.for_equipment(session, canonical_eq)
+            total = store.count_for_equipment(session, canonical_eq)
             reserved, spent = store.budget(session)
         ceiling = store.usd(conf.budget_usd)
         return DraftUploads(
-            equipment=equipment,
+            equipment=canonical_eq,
             max_bytes=conf.max_bytes,
             max_pages=conf.max_pages,
             live_budget_usd=float(ceiling),
@@ -291,6 +324,11 @@ def create_router(
                     "too many upload requests; try again later",
                     headers={"Retry-After": str(retry_after)},
                 )
+        if conf.equipment is not None:
+            canonical_eq = conf.equipment
+        else:
+            with transaction(database()) as session:
+                canonical_eq = resolve_equipment(session, conf, equipment)
         if (
             request.headers.get("content-type", "").split(";")[0].strip().lower()
             != "application/pdf"
@@ -311,7 +349,7 @@ def create_router(
 
         def accept() -> store.Job:
             checked = checks.check_pdf(data, max_bytes=conf.max_bytes, max_pages=conf.max_pages)
-            return reserve(conf, actor, data, checked, equipment)
+            return reserve(conf, actor, data, checked, canonical_eq)
 
         try:
             job = await run_in_threadpool(accept)
@@ -332,13 +370,51 @@ def create_router(
         job_id: Annotated[int, Path(ge=1, le=BIGINT_MAX)],
         who: Annotated[Principal, Depends(principal)],
     ) -> UploadJobView:
-        """Where an upload stands: ``queued``, ``running``, ``succeeded`` (with its run) or
-        ``failed`` (with why)."""
+        """Where an upload or analysis job stands: ``queued``, ``running``, ``succeeded`` (with its
+        run) or ``failed`` (with why)."""
         scoped(who, None)
         with transaction(database()) as session:
             job = store.get(session, job_id)
-        if job is None or settings is None or job.equipment != settings.equipment:
+        if (
+            job is None
+            or settings is None
+            or (settings.equipment is not None and job.equipment != settings.equipment)
+        ):
             raise HTTPException(404, f"no upload {job_id}")
         return _view(job)
+
+    @router.post("/uploads/{job_id}/cancel", operation_id="cancelUpload")
+    def cancel_upload(
+        job_id: Annotated[int, Path(ge=1, le=BIGINT_MAX)],
+        who: Annotated[Principal, Depends(principal)],
+    ) -> UploadJobView:
+        """Cancels the caller's own ``queued`` upload or analysis job and releases its budget
+        reservation."""
+        scoped(who, None)
+        actor = Actor(subject=who.subject, issuer=who.issuer, name=who.name)
+        try:
+            with transaction(database()) as session:
+                if settings is not None and settings.equipment is not None:
+                    existing = store.get(session, job_id)
+                    if existing is not None and existing.equipment != settings.equipment:
+                        raise store.UnknownJob(f"no upload has the id {job_id}")
+                cancelled = store.cancel_queued_job(session, job_id, actor)
+        except store.UnknownJob as e:
+            raise HTTPException(404, str(e)) from e
+        except store.NotJobOwner as e:
+            raise HTTPException(403, str(e)) from e
+        except store.NotCancellable as e:
+            raise HTTPException(409, str(e)) from e
+        return _view(cancelled)
+
+    router.include_router(
+        create_vault_router(
+            db,
+            principal,
+            settings,
+            rate_limiter=limiter,
+            view_job=_view,
+        )
+    )
 
     return router

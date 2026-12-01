@@ -11,6 +11,7 @@ import { DraftUploadView } from "./DraftUploadView";
 const job = (over: Partial<UploadJobView>): UploadJobView => ({
   id: 1,
   equipment: "TP-201",
+  job_kind: "draft_upload",
   rev: 0,
   sha256: "a".repeat(64),
   size_bytes: 1000,
@@ -382,4 +383,55 @@ test("a 429 refusal shows the Indonesian rate/cap message without leaking detail
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toMatch(/Batas unggahan tercapai/);
   expect(alert.textContent).not.toMatch(/open upload job/);
+});
+
+test("in-workspace mode shows demo preset helper buttons, protocol-locked 409 alert, and latest run CTA", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify(job({ id: 21, rev: 0, status: "succeeded", run_id: "new-run-99" })), {
+        status: 202,
+      }),
+    )
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          detail: "Equipment TP-201 has a submitted or approved Protocol; return it to Draft",
+        }),
+        { status: 409 },
+      ),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <DraftUploadView
+        initial={initial()}
+        demoPresets={{
+          enabled: true,
+          equipment: "TP-201",
+          corpus_document_count: 5,
+          draft_revisions: [0, 1],
+        }}
+        inWorkspace
+        currentRunId="old-run-1"
+      />
+    </NextIntlClientProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Muat contoh Draf OQ (Rev 0)" }));
+  const latestLink = await screen.findByRole("link", {
+    name: /Buka Hasil Pra-Tinjauan \(Run Terbaru\)/,
+  });
+  expect(latestLink.getAttribute("href")).toBe("/runs/new-run-99/draft");
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/equipment/TP-201/drafts/demo-preset",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ rev: 0 }),
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Muat contoh Draf OQ (Rev 1)" }));
+  const lockedAlert = await screen.findByRole("alert");
+  expect(lockedAlert.textContent).toMatch(/Protokol yang sudah diajukan atau disetujui/);
 });

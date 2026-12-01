@@ -1,22 +1,38 @@
-"""What a file must be to be accepted as an uploaded Protocol Draft.
+"""What a file must be to be accepted as an uploaded Protocol Draft or Vault reference document.
 
-Four checks, in order and each cheap before the next: the size cap (counted while the body
-is read, so an oversize body is never held), the PDF signature (``%PDF-`` at the start), the
-page cap (read by pdfium, which refuses a file it cannot parse and an encrypted one), and the
-page size: each page's MediaBox is read before any page is decoded, and a page too large, or
-pages that together would render to too many pixels, are refused (a small file can declare a
-page that would take gigabytes of memory to rasterise).
-The file is named by its SHA-256, never by what its sender called it.
+PDF checks run in order from cheapest to most expensive: size cap, explicit ``.docx`` refusal,
+PDF signature (``%PDF-``), page count (via pdfium, refusing damaged or encrypted files), and
+page MediaBox dimensions before any page is decoded.
+
+Spreadsheet (``.xlsx``) checks enforce size cap, explicit ``.docx`` refusal, encrypted OOXML
+refusal, ZIP signature, uncompressed XML byte and compression-ratio caps, ``xl/workbook.xml``
+presence, worksheet count cap, and active row/column bounds.
+
+Files are named by their SHA-256, never by what their sender called them.
 """
 
 from __future__ import annotations
 
 import hashlib
 import importlib
+import io
+import zipfile
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
+
+from openpyxl import load_workbook
+
+from traceq.documents.xlsx import (
+    DEFAULT_MAX_COLS,
+    DEFAULT_MAX_ROWS,
+    check_active_bounds,
+    check_xml_prolog_no_dtd,
+    read_bounded_zip_entry,
+)
 
 SIGNATURE = b"%PDF-"
+ZIP_SIGNATURE = b"PK\x03\x04"
+OLE2_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 DEFAULT_MAX_BYTES = 10 * 1024 * 1024
 DEFAULT_MAX_PAGES = 40
 DEFAULT_MAX_PAGE_POINTS = 3600.0
@@ -24,6 +40,22 @@ DEFAULT_MAX_PAGE_POINTS = 3600.0
 DEFAULT_MAX_RENDER_PIXELS = 400_000_000
 """Pixels all pages together may render to at ``RENDER_DPI``: about 100 A4 pages."""
 RENDER_DPI = 200
+DEFAULT_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+DEFAULT_MAX_ZIP_RATIO = 100.0
+DEFAULT_MAX_SHEETS = 20
+MIN_BORN_DIGITAL_CHARS = 32
+
+DOCX_REFUSED_MESSAGE = (
+    "Word (.docx) files are not accepted because pagination varies across viewers; "
+    "export the document to PDF first so page citations remain deterministic"
+)
+_DOCX_CONTENT_TYPES = frozenset(
+    {
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/msword",
+    }
+)
+type PdfKind = Literal["born_digital", "scan"]
 
 
 class Refused(ValueError):
@@ -43,6 +75,31 @@ class Checked:
 
 def sha256_of(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def check_not_docx(
+    data: bytes = b"",
+    *,
+    filename: str | None = None,
+    content_type: str | None = None,
+) -> None:
+    """Raises ``Refused`` with PDF export guidance when metadata or ZIP entries indicate Word."""
+    if filename is not None:
+        lower_name = filename.strip().lower()
+        if lower_name.endswith((".docx", ".doc")):
+            raise Refused(DOCX_REFUSED_MESSAGE)
+    if content_type is not None:
+        media_type = content_type.split(";", 1)[0].strip().lower()
+        if media_type in _DOCX_CONTENT_TYPES:
+            raise Refused(DOCX_REFUSED_MESSAGE)
+    if data.startswith(ZIP_SIGNATURE):
+        try:
+            with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+                names = {name.lower() for name in zf.namelist()}
+        except zipfile.BadZipFile:
+            return
+        if "word/document.xml" in names:
+            raise Refused(DOCX_REFUSED_MESSAGE)
 
 
 def _open(data: bytes) -> Any:
@@ -109,6 +166,8 @@ def check_pdf(
         raise Refused("the file is empty")
     if len(data) > max_bytes:
         raise TooLarge(f"the file passes the size cap of {max_bytes // (1024 * 1024)} MB")
+    if data.startswith(ZIP_SIGNATURE):
+        check_not_docx(data)
     if not data.startswith(SIGNATURE):
         raise Refused("the file is not a PDF (it does not start with the PDF signature)")
     pages = page_count(data)
@@ -118,3 +177,155 @@ def check_pdf(
         raise Refused(f"the PDF has {pages} pages; the cap is {max_pages}")
     check_page_sizes(data, max_page_points=max_page_points, max_render_pixels=max_render_pixels)
     return Checked(sha256=sha256_of(data), size_bytes=len(data), pages=pages)
+
+
+def detect_pdf_kind(
+    data: bytes,
+    *,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    max_pages: int = DEFAULT_MAX_PAGES,
+    max_page_points: float = DEFAULT_MAX_PAGE_POINTS,
+    max_render_pixels: int = DEFAULT_MAX_RENDER_PIXELS,
+    min_chars: int = MIN_BORN_DIGITAL_CHARS,
+) -> PdfKind:
+    """Classifies a checked PDF as ``born_digital`` when its embedded text reaches ``min_chars``
+    non-whitespace characters, else ``scan``."""
+    check_pdf(
+        data,
+        max_bytes=max_bytes,
+        max_pages=max_pages,
+        max_page_points=max_page_points,
+        max_render_pixels=max_render_pixels,
+    )
+    document = _open(data)
+    try:
+        non_ws_chars = 0
+        for page in document:
+            try:
+                textpage = page.get_textpage()
+                try:
+                    page_text = str(textpage.get_text_bounded())
+                finally:
+                    textpage.close()
+            finally:
+                page.close()
+            non_ws_chars += sum(1 for ch in page_text if not ch.isspace())
+            if non_ws_chars >= min_chars:
+                return "born_digital"
+        return "scan"
+    finally:
+        document.close()
+
+
+def _is_ole_encrypted_ooxml(data: bytes) -> bool:
+    if not data.startswith(OLE2_SIGNATURE):
+        return False
+    probe = data[:65536]
+    return any(
+        marker in probe
+        for marker in (
+            b"EncryptedPackage",
+            b"EncryptionInfo",
+            b"E\x00n\x00c\x00r\x00y\x00p\x00t\x00e\x00d\x00P\x00a\x00c\x00k\x00a\x00g\x00e",
+            b"E\x00n\x00c\x00r\x00y\x00p\x00t\x00i\x00o\x00n\x00I\x00n\x00f\x00o",
+        )
+    )
+
+
+def check_xlsx(
+    data: bytes,
+    *,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    max_uncompressed_bytes: int = DEFAULT_MAX_UNCOMPRESSED_BYTES,
+    max_zip_ratio: float = DEFAULT_MAX_ZIP_RATIO,
+    max_sheets: int = DEFAULT_MAX_SHEETS,
+    max_rows: int = DEFAULT_MAX_ROWS,
+    max_cols: int = DEFAULT_MAX_COLS,
+) -> Checked:
+    """``Refused`` unless ``data`` is a readable, unencrypted ``.xlsx`` workbook within the
+    compressed/uncompressed byte, compression-ratio, sheet-count, and active row/column caps."""
+    if not data:
+        raise Refused("the file is empty")
+    if len(data) > max_bytes:
+        raise TooLarge(f"the file passes the size cap of {max_bytes // (1024 * 1024)} MB")
+    if _is_ole_encrypted_ooxml(data):
+        raise Refused("encrypted or password-protected spreadsheets are not accepted")
+    if not data.startswith(ZIP_SIGNATURE):
+        raise Refused("the file is not an .xlsx spreadsheet (it does not start with a ZIP header)")
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+            infolist = zf.infolist()
+            lower_names = {info.filename.lower() for info in infolist}
+            basenames = {info.filename.rsplit("/", 1)[-1].lower() for info in infolist}
+            if (
+                any(info.flag_bits & 0x1 for info in infolist)
+                or "encryptedpackage" in basenames
+                or "encryptioninfo" in basenames
+            ):
+                raise Refused("encrypted or password-protected spreadsheets are not accepted")
+            if "word/document.xml" in lower_names:
+                raise Refused(DOCX_REFUSED_MESSAGE)
+            if "xl/workbook.xml" not in lower_names:
+                raise Refused("the file is not an .xlsx workbook (missing xl/workbook.xml)")
+            already_decompressed = 0
+            remaining_budget = max_uncompressed_bytes
+            for info in infolist:
+                try:
+                    entry_bytes = read_bounded_zip_entry(
+                        zf,
+                        info,
+                        remaining_budget,
+                        max_uncompressed_bytes=max_uncompressed_bytes,
+                        compressed_archive_bytes=len(data),
+                        already_decompressed_bytes=already_decompressed,
+                        max_zip_ratio=max_zip_ratio,
+                    )
+                except ValueError as e:
+                    raise Refused(str(e)) from e
+                already_decompressed += len(entry_bytes)
+                remaining_budget -= len(entry_bytes)
+                if info.filename.lower().endswith((".xml", ".rels")):
+                    try:
+                        check_xml_prolog_no_dtd(entry_bytes, context="the spreadsheet")
+                    except ValueError as e:
+                        raise Refused(
+                            "the spreadsheet contains disallowed XML DTD declarations"
+                        ) from e
+    except Refused:
+        raise
+    except (zipfile.BadZipFile, OSError, EOFError) as e:
+        raise Refused("the file is not a readable .xlsx ZIP archive") from e
+
+    try:
+        check_active_bounds(
+            data,
+            max_rows=max_rows,
+            max_cols=max_cols,
+            max_uncompressed_bytes=max_uncompressed_bytes,
+            max_zip_ratio=max_zip_ratio,
+        )
+    except ValueError as e:
+        raise Refused(str(e)) from e
+
+    try:
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception as e:
+        raise Refused("the .xlsx workbook cannot be read (damaged XML)") from e
+    try:
+        sheets = wb.worksheets
+        sheet_count = len(sheets)
+        if sheet_count < 1:
+            raise Refused("the workbook has no worksheets")
+        if sheet_count > max_sheets:
+            raise Refused(f"the workbook has {sheet_count} sheets; the cap is {max_sheets}")
+        for ws in sheets:
+            ws.reset_dimensions()
+            try:
+                next(ws.iter_rows(max_row=1, max_col=1, values_only=True), None)
+            except Exception as e:
+                raise Refused(f"worksheet '{ws.title}' cannot be read (damaged XML)") from e
+    finally:
+        wb.close()
+
+    return Checked(sha256=sha256_of(data), size_bytes=len(data), pages=sheet_count)

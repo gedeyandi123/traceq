@@ -205,15 +205,33 @@ def create_router(
         read = {
             (str(d["doc_id"]), int(d["rev"])): str(d["sha256"]) for d in meta["corpus"]["documents"]
         }
-        if corpus is not None and (doc_id, rev) in read:
-            doc = Corpus.load(corpus, str(meta["corpus"]["equipment"])).find(doc_id, rev)
-            if doc is None or doc.sha256 != read[(doc_id, rev)] or not doc.path.is_file():
-                raise HTTPException(404, f"{doc_id} rev {rev} is not in the served corpus")
-            data = doc.path.read_bytes()
-            if hashlib.sha256(data).hexdigest() != doc.sha256:
-                raise HTTPException(404, f"{doc_id} rev {rev}: bytes do not match the manifest")
-            media = _MEDIA.get(doc.path.suffix.lower(), "application/octet-stream")
-            return data, media, _document_headers(doc.path.name, doc.sha256)
+        if (doc_id, rev) in read:
+            expected_sha = read[(doc_id, rev)]
+            if corpus is not None:
+                try:
+                    doc = Corpus.load(corpus, str(meta["corpus"]["equipment"])).find(doc_id, rev)
+                except ValueError:
+                    doc = None
+                if doc is not None and doc.sha256 == expected_sha and doc.path.is_file():
+                    data = doc.path.read_bytes()
+                    if hashlib.sha256(data).hexdigest() != doc.sha256:
+                        raise HTTPException(
+                            404, f"{doc_id} rev {rev}: bytes do not match the manifest"
+                        )
+                    media = _MEDIA.get(doc.path.suffix.lower(), "application/octet-stream")
+                    return data, media, _document_headers(doc.path.name, doc.sha256)
+            if extra_document is not None:
+                resolved = extra_document(run_id, doc_id, rev, expected_sha)
+                if resolved is not None:
+                    data, raw_name = resolved
+                    if hashlib.sha256(data).hexdigest() != expected_sha:
+                        raise HTTPException(
+                            404, f"{doc_id} rev {rev}: bytes do not match the manifest"
+                        )
+                    safe_name = _safe_filename(raw_name, doc_id, rev)
+                    media = _MEDIA.get(Path(safe_name).suffix.lower(), "application/octet-stream")
+                    return data, media, _document_headers(safe_name, expected_sha)
+            raise HTTPException(404, f"{doc_id} rev {rev} is not in the served corpus")
 
         package = meta.get("review_package")
         pkg_doc: Any = (

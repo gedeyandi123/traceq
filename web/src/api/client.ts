@@ -69,6 +69,12 @@ export type QualificationReportView = components["schemas"]["QualificationReport
 export type ApproveQualificationReportRequest =
   components["schemas"]["ApproveQualificationReportRequest"];
 export type EquipmentSummary = components["schemas"]["EquipmentSummary"];
+export type RegisterEquipmentRequest = components["schemas"]["RegisterEquipmentRequest"];
+export type UpdateEquipmentRequest = components["schemas"]["UpdateEquipmentRequest"];
+export type VaultView = components["schemas"]["VaultView"];
+export type VaultDocumentGroup = components["schemas"]["VaultDocumentGroup"];
+export type VaultDocumentView = components["schemas"]["VaultDocumentView"];
+export type DemoPresetsView = components["schemas"]["DemoPresetsView"];
 export type LatestRoundSummary = components["schemas"]["LatestRoundSummary"];
 export type LatestProtocolSummary = components["schemas"]["LatestProtocolSummary"];
 export type LatestExecutionSummary = components["schemas"]["LatestExecutionSummary"];

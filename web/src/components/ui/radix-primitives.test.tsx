@@ -79,7 +79,7 @@ describe("Owned Radix UI primitives", () => {
     expect(screen.getByText("Diterima")).toBeTruthy();
     expect(screen.getByText("Diubah")).toBeTruthy();
     expect(screen.getByText("Ditolak")).toBeTruthy();
-    expect(screen.getByText("Draft")).toBeTruthy();
+    expect(screen.getByText("Disusun")).toBeTruthy();
     expect(screen.getByText("Diajukan")).toBeTruthy();
     expect(screen.getByText("Disetujui")).toBeTruthy();
     expect(screen.getByText("Ditarik")).toBeTruthy();

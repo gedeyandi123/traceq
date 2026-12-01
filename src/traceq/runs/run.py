@@ -273,6 +273,8 @@ def run(
     draft_rev: int | None = None,
     max_live_calls: int | None = None,
     deadline_seconds: float | None = None,
+    recordings_reads: Sequence[Path] = (),
+    allow_live_equipment_with_package: bool = False,
 ) -> RunOutput:
     """``now``: the start time the run id and ``created`` carry. ``clock``: what the run's
     duration is measured with. ``review_package``: a released Review Package directory for
@@ -292,7 +294,7 @@ def run(
     run_id = f"{now:%Y%m%dT%H%M%SZ}-{secrets.token_hex(3)}"
     package: ReviewPackage | None = None
     edition: DraftEdition | None = None
-    store, reads = recordings, tuple[Path, ...]()
+    store, reads = recordings, tuple(recordings_reads)
     if review_package is not None:
         if package_recordings is None or package_recordings.resolve() == recordings.resolve():
             raise ValueError(
@@ -303,7 +305,10 @@ def run(
         package.draft(draft_rev)  # refused before anything is read or written
         # The package version selects the draft prompt: 0.1.0 keeps its own and its recordings.
         edition = draft_edition(package.version)
-        store, reads = package_recordings, (*package_recordings_reads, recordings)
+        store, reads = (
+            package_recordings,
+            (*package_recordings_reads, *recordings_reads, recordings),
+        )
     corpus = Corpus.load(
         corpus_dir,
         equipment,
@@ -328,9 +333,13 @@ def run(
     recorder = Recorder(store, model, PIPELINE_VERSION, live=timed, budget=budget, reads=reads)
     asked = _Asked(answers) if answers is not None else None
     llm: LLM = asked or recorder
-    # In a Review Package run the Equipment Pre-review replays the Equipment run unchanged:
-    # a call it lacks fails the run instead of being sent (spec #196).
-    equipment_llm = recorder.replay_only() if package is not None else llm
+    # In a Review Package run the Equipment Pre-review replays the Equipment run unchanged
+    # unless allow_live_equipment_with_package is set (Vault re-analysis with existing Draft).
+    equipment_llm = (
+        recorder.replay_only()
+        if package is not None and not allow_live_equipment_with_package
+        else llm
+    )
 
     traced = trace(corpus, equipment_llm)
     reviewed = review(corpus, equipment_llm, traced)
@@ -391,7 +400,7 @@ def run(
         "corpus": {
             "equipment": corpus.equipment,
             "documents": [
-                {"doc_id": d.doc_id, "rev": d.rev, "sha256": d.sha256}
+                {"doc_id": d.doc_id, "rev": d.rev, "type": d.type, "sha256": d.sha256}
                 for d in corpus.documents
                 if d.sha256 in read
             ],

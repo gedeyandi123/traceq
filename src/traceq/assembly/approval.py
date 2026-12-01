@@ -37,6 +37,7 @@ from traceq.assembly.submission import (
     Submission,
     submissions_of,
 )
+from traceq.db.vault_queries import vault_and_corpus_authors_for_run
 
 APPROVAL_NOTE = "a recorded status, not an Electronic Signature (ADR 0007 phase 2)"
 
@@ -135,6 +136,7 @@ def approve(
     auth_time, jti = audit.require_signing_claims(auth_time, jti)
     current, latest = _submitted(session, protocol_id)
     latest_rev = draft_source.check_latest(session, current, expected_latest_draft_rev)
+    draft_source.check_fresh_reference_run(session, current)
     if event_id != latest.event_id:
         raise Conflict(
             f"submission {event_id} is not the current submission of Protocol {protocol_id}"
@@ -158,6 +160,12 @@ def approve(
         )
     if current.draft is not None:
         _check_not_the_source_of_the_pin(session, actor, current, current.draft.rev)
+    for ref_person in vault_and_corpus_authors_for_run(session, current.equipment, current.run_id):
+        if ref_person.subject == actor.subject and ref_person.issuer == actor.issuer:
+            raise draft_source.UploaderApproves(
+                f"{actor.name} uploaded or registered a reference document read by Run"
+                f" {current.run_id}: an Approver did not"
+            )
     done = lifecycle.append(
         session, actor, protocol_id, "approved", None, latest_draft_rev=latest_rev
     )

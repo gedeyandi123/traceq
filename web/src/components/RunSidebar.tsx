@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   FileSearch,
   FileWarning,
+  FolderOpen,
   Layers,
   PanelLeftClose,
   PanelLeftOpen,
@@ -19,7 +20,6 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { Dialog } from "radix-ui";
-import { useEffect, useState } from "react";
 
 import type { ExecutionView, ProtocolView, RoundStatus, RunSummary } from "@/api/client";
 import { BrandMark } from "@/components/BrandMark";
@@ -44,6 +44,7 @@ const EXECUTION_PILL_STYLE: Record<ExecutionView["status"], string> = {
 };
 
 export type RunNavKey =
+  | "documents"
   | "matrix"
   | "findings"
   | "draft"
@@ -81,6 +82,7 @@ type NavItem = {
   label: string;
   icon: typeof Table2;
   badge?: number;
+  draftOptional?: boolean;
   roundBadge?: { roundNumber: number; status: RoundStatus } | null;
   protocolStatus?: ProtocolView["status"] | null;
   executionStatus?: ExecutionView["status"] | null;
@@ -92,12 +94,14 @@ function SidebarNavList({
   badges,
   protocolStatus,
   collapsed,
+  autoCollapsedForDrawer = false,
   onNavigate,
 }: {
   run: RunSummary;
   badges?: RunSidebarBadges;
   protocolStatus?: ProtocolView["status"] | null;
   collapsed: boolean;
+  autoCollapsedForDrawer?: boolean;
   onNavigate?: () => void;
 }) {
   const t = useTranslations("runHeader");
@@ -107,6 +111,12 @@ function SidebarNavList({
   const base = `/runs/${encodeURIComponent(run.run_id)}`;
 
   const workflowItems: NavItem[] = [
+    {
+      key: "documents",
+      href: `/equipment/${encodeURIComponent(run.equipment)}/documents`,
+      label: t("documents"),
+      icon: FolderOpen,
+    },
     { key: "matrix", href: base, label: t("matrixTriage"), icon: Table2, badge: badges?.matrix },
     {
       key: "findings",
@@ -115,17 +125,14 @@ function SidebarNavList({
       icon: FileWarning,
       badge: badges?.findings,
     },
-    ...(run.review_package
-      ? [
-          {
-            key: "draft" as const,
-            href: `${base}/draft`,
-            label: t("draft"),
-            icon: FileSearch,
-            badge: badges?.draft,
-          },
-        ]
-      : []),
+    {
+      key: "draft",
+      href: `${base}/draft`,
+      label: t("draft"),
+      icon: FileSearch,
+      badge: run.review_package ? badges?.draft : undefined,
+      draftOptional: !run.review_package,
+    },
     {
       key: "rounds",
       href: `${base}/rounds`,
@@ -174,6 +181,9 @@ function SidebarNavList({
     const protocolLabel = item.protocolStatus
       ? ui(`protocolStatuses.${item.protocolStatus}`)
       : undefined;
+    const protocolFullLabel = item.protocolStatus
+      ? ui(`protocolStatusesFull.${item.protocolStatus}`)
+      : undefined;
     const executionFullLabel = item.executionStatus
       ? ui(`executionStatuses.${item.executionStatus}`)
       : undefined;
@@ -185,8 +195,9 @@ function SidebarNavList({
       : undefined;
 
     const statusParts: string[] = [];
+    if (item.draftOptional) statusParts.push(ui("optionalPill"));
     if (roundFullLabel) statusParts.push(roundFullLabel);
-    if (protocolLabel) statusParts.push(protocolLabel);
+    if (protocolFullLabel) statusParts.push(protocolFullLabel);
     if (executionFullLabel) statusParts.push(executionFullLabel);
     if (openDeviationsLabel) statusParts.push(openDeviationsLabel);
 
@@ -202,6 +213,10 @@ function SidebarNavList({
         ? `${item.label} · ${statusParts.join(" · ")}`
         : item.label;
 
+    const responsiveAuto = !collapsed && autoCollapsedForDrawer;
+    const hideInRailClass = responsiveAuto ? "hidden 2xl:inline" : "";
+    const hidePillInRailClass = responsiveAuto ? "hidden 2xl:inline-flex" : "inline-flex";
+
     const linkEl = (
       <Link
         key={item.key}
@@ -213,48 +228,69 @@ function SidebarNavList({
           isActive
             ? "bg-surface font-semibold text-accent shadow-xs ring-1 ring-border"
             : "text-ink-muted hover:bg-sunken hover:text-ink"
-        } ${collapsed ? "justify-center px-0" : ""}`}
+        } ${
+          collapsed
+            ? "justify-center px-0"
+            : responsiveAuto
+              ? "justify-center px-0 2xl:justify-start 2xl:px-2.5"
+              : ""
+        }`}
       >
         <Icon
           className={`h-4 w-4 shrink-0 ${isActive ? "text-accent" : "text-ink-muted group-hover:text-ink"}`}
           aria-hidden="true"
         />
-        {collapsed && hasOpenDeviations && (
+        {(collapsed || responsiveAuto) && hasOpenDeviations && (
           <span
             aria-label={openDeviationsLabel}
-            className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-fail"
+            className={`absolute top-1.5 right-2 h-2 w-2 rounded-full bg-fail ${
+              responsiveAuto ? "2xl:hidden" : ""
+            }`}
           />
         )}
-        {collapsed && !hasOpenDeviations && hasBadge && (
+        {(collapsed || responsiveAuto) && !hasOpenDeviations && hasBadge && (
           <span
             aria-label={badgeLabel}
-            className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-accent"
+            className={`absolute top-1.5 right-2 h-2 w-2 rounded-full bg-accent ${
+              responsiveAuto ? "2xl:hidden" : ""
+            }`}
           />
         )}
-        {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+        {!collapsed && (
+          <span className={`min-w-0 flex-1 truncate ${hideInRailClass}`}>{item.label}</span>
+        )}
         {!collapsed && hasBadge && (
           <span
             title={badgeLabel}
             aria-label={badgeLabel}
-            className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink tabular-nums"
+            className={`${hidePillInRailClass} min-w-5 shrink-0 items-center justify-center rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink tabular-nums`}
           >
             {item.badge}
+          </span>
+        )}
+        {!collapsed && item.draftOptional && (
+          <span
+            title={t("draftOptionalTitle")}
+            aria-label={t("draftOptionalTitle")}
+            className={`${hidePillInRailClass} shrink-0 items-center rounded-full border border-border-strong bg-sunken px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-muted`}
+          >
+            {ui("optionalPill")}
           </span>
         )}
         {!collapsed && item.roundBadge && (
           <span
             title={roundFullLabel}
             aria-label={roundFullLabel}
-            className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap tabular-nums ${ROUND_PILL_STYLE[item.roundBadge.status]}`}
+            className={`${hidePillInRailClass} shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap tabular-nums ${ROUND_PILL_STYLE[item.roundBadge.status]}`}
           >
             {`R${item.roundBadge.roundNumber}`}
           </span>
         )}
         {!collapsed && item.protocolStatus && (
           <span
-            title={protocolLabel}
-            aria-label={protocolLabel}
-            className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${PROTOCOL_PILL_STYLE[item.protocolStatus]}`}
+            title={protocolFullLabel}
+            aria-label={protocolFullLabel}
+            className={`${hidePillInRailClass} shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${PROTOCOL_PILL_STYLE[item.protocolStatus]}`}
           >
             {protocolLabel}
           </span>
@@ -263,7 +299,7 @@ function SidebarNavList({
           <span
             title={executionFullLabel}
             aria-label={executionFullLabel}
-            className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${EXECUTION_PILL_STYLE[item.executionStatus]}`}
+            className={`${hidePillInRailClass} shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${EXECUTION_PILL_STYLE[item.executionStatus]}`}
           >
             {executionShortLabel}
           </span>
@@ -272,7 +308,7 @@ function SidebarNavList({
           <span
             title={openDeviationsLabel}
             aria-label={openDeviationsLabel}
-            className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full border border-fail-edge bg-fail-soft px-1.5 py-0.5 text-[11px] font-semibold text-fail tabular-nums"
+            className={`${hidePillInRailClass} min-w-5 shrink-0 items-center justify-center rounded-full border border-fail-edge bg-fail-soft px-1.5 py-0.5 text-[11px] font-semibold text-fail tabular-nums`}
           >
             {item.openDeviations}
           </span>
@@ -295,7 +331,11 @@ function SidebarNavList({
     <nav aria-label={t("tabs")} className="flex flex-1 flex-col gap-5 overflow-y-auto px-2.5 py-3">
       <div className="flex flex-col gap-1">
         {!collapsed && (
-          <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
+          <div
+            className={`px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-ink-muted uppercase ${
+              autoCollapsedForDrawer ? "hidden 2xl:block" : ""
+            }`}
+          >
             {t("alurKualifikasi")}
           </div>
         )}
@@ -304,7 +344,11 @@ function SidebarNavList({
 
       <div className="flex flex-col gap-1 border-t border-border pt-3">
         {!collapsed && (
-          <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
+          <div
+            className={`px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-ink-muted uppercase ${
+              autoCollapsedForDrawer ? "hidden 2xl:block" : ""
+            }`}
+          >
             {t("auditDiagnostik")}
           </div>
         )}
@@ -312,19 +356,6 @@ function SidebarNavList({
       </div>
     </nav>
   );
-}
-
-function useIsWideDesktop(): boolean {
-  const [wide, setWide] = useState(true);
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(min-width: 1440px)");
-    const update = () => setWide(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-  return wide;
 }
 
 export function RunSidebar({
@@ -349,10 +380,13 @@ export function RunSidebar({
   const t = useTranslations("runHeader");
   const app = useTranslations("app");
   const ui = useTranslations("ui");
-  const isWideDesktop = useIsWideDesktop();
-  const effectiveCollapsed = collapsed || (autoCollapsedForDrawer && !isWideDesktop);
+  const responsiveAuto = autoCollapsedForDrawer && !collapsed;
 
-  const widthClass = effectiveCollapsed ? "w-14" : "w-64";
+  const widthClass = collapsed
+    ? "w-14"
+    : responsiveAuto
+      ? "lg:w-14 2xl:w-64"
+      : "w-64";
 
   return (
     <>
@@ -361,13 +395,19 @@ export function RunSidebar({
       >
         <div
           className={`flex h-12 shrink-0 items-center border-b border-border px-3 ${
-            effectiveCollapsed ? "justify-center" : "justify-between"
+            collapsed
+              ? "justify-center"
+              : responsiveAuto
+                ? "justify-center 2xl:justify-between"
+                : "justify-between"
           }`}
         >
-          {!effectiveCollapsed && (
+          {!collapsed && (
             <Link
               href="/"
-              className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-ink no-underline hover:text-accent"
+              className={`min-w-0 items-center gap-2 text-sm font-bold text-ink no-underline hover:text-accent ${
+                responsiveAuto ? "hidden 2xl:inline-flex" : "inline-flex"
+              }`}
             >
               <BrandMark />
               <span className="truncate">{app("title")}</span>
@@ -376,10 +416,10 @@ export function RunSidebar({
           <button
             type="button"
             onClick={onToggleCollapse}
-            aria-label={effectiveCollapsed ? t("expandSidebar") : t("collapseSidebar")}
+            aria-label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
             className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-ink-muted hover:bg-sunken hover:text-ink"
           >
-            {effectiveCollapsed ? (
+            {collapsed ? (
               <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
             ) : (
               <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
@@ -391,7 +431,8 @@ export function RunSidebar({
           run={run}
           badges={badges}
           protocolStatus={protocolStatus}
-          collapsed={effectiveCollapsed}
+          collapsed={collapsed}
+          autoCollapsedForDrawer={autoCollapsedForDrawer}
         />
       </aside>
 

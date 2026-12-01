@@ -958,16 +958,40 @@ export interface paths {
         };
         /**
          * List Equipment
-         * @description Lists every Equipment known from disk runs or database records, with latest round,
-         *     protocol, execution, and qualification report summaries.
+         * @description Lists every Equipment known from registration, disk runs, or database records, with
+         *     latest round, protocol, execution, and qualification report summaries.
          */
         get: operations["listEquipment"];
+        put?: never;
+        /**
+         * Register Equipment
+         * @description Registers a new Equipment with its initial metadata and Audit Trail entry.
+         */
+        post: operations["registerEquipment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/equipment/{equipment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Equipment
+         * @description Appends an updated metadata event with a mandatory Reason for Change.
+         */
+        patch: operations["updateEquipment"];
         trace?: never;
     };
     "/equipment/{equipment}/drafts": {
@@ -1006,12 +1030,156 @@ export interface paths {
         };
         /**
          * Get Upload
-         * @description Where an upload stands: ``queued``, ``running``, ``succeeded`` (with its run) or
-         *     ``failed`` (with why).
+         * @description Where an upload or analysis job stands: ``queued``, ``running``, ``succeeded`` (with its
+         *     run) or ``failed`` (with why).
          */
         get: operations["getDraftUpload"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/uploads/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Upload
+         * @description Cancels the caller's own ``queued`` upload or analysis job and releases its budget
+         *     reservation.
+         */
+        post: operations["cancelUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/equipment/{equipment}/vault": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Vault
+         * @description Lists the Equipment's Reference Vault documents, caps, replay/budget status, and
+         *     recent analysis/draft jobs.
+         */
+        get: operations["getEquipmentVault"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/equipment/{equipment}/vault/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Vault Document
+         * @description Uploads a PDF or XLSX reference document into the Equipment's Reference Vault.
+         */
+        post: operations["uploadVaultDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/equipment/{equipment}/vault/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analyze Vault
+         * @description Queues a unified Vault Analysis job over the Equipment's Reference Vault.
+         */
+        post: operations["analyzeVault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/demo/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Demo Presets
+         * @description Lists the configured demo corpus Equipment and available draft sample revisions.
+         */
+        get: operations["getDemoPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/demo/presets/{preset_equipment}/load-vault": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load Demo Preset Vault
+         * @description Idempotently registers ``preset_equipment`` and loads its corpus documents into the
+         *     Reference Vault attributed to the signed-in caller.
+         */
+        post: operations["loadDemoPresetVault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/equipment/{equipment}/drafts/demo-preset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Demo Preset Draft
+         * @description Queues the configured Review Package draft revision as a browser upload for
+         *     ``equipment``.
+         */
+        post: operations["uploadDemoPresetDraft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1415,6 +1583,25 @@ export interface components {
             ai: components["schemas"]["KindCounts"];
             draft: components["schemas"]["KindCounts"];
             test_step: components["schemas"]["KindCounts"];
+        };
+        /** DemoPresetDraftRequest */
+        DemoPresetDraftRequest: {
+            /**
+             * Rev
+             * @default 0
+             */
+            rev: number;
+        };
+        /** DemoPresetsView */
+        DemoPresetsView: {
+            /** Enabled */
+            enabled: boolean;
+            /** Equipment */
+            equipment: string;
+            /** Corpus Document Count */
+            corpus_document_count: number;
+            /** Draft Revisions */
+            draft_revisions: number[];
         };
         /**
          * DesignRow
@@ -1910,11 +2097,27 @@ export interface components {
         };
         /**
          * EquipmentSummary
-         * @description One Equipment's merged disk + DB lifecycle summary.
+         * @description One Equipment's merged registration, disk run, and DB lifecycle summary.
          */
         EquipmentSummary: {
             /** Equipment */
             equipment: string;
+            /** Name */
+            name?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Vault Document Count
+             * @default 0
+             */
+            vault_document_count: number;
+            /**
+             * Has Urs
+             * @default false
+             */
+            has_urs: boolean;
             /** Run Count */
             run_count: number;
             latest_run?: components["schemas"]["RunSummary"] | null;
@@ -3516,6 +3719,17 @@ export interface components {
         };
         /** @enum {string} */
         RecordType: "protocol_submission" | "protocol_approval" | "deviation_closure" | "witness_confirmation" | "qualification_report";
+        /** RegisterEquipmentRequest */
+        RegisterEquipmentRequest: {
+            /** Tag */
+            tag: string;
+            /** Name */
+            name: string;
+            /** Category */
+            category?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
         /** ReportExportView */
         ReportExportView: {
             /** Id */
@@ -3988,12 +4202,29 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** UpdateEquipmentRequest */
+        UpdateEquipmentRequest: {
+            /** Name */
+            name: string;
+            /** Category */
+            category?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Reason */
+            reason: string;
+        };
         /** UploadJobView */
         UploadJobView: {
             /** Id */
             id: number;
             /** Equipment */
             equipment: string;
+            /**
+             * Job Kind
+             * @default draft_upload
+             * @enum {string}
+             */
+            job_kind: "draft_upload" | "vault_analysis";
             /** Rev */
             rev: number;
             /** Sha256 */
@@ -4060,6 +4291,110 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VaultDocumentGroup */
+        VaultDocumentGroup: {
+            /** Doc Id */
+            doc_id: string;
+            /** Doc Type */
+            doc_type: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "id" | "en";
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "equipment" | "site";
+            latest: components["schemas"]["VaultDocumentView"];
+            /** Revisions */
+            revisions: components["schemas"]["VaultDocumentView"][];
+        };
+        /** VaultDocumentView */
+        VaultDocumentView: {
+            /** Id */
+            id: number;
+            /** Equipment */
+            equipment: string;
+            /** Doc Id */
+            doc_id: string;
+            /** Rev */
+            rev: number;
+            /** Doc Type */
+            doc_type: string;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "born_digital" | "scan" | "xlsx";
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "id" | "en";
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "equipment" | "site";
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Pages */
+            pages: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Uploaded By */
+            uploaded_by: string;
+        };
+        /** VaultView */
+        VaultView: {
+            /** Equipment */
+            equipment: string;
+            /** Name */
+            name?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Documents */
+            documents: components["schemas"]["VaultDocumentGroup"][];
+            /** Has Urs */
+            has_urs: boolean;
+            /** Active Pages */
+            active_pages: number;
+            /** Protocol Locked */
+            protocol_locked: boolean;
+            /** Replays At Zero Usd */
+            replays_at_zero_usd: boolean;
+            /** Estimated Live Usd */
+            estimated_live_usd: number;
+            /** Live Budget Usd */
+            live_budget_usd: number;
+            /** Live Remaining Usd */
+            live_remaining_usd: number;
+            /** Max Pdf Bytes */
+            max_pdf_bytes: number;
+            /** Max Xlsx Bytes */
+            max_xlsx_bytes: number;
+            /** Max Text Pages */
+            max_text_pages: number;
+            /** Max Scan Pages */
+            max_scan_pages: number;
+            /** Max Run Pages */
+            max_run_pages: number;
+            /** Ocr Available */
+            ocr_available: boolean;
+            /** Cloud Notice */
+            cloud_notice: string;
+            /** Jobs */
+            jobs: unknown[];
         };
         /**
          * VendorDocument
@@ -5667,6 +6002,74 @@ export interface operations {
             };
         };
     };
+    registerEquipment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterEquipmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateEquipment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                equipment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEquipmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listDraftUploads: {
         parameters: {
             query?: never;
@@ -5746,6 +6149,229 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadJobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancelUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadJobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getEquipmentVault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                equipment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    uploadVaultDocument: {
+        parameters: {
+            query: {
+                doc_type: string;
+                language: "id" | "en";
+                doc_id?: string | null;
+                rev?: number | null;
+                force_ocr?: boolean;
+                allow_additional_urs?: boolean;
+            };
+            header?: never;
+            path: {
+                equipment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/pdf": string;
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultDocumentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyzeVault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                equipment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getDemoPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoPresetsView"];
+                };
+            };
+        };
+    };
+    loadDemoPresetVault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_equipment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    uploadDemoPresetDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                equipment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoPresetDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

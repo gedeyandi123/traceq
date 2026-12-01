@@ -5,13 +5,14 @@ import { notFound } from "next/navigation";
 
 import { api } from "@/api/client";
 import { bearerHeaders } from "@/auth/session";
+import { DraftUploadView } from "@/components/DraftUploadView";
 import { ProtocolDraftView } from "@/components/ProtocolDraftView";
 import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
-import { EmptyState, PageHeader } from "@/components/ui/ui";
+import { buttonClasses, EmptyState, PageHeader } from "@/components/ui/ui";
 import { decisionError, loadDecisions } from "@/decisions/load";
 import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
-import { fetchRun } from "@/runs/fetchers";
+import { fetchDemoPresets, fetchDraftUploads, fetchRun } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +21,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("draft"))("title") };
 }
 
-/** The Protocol Draft of a Review Package run (spec #196, ticket #210). The API serves it with
- * a token only, so a signed-out viewer is asked to sign in; a run without a draft is not found. */
+/** In-workspace Protocol Draft pre-review: shows the empty-state + inline PDF upload when
+ * `run.review_package == null`, or the full `ProtocolDraftView` plus collapsible next-revision
+ * upload panel when a Review Package is attached. */
 export default async function DraftPage({
   params,
   searchParams,
@@ -31,19 +33,23 @@ export default async function DraftPage({
 }) {
   const { runId } = await params;
   const query = await searchParams;
-  const t = await getTranslations("draft");
-  const signin = await getTranslations("signin");
+  const [t, uploadT, signin] = await Promise.all([
+    getTranslations("draft"),
+    getTranslations("upload"),
+    getTranslations("signin"),
+  ]);
   const path = { params: { path: { run_id: runId } } };
   const headers = await bearerHeaders();
-  const [run, decisions, draft] = await Promise.all([
+  const [run, decisions, draft, demoPresets] = await Promise.all([
     fetchRun(runId),
     loadDecisions(runId),
     headers.authorization
       ? api.GET("/runs/{run_id}/protocol-draft", { ...path, headers }).catch(() => undefined)
       : Promise.resolve(undefined),
+    fetchDemoPresets(),
   ]);
   decisions.error = decisionError(query.error);
-  if (!run?.review_package) notFound();
+  if (!run) notFound();
   const selected = typeof query.selected === "string" && query.selected.trim() !== "" ? query.selected : null;
   const signInHref = `/signin?next=${encodeURIComponent(`/runs/${encodeURIComponent(runId)}/draft`)}`;
   const heading = (
@@ -74,6 +80,42 @@ export default async function DraftPage({
       </div>
     );
   }
+
+  const uploadsRes = await fetchDraftUploads(run.equipment);
+
+  if (!run.review_package) {
+    return (
+      <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.draft}>
+        <div className="space-y-4">
+          {heading}
+          <EmptyState title={t("emptyStateTitle")}>
+            <p className="m-0 mb-3">{t("emptyStateNote")}</p>
+            <Link
+              href={`/runs/${encodeURIComponent(runId)}/protocol`}
+              className={buttonClasses("soft", "md", "no-underline")}
+            >
+              {t("toProtocolCta")}
+            </Link>
+          </EmptyState>
+          {uploadsRes.kind === "ok" && (
+            <DraftUploadView
+              initial={uploadsRes.data}
+              demoPresets={demoPresets}
+              inWorkspace
+              currentRunId={runId}
+            />
+          )}
+          {uploadsRes.kind === "forbidden" && (
+            <EmptyState title={uploadT("forbiddenTitle")}>{uploadT("forbidden")}</EmptyState>
+          )}
+          {uploadsRes.kind === "not_enabled" && (
+            <EmptyState title={uploadT("notEnabledTitle")}>{uploadT("notEnabled")}</EmptyState>
+          )}
+        </div>
+      </ClientMessagesScope>
+    );
+  }
+
   if (draft?.response.status === 404) notFound();
   if (!draft?.data) {
     return (
@@ -85,7 +127,7 @@ export default async function DraftPage({
   }
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.draft}>
-      <div className="space-y-3">
+      <div className="space-y-4">
         {heading}
         <ProtocolDraftView
           draft={draft.data}
@@ -93,6 +135,20 @@ export default async function DraftPage({
           decisions={decisions}
           initialSelected={selected}
         />
+        {uploadsRes.kind === "ok" && (
+          <details className="rounded-lg border border-border bg-surface p-4 shadow-xs">
+            <summary className="cursor-pointer text-sm font-bold text-ink">
+              {t("uploadRevisionHeading")}
+            </summary>
+            <p className="mt-1 mb-4 text-xs text-ink-muted">{t("uploadRevisionNote")}</p>
+            <DraftUploadView
+              initial={uploadsRes.data}
+              demoPresets={demoPresets}
+              inWorkspace
+              currentRunId={runId}
+            />
+          </details>
+        )}
       </div>
     </ClientMessagesScope>
   );

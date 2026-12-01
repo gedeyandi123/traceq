@@ -52,6 +52,14 @@ Decided by the owner on 28 November 2026 (`"setuju semua rekomendasimu"`), follo
 - **Deterministic PDF from the frozen copy.** Once a Protocol reaches `approved`, TraceQ may render a printable PDF (Typst) on-the-fly directly from its already-frozen approved copy (`submission_hash`, frozen rows in order with structured Acceptance Criteria and `IQ`/`OQ` stage, Vendor References, Electronic Signature metadata with the ADR 0007 label, and an optional wet-signature sign-off table for hybrid paper execution).
 - **No status or schema expansion.** No new Protocol status, database table, or approval flow is introduced; exporting or printing does not alter the frozen copy or its hash.
 
+## Amended 30 November 2026: Vault reference documents, Protocol lock and Governance SoD
+
+Decided by the owner on 30 November 2026 (spec #508, ticket #509) for zero-data Equipment Vault onboarding, extending the revision-pin and authorship rules of 27 and 28 November 2026 to reference-document Vault runs:
+
+- **Extended Separation of Duties (`uploader_approves`, site-governance excluded).** Uploaders (`vault_documents`) and registrants (`document_versions` with `source = 'corpus'`) of Equipment-specific reference documents read by a Protocol's run count as authors of the evidence the Protocol rests on: they may not approve that Protocol (409, code `uploader_approves`), **excluding** site-governance document types (`vmp`, `sop`), which govern the site across Equipment rather than authoring one Equipment's evidence. Submitting, returning, and withdrawing remain unrestricted, and another Approver can approve.
+- **Protocol lock on new runs.** Starting a new Analysis Run (or queuing a new upload job) for an Equipment is refused (409) while that Equipment has a `submitted` or `approved` Protocol.
+- **Reference-run staleness.** Submitting or approving a Protocol whose run is older than the Equipment's latest imported run, or while an open (`queued` or `running`) upload or analysis job exists for that Equipment, is refused (409). As with a stale Pinned Revision, a Protocol never re-syncs to a newer run: it is returned to Draft (if submitted) and withdrawn with a reason, and a new Protocol is started from the latest run.
+
 ## Considered Options
 
 - **Execute the site's Protocol Draft (reversed in part, see Amended 26 November 2026):** its Test Steps and Acceptance Criteria are read with verified citations, but no human decides them, and the Review Package holds only an OQ draft.

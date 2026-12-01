@@ -1,15 +1,15 @@
 "use client";
 
-import { CheckCircle2, Clock, Loader2, Upload, XCircle } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock, Loader2, Sparkles, Upload, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import type { DraftUploads, UploadJobView } from "@/api/client";
+import type { DemoPresetsView, DraftUploads, UploadJobView } from "@/api/client";
 import { Alert } from "@/components/ui/Alert";
 import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
 import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
-import { Button, EmptyState } from "@/components/ui/ui";
+import { Button, buttonClasses, EmptyState } from "@/components/ui/ui";
 
 const POLL_MS = 2000;
 const MAX_POLL_MS = 30_000;
@@ -31,6 +31,7 @@ type Problem =
   | "forbidden"
   | "unauthorized"
   | "conflict"
+  | "protocolLocked"
   | "tooManyRequests"
   | "failed";
 /** Why automatic updates stopped; shown under the table, apart from upload errors. */
@@ -38,8 +39,11 @@ type PollProblem = "unauthorized" | "pollLost" | "pollTimeout";
 
 /** The page shows only these codes, never the API `detail`: it is English and can name
  * server files. */
-function problemOf(status: number): Problem {
-  if (status === 409) return "conflict";
+function problemOf(status: number, detail?: string): Problem {
+  if (status === 409) {
+    if (detail && /submitted or approved/i.test(detail)) return "protocolLocked";
+    return "conflict";
+  }
   if (status === 413) return "tooLarge";
   if (status === 402) return "budget";
   if (status === 403) return "forbidden";
@@ -69,11 +73,22 @@ function JobStatusIcon({ status }: { status: UploadJobView["status"] }) {
 /** Upload of a Protocol Draft PDF and the progress of the runs it starts. Mode Cloud sends
  * text to an external provider and only synthetic data is allowed (ADR 0001): the notice is
  * always visible, before the file is chosen. */
-export function DraftUploadView({ initial }: { initial: DraftUploads }) {
+export function DraftUploadView({
+  initial,
+  demoPresets = null,
+  inWorkspace = false,
+  currentRunId,
+}: {
+  initial: DraftUploads;
+  demoPresets?: DemoPresetsView | null;
+  inWorkspace?: boolean;
+  currentRunId?: string;
+}) {
   const t = useTranslations("upload");
   const [jobs, setJobs] = useState<UploadJobView[]>(initial.jobs);
   const [problem, setProblem] = useState<{ kind: Problem } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [presetBusyRev, setPresetBusyRev] = useState<number | null>(null);
   const [pollProblem, setPollProblem] = useState<PollProblem | null>(null);
   const [stopped, setStopped] = useState(false);
   // Bumped by every accepted upload so the polling effect restarts with a fresh delay/deadline.
@@ -91,72 +106,87 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
   useEffect(() => {
     if (!pending || stopped) return;
     let cancelled = false;
+    let inFlight = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let abortController: AbortController | null = null;
     let delay = POLL_MS;
     let lostTicks = 0;
     const startedAt = Date.now();
     const stop = (kind: PollProblem) => {
       cancelled = true;
+      abortController?.abort();
       setStopped(true);
       setPollProblem(kind);
     };
     const tick = async () => {
-      if (cancelled) return;
+      if (cancelled || inFlight) return;
       if (Date.now() - startedAt >= POLL_DEADLINE_MS) {
         stop("pollTimeout");
         return;
       }
       if (document.visibilityState === "hidden") return;
-      const open = jobsRef.current.filter((j) => j.status === "queued" || j.status === "running");
-      const next = await Promise.all(
-        open.map(async (j) => {
-          try {
-            const res = await fetch(`/api/uploads/${j.id}`, { cache: "no-store" });
-            if (res.status === 401) return "signedOut" as const;
-            return res.ok ? ((await res.json()) as UploadJobView) : ("lost" as const);
-          } catch {
-            return "lost" as const;
-          }
-        }),
-      );
-      if (cancelled) return;
-      if (next.includes("signedOut")) {
-        stop("unauthorized");
-        return;
-      }
-      // A status that keeps failing (404, 500, no network) is not polled forever.
-      lostTicks = next.every((n) => n === "lost") ? lostTicks + 1 : 0;
-      if (lostTicks >= MAX_LOST_TICKS) {
-        stop("pollLost");
-        return;
-      }
-      const fresh = next.filter((n): n is UploadJobView => typeof n === "object");
-      // Re-render only when a status or run changed (the only columns that depend on a poll;
-      // widen this check if another polled field is ever shown).
-      setJobs((all) => {
-        let changed = false;
-        const merged = all.map((j) => {
-          const n = fresh.find((f) => f.id === j.id);
-          if (n !== undefined && (n.status !== j.status || n.run_id !== j.run_id)) {
-            changed = true;
-            return n;
-          }
-          return j;
+      inFlight = true;
+      const controller = new AbortController();
+      abortController = controller;
+      try {
+        const open = jobsRef.current.filter((j) => j.status === "queued" || j.status === "running");
+        const next = await Promise.all(
+          open.map(async (j) => {
+            try {
+              const res = await fetch(`/api/uploads/${j.id}`, {
+                cache: "no-store",
+                signal: controller.signal,
+              });
+              if (res.status === 401) return "signedOut" as const;
+              return res.ok ? ((await res.json()) as UploadJobView) : ("lost" as const);
+            } catch {
+              return controller.signal.aborted ? ("aborted" as const) : ("lost" as const);
+            }
+          }),
+        );
+        if (cancelled || controller.signal.aborted) return;
+        if (next.includes("signedOut")) {
+          stop("unauthorized");
+          return;
+        }
+        // A status that keeps failing (404, 500, no network) is not polled forever.
+        lostTicks = next.every((n) => n === "lost") ? lostTicks + 1 : 0;
+        if (lostTicks >= MAX_LOST_TICKS) {
+          stop("pollLost");
+          return;
+        }
+        const fresh = next.filter((n): n is UploadJobView => typeof n === "object");
+        // Re-render only when a status or run changed (the only columns that depend on a poll;
+        // widen this check if another polled field is ever shown).
+        setJobs((all) => {
+          let changed = false;
+          const merged = all.map((j) => {
+            const n = fresh.find((f) => f.id === j.id);
+            if (n !== undefined && (n.status !== j.status || n.run_id !== j.run_id)) {
+              changed = true;
+              return n;
+            }
+            return j;
+          });
+          return changed ? merged : all;
         });
-        return changed ? merged : all;
-      });
-      delay = Math.min(delay * BACKOFF, MAX_POLL_MS);
-      if (!cancelled) timer = setTimeout(tick, delay);
+        delay = Math.min(delay * BACKOFF, MAX_POLL_MS);
+        if (!cancelled) timer = setTimeout(tick, delay);
+      } finally {
+        inFlight = false;
+        if (abortController === controller) abortController = null;
+      }
     };
     const onVisibilityChange = () => {
       if (cancelled) return;
       if (document.visibilityState === "hidden") {
         clearTimeout(timer);
         timer = undefined;
+        abortController?.abort();
       } else {
         clearTimeout(timer);
         timer = undefined;
-        void tick();
+        if (!inFlight) void tick();
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -164,6 +194,7 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      abortController?.abort();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [pending, stopped, pollEpoch]);
@@ -196,7 +227,8 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
         if (input.current) input.current.value = "";
       } else {
         if (res.status === 401) setStopped(true);
-        setProblem({ kind: problemOf(res.status) });
+        const errBody = (await res.json().catch(() => null)) as { detail?: string } | null;
+        setProblem({ kind: problemOf(res.status, errBody?.detail) });
       }
     } catch {
       setProblem({ kind: "failed" });
@@ -204,6 +236,45 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
       setBusy(false);
     }
   }
+
+  async function triggerDemoPreset(rev: number) {
+    setPresetBusyRev(rev);
+    setProblem(null);
+    try {
+      const res = await fetch(
+        `/api/equipment/${encodeURIComponent(initial.equipment)}/drafts/demo-preset`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ rev }),
+        },
+      );
+      if (res.status === 202) {
+        const job = (await res.json()) as UploadJobView;
+        setJobs((all) => [job, ...all]);
+        setStopped(false);
+        setPollProblem(null);
+        setPollEpoch((n) => n + 1);
+      } else {
+        if (res.status === 401) setStopped(true);
+        const errBody = (await res.json().catch(() => null)) as { detail?: string } | null;
+        setProblem({ kind: problemOf(res.status, errBody?.detail) });
+      }
+    } catch {
+      setProblem({ kind: "failed" });
+    } finally {
+      setPresetBusyRev(null);
+    }
+  }
+
+  const showDemoPresets =
+    demoPresets !== null &&
+    demoPresets.enabled &&
+    demoPresets.equipment === initial.equipment &&
+    demoPresets.draft_revisions.length > 0;
+  const latestSucceededJob = jobs.find(
+    (j) => j.status === "succeeded" && j.run_id !== null && j.run_id !== currentRunId,
+  );
 
   return (
     <div className="space-y-5">
@@ -233,11 +304,48 @@ export function DraftUploadView({ initial }: { initial: DraftUploads }) {
             })}
           </p>
         </div>
-        <Button variant="primary" type="submit" disabled={busy}>
+        <Button variant="primary" type="submit" disabled={busy || presetBusyRev !== null}>
           <Upload className="h-3.5 w-3.5" aria-hidden="true" />
           {busy ? t("sending") : t("send")}
         </Button>
       </form>
+
+      {showDemoPresets && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-sunken/70 px-3.5 py-2.5">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+            <span>{t("demoPresetsHeading")}:</span>
+          </span>
+          {demoPresets.draft_revisions.map((rev) => (
+            <Button
+              key={rev}
+              type="button"
+              variant="soft"
+              size="sm"
+              disabled={busy || presetBusyRev !== null}
+              onClick={() => void triggerDemoPreset(rev)}
+            >
+              {presetBusyRev === rev
+                ? t("loadingDemoPreset")
+                : t("demoPresetButton", { rev })}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {inWorkspace && latestSucceededJob && latestSucceededJob.run_id && (
+        <Alert tone="pass" role="status" title={t("revLabel", { rev: latestSucceededJob.rev })}>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <Link
+              href={`/runs/${encodeURIComponent(latestSucceededJob.run_id)}/draft`}
+              className={buttonClasses("primary", "sm", "no-underline")}
+            >
+              <span>{t("openLatestDraft")}</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </Link>
+          </div>
+        </Alert>
+      )}
 
       <div>
         <EvidenceLabelPill kind="devOnly">{t("devOnly")}</EvidenceLabelPill>

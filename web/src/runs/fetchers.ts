@@ -6,6 +6,7 @@ import {
   type AuditTrailFetchResult,
   type AuditTrailQuery,
   type DecisionCounts,
+  type DemoPresetsView,
   type DraftUploads,
   type EquipmentSummary,
   type ExecutionView,
@@ -13,6 +14,7 @@ import {
   type QualificationReportView,
   type RunRoundsView,
   type RunSummary,
+  type VaultView,
 } from "@/api/client";
 import { bearerHeaders, currentSession } from "@/auth/session";
 
@@ -206,3 +208,47 @@ export async function fetchAuditTrailServer(
   if (session === null) return { kind: "unauthorized" };
   return fetchAuditTrail(query, await bearerHeaders());
 }
+
+export type EquipmentVaultFetchResult =
+  | { kind: "ok"; data: VaultView }
+  | { kind: "unauthorized" }
+  | { kind: "forbidden" }
+  | { kind: "not_found" }
+  | { kind: "unavailable" };
+
+/** Deduplicated per-request fetch for an Equipment's Reference Vault (`GET /equipment/{equipment}/vault`). */
+export const fetchEquipmentVault = cache(
+  async (equipment: string): Promise<EquipmentVaultFetchResult> => {
+    const session = await currentSession();
+    if (session === null) return { kind: "unauthorized" };
+    try {
+      const res = await api.GET("/equipment/{equipment}/vault", {
+        params: { path: { equipment } },
+        headers: await bearerHeaders(),
+      });
+      if (res.data) return { kind: "ok", data: res.data };
+      if (res.response.status === 401) return { kind: "unauthorized" };
+      if (res.response.status === 403) return { kind: "forbidden" };
+      if (res.response.status === 404) return { kind: "not_found" };
+      return { kind: "unavailable" };
+    } catch {
+      return { kind: "unavailable" };
+    }
+  },
+);
+
+/** Deduplicated per-request fetch for demo preset availability (`GET /demo/presets`).
+ * Returns null when signed out, disabled (404), or unavailable. */
+export const fetchDemoPresets = cache(async (): Promise<DemoPresetsView | null> => {
+  const session = await currentSession();
+  if (session === null) return null;
+  try {
+    const res = await api.GET("/demo/presets", {
+      headers: await bearerHeaders(),
+    });
+    if (res.data?.enabled) return res.data;
+    return null;
+  } catch {
+    return null;
+  }
+});

@@ -804,6 +804,7 @@ def submit(
         session, protocol_id, "draft", "only a Protocol in Draft status can be submitted"
     )
     latest = draft_source.check_latest(session, current, expected_latest_draft_rev)
+    draft_source.check_fresh_reference_run(session, current)
     rows = rows_of(session, current)
     urs = missed_of(session, protocol_id, check)
     from_draft = current.draft is not None

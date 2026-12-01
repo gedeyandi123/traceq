@@ -104,6 +104,11 @@ def _page_prompt(doc: CorpusDocument, page: int, text: str) -> str:
     return f"Document {doc.doc_id}, revision {doc.rev}, page {page}.\n\n<page>\n{text}\n</page>"
 
 
+def segment_request(doc: CorpusDocument, page: int, text: str) -> Request:
+    """Builds the URS segmentation ``Request`` for one page of ``doc``."""
+    return Request(SEGMENT, _page_prompt(doc, page, text), doc.sha256)
+
+
 def _value(a: _Extracted) -> Value | None:
     """The claimed value, or ``None`` when the answer claims none. Raises ``ValueError``
     when the answer is incomplete for its kind."""

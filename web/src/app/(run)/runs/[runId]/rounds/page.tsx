@@ -4,12 +4,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { currentSession } from "@/auth/session";
+import { DraftUploadView } from "@/components/DraftUploadView";
 import { RoundsWorkbench } from "@/components/RoundsWorkbench";
 import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import { closeReviewRound, exportPreReviewReport } from "@/rounds/actions";
-import { fetchRounds, fetchRun } from "@/runs/fetchers";
+import { fetchDemoPresets, fetchDraftUploads, fetchRounds, fetchRun } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
 
@@ -25,12 +26,14 @@ export default async function RoundsPage({
 }) {
   const { runId } = await params;
   const t = await getTranslations("rounds");
+  const draftT = await getTranslations("draft");
   const signin = await getTranslations("signin");
 
-  const [run, session, roundsRes] = await Promise.all([
+  const [run, session, roundsRes, demoPresets] = await Promise.all([
     fetchRun(runId),
     currentSession(),
     fetchRounds(runId),
+    fetchDemoPresets(),
   ]);
   if (!run) notFound();
 
@@ -74,6 +77,8 @@ export default async function RoundsPage({
     );
   }
 
+  const uploadsRes = await fetchDraftUploads(run.equipment);
+
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.rounds}>
       <div className="space-y-4">
@@ -85,6 +90,20 @@ export default async function RoundsPage({
           closeRoundAction={closeReviewRound}
           exportReportAction={exportPreReviewReport}
         />
+        {uploadsRes.kind === "ok" && (
+          <details className="rounded-lg border border-border bg-surface p-4 shadow-xs">
+            <summary className="cursor-pointer text-sm font-bold text-ink">
+              {draftT("uploadRevisionHeading")}
+            </summary>
+            <p className="mt-1 mb-4 text-xs text-ink-muted">{draftT("uploadRevisionNote")}</p>
+            <DraftUploadView
+              initial={uploadsRes.data}
+              demoPresets={demoPresets}
+              inWorkspace
+              currentRunId={runId}
+            />
+          </details>
+        )}
       </div>
     </ClientMessagesScope>
   );

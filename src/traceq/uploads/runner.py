@@ -71,7 +71,8 @@ def _money(name: str, value: float, upper: float) -> None:
 class UploadSettings:
     """Where uploads are accepted and how they are run.
 
-    ``equipment``: the one Equipment uploads are accepted for (the scope of the routes).
+    ``equipment``: optional single Equipment uploads are restricted to; ``None`` allows all
+    registered Equipment.
     ``store``: where uploaded files (named by their hash) and each job's package are kept.
     ``corpus``, ``recordings``, ``package_recordings``, ``model``: as for ``traceq run``.
     ``budget_usd``: the ceiling of live spend over all uploads; 0 means replay only.
@@ -79,18 +80,23 @@ class UploadSettings:
     ``package_version``: the Review Package version, which selects the draft prompt.
     """
 
-    equipment: str
     store: Path
     corpus: Path
     recordings: Path
     package_recordings: Path
     model: str
+    equipment: str | None = None
     budget_usd: float = 0.0
     live: Callable[[], LLM] | None = None
     package_version: str = "0.2.0"
     language: str = "id"
     max_bytes: int = 10 * 1024 * 1024
     max_pages: int = 40
+    max_pdf_bytes: int = 25 * 1024 * 1024
+    max_xlsx_bytes: int = 10 * 1024 * 1024
+    max_text_pages: int = 100
+    max_scan_pages: int = 40
+    max_run_pages: int = 150
     job_deadline_seconds: float = DEFAULT_JOB_DEADLINE_SECONDS
     """How long a job may take from ``started_at``, ingest and import included; it should be
     longer than the live adapter's own batch deadline, so that deadline fires first."""
@@ -98,6 +104,7 @@ class UploadSettings:
     estimate_per_page_usd: float = 0.002
     """What a page with no recording may cost live, as a ceiling for the reservation (one
     recorded draft run cost about USD 0.0018 for the whole draft)."""
+    analysis_estimate_per_page_usd: float = 0.02
     max_open_jobs_per_user: int = DEFAULT_MAX_OPEN_JOBS_PER_USER
     max_reserved_usd_per_user: float = DEFAULT_MAX_RESERVED_USD_PER_USER
     rate_limit_requests: int = DEFAULT_RATE_LIMIT_REQUESTS
@@ -109,9 +116,16 @@ class UploadSettings:
         stores ``numeric(12, 6)``), a per-page estimate likewise, a cap that is not positive."""
         _money("budget_usd", self.budget_usd, MAX_BUDGET_USD)
         _money("estimate_per_page_usd", self.estimate_per_page_usd, MAX_BUDGET_USD)
+        _money(
+            "analysis_estimate_per_page_usd", self.analysis_estimate_per_page_usd, MAX_BUDGET_USD
+        )
         _money("max_reserved_usd_per_user", self.max_reserved_usd_per_user, MAX_BUDGET_USD)
         if self.estimate_per_page_usd == 0:
             raise ValueError("estimate_per_page_usd must be above 0: it is what a live page holds")
+        if self.analysis_estimate_per_page_usd == 0:
+            raise ValueError(
+                "analysis_estimate_per_page_usd must be above 0: it is what a live page holds"
+            )
         if not math.isfinite(self.job_deadline_seconds) or self.job_deadline_seconds <= 0:
             raise ValueError(
                 "job_deadline_seconds must be a finite number above 0, not"
@@ -127,7 +141,17 @@ class UploadSettings:
                 "rate_limit_window_seconds must be a finite number above 0, not"
                 f" {self.rate_limit_window_seconds!r}"
             )
-        for name in ("max_bytes", "max_pages", "max_open_jobs_per_user", "rate_limit_requests"):
+        for name in (
+            "max_bytes",
+            "max_pages",
+            "max_pdf_bytes",
+            "max_xlsx_bytes",
+            "max_text_pages",
+            "max_scan_pages",
+            "max_run_pages",
+            "max_open_jobs_per_user",
+            "rate_limit_requests",
+        ):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise ValueError(f"{name} must be a positive whole number, not {value!r}")
@@ -239,24 +263,31 @@ def live_recordings(settings: UploadSettings) -> Path:
     return settings.store / "recordings"
 
 
-def draft_doc_id(equipment: str) -> str:
+def draft_doc_id(equipment: str | None) -> str:
     """The id every revision of an Equipment's uploaded draft carries, so that a later upload
     is a revision of the same document."""
+    if equipment is None:
+        raise ValueError("equipment is required for draft_doc_id")
     return "OQ-" + equipment.replace("-", "")
 
 
-def has_draft_recording(settings: UploadSettings, sha256: str, rev: int) -> bool:
+def has_draft_recording(
+    settings: UploadSettings, sha256: str, rev: int, *, equipment: str | None = None
+) -> bool:
     """Whether the run of these bytes uploaded as revision ``rev`` finds every page of the
     draft recorded, so it replays with nothing sent: the recording keys are computed as the
     run computes them (draft stage version, the prompt of the package version, the document
     id, ``rev`` and the page text), from the ingest cache. ``False`` when the ingest is not
     cached (the page text is unknown) or one page is not recorded."""
+    eq = equipment or settings.equipment
+    if eq is None:
+        raise ValueError("equipment is required to check draft recording")
     live = live_recordings(settings)
     cache = IngestCache(None, reads=[live / INGEST_DIR, settings.package_recordings / INGEST_DIR])
     if (ingested := cache.get(sha256, VERSIONS["born_digital"])) is None:
         return False
     doc = CorpusDocument(
-        doc_id=draft_doc_id(settings.equipment),
+        doc_id=draft_doc_id(eq),
         rev=rev,
         type="oq_protocol",
         format="born_digital",
@@ -274,11 +305,28 @@ def has_draft_recording(settings: UploadSettings, sha256: str, rev: int) -> bool
     return all(recorder.is_recorded(r) for r in requests)
 
 
-def write_package(settings: UploadSettings, job: Job, pdf: Path, dest: Path) -> Path:
+def write_package(
+    settings: UploadSettings,
+    job: Job,
+    pdf: Path,
+    dest: Path,
+    *,
+    corpus_dir: Path | None = None,
+    draft_rev: int | None = None,
+    draft_sha256: str | None = None,
+    draft_size_bytes: int | None = None,
+    draft_pages: int | None = None,
+) -> Path:
     """A Review Package holding the one uploaded revision, at ``dest``."""
-    corpus: dict[str, Any] = json.loads((settings.corpus / "manifest.json").read_text("utf-8"))
+    eff_corpus = corpus_dir or settings.corpus
+    eff_eq = job.equipment
+    eff_rev = job.rev if draft_rev is None else draft_rev
+    eff_sha = job.sha256 if draft_sha256 is None else draft_sha256
+    eff_size = job.size_bytes if draft_size_bytes is None else draft_size_bytes
+    eff_pages = job.pages if draft_pages is None else draft_pages
+    corpus: dict[str, Any] = json.loads((eff_corpus / "manifest.json").read_text("utf-8"))
     version = str(corpus["version"])
-    package = f"UPLOAD-{settings.equipment}"
+    package = f"UPLOAD-{eff_eq}"
     dest.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(pdf, dest / "draft.pdf")
     manifest = {
@@ -286,26 +334,26 @@ def write_package(settings: UploadSettings, job: Job, pdf: Path, dest: Path) -> 
         "package": package,
         "version": settings.package_version,
         "label": "uploaded in the browser; dev only, synthetic data only",
-        "equipment": settings.equipment,
+        "equipment": eff_eq,
         "corpus": {
             "release": f"corpus-v{version}",
             "version": version,
             "manifest_sha256": hashlib.sha256(
-                (settings.corpus / "manifest.json").read_bytes()
+                (eff_corpus / "manifest.json").read_bytes()
             ).hexdigest(),
         },
         "documents": [
             {
                 "path": "draft.pdf",
-                "doc_id": draft_doc_id(settings.equipment),
-                "rev": job.rev,
+                "doc_id": draft_doc_id(eff_eq),
+                "rev": eff_rev,
                 "type": "oq_protocol",
                 "status": "Draft",
                 "language": settings.language,
                 "format": "born_digital",
-                "pages": job.pages,
-                "bytes": job.size_bytes,
-                "sha256": job.sha256,
+                "pages": eff_pages,
+                "bytes": eff_size,
+                "sha256": eff_sha,
             }
         ],
     }
@@ -351,7 +399,21 @@ class PackageRunner:
             return not self._abandoned
 
     def __call__(self, job: Job, pdf: Path) -> RunResult:
+        return self.run_job(job, pdf)
+
+    def run_job(
+        self,
+        job: Job,
+        pdf: Path | None,
+        *,
+        corpus_dir: Path | None = None,
+        draft_rev: int | None = None,
+        draft_sha256: str | None = None,
+        draft_size_bytes: int | None = None,
+        draft_pages: int | None = None,
+    ) -> RunResult:
         settings, runs = self._settings, self._runs
+        eff_corpus = corpus_dir or settings.corpus
         meter: _Metered | None = None
         try:
             left = _remaining(settings, job)
@@ -368,20 +430,50 @@ class PackageRunner:
             def work() -> RunResult:
                 job_dir = settings.store / "packages" / str(job.id)
                 try:
-                    package = write_package(settings, job, pdf, job_dir)
-                    out = run(
-                        settings.corpus,
-                        runs,
-                        settings.recordings,
-                        settings.model,
-                        equipment=settings.equipment,
-                        live=meter,
-                        max_usd=float(job.reserved_usd),
-                        review_package=package,
-                        package_recordings=live_recordings(settings),
-                        package_recordings_reads=(settings.package_recordings,),
-                        draft_rev=job.rev,
-                    )
+                    if pdf is not None:
+                        eff_draft_rev = job.rev if draft_rev is None else draft_rev
+                        if corpus_dir is None and draft_rev is None:
+                            package = write_package(settings, job, pdf, job_dir)
+                        else:
+                            package = write_package(
+                                settings,
+                                job,
+                                pdf,
+                                job_dir,
+                                corpus_dir=eff_corpus,
+                                draft_rev=eff_draft_rev,
+                                draft_sha256=draft_sha256,
+                                draft_size_bytes=draft_size_bytes,
+                                draft_pages=draft_pages,
+                            )
+                        run_kwargs: dict[str, Any] = {}
+                        if job.job_kind == "vault_analysis":
+                            run_kwargs["allow_live_equipment_with_package"] = True
+                        out = run(
+                            eff_corpus,
+                            runs,
+                            settings.recordings,
+                            settings.model,
+                            equipment=job.equipment,
+                            live=meter,
+                            max_usd=float(job.reserved_usd),
+                            review_package=package,
+                            package_recordings=live_recordings(settings),
+                            package_recordings_reads=(settings.package_recordings,),
+                            draft_rev=eff_draft_rev,
+                            **run_kwargs,
+                        )
+                    else:
+                        out = run(
+                            eff_corpus,
+                            runs,
+                            live_recordings(settings),
+                            settings.model,
+                            equipment=job.equipment,
+                            live=meter,
+                            max_usd=float(job.reserved_usd),
+                            recordings_reads=(settings.recordings,),
+                        )
                     return RunResult(
                         str(out.metadata["run_id"]), float(out.metadata["live_cost_usd"])
                     )
@@ -639,7 +731,21 @@ class SubprocessRunner:
                     self._lingering.append(active)
 
     def __call__(self, job: Job, pdf: Path) -> RunResult:
+        return self.run_job(job, pdf)
+
+    def run_job(
+        self,
+        job: Job,
+        pdf: Path | None,
+        *,
+        corpus_dir: Path | None = None,
+        draft_rev: int | None = None,
+        draft_sha256: str | None = None,
+        draft_size_bytes: int | None = None,
+        draft_pages: int | None = None,
+    ) -> RunResult:
         settings, runs = self._settings, self._runs
+        eff_corpus = corpus_dir or settings.corpus
         left = _remaining(settings, job)
         if left <= 0:
             raise RunFailed(
@@ -665,13 +771,29 @@ class SubprocessRunner:
             spec = {
                 "job": {
                     "id": job.id,
+                    "equipment": job.equipment,
+                    "job_kind": job.job_kind,
                     "rev": job.rev,
                     "sha256": job.sha256,
                     "size_bytes": job.size_bytes,
                     "pages": job.pages,
                     "reserved_usd": float(job.reserved_usd),
                 },
-                "pdf": str(pdf),
+                "pdf": None if pdf is None else str(pdf),
+                "corpus_dir": str(eff_corpus),
+                "draft": (
+                    None
+                    if pdf is None
+                    else {
+                        "rev": job.rev if draft_rev is None else draft_rev,
+                        "sha256": job.sha256 if draft_sha256 is None else draft_sha256,
+                        "size_bytes": (
+                            job.size_bytes if draft_size_bytes is None else draft_size_bytes
+                        ),
+                        "pages": job.pages if draft_pages is None else draft_pages,
+                    }
+                ),
+                "allow_live_equipment_with_package": job.job_kind == "vault_analysis",
                 "runs": str(runs),
                 "package_dir": str(job_dir),
                 "meter_path": str(meter_path),

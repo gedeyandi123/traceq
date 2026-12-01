@@ -83,7 +83,7 @@ export function RunContextBar({
 
         <nav aria-label={t("breadcrumb")} className="flex min-w-0 items-center gap-1.5 text-xs">
           <Link
-            href="/"
+            href="/runs"
             className="hidden whitespace-nowrap text-ink-muted no-underline hover:text-ink 2xl:inline"
           >
             {t("back")}
@@ -102,7 +102,7 @@ export function RunContextBar({
           </span>
           <span
             title={run.equipment}
-            className="shrink-0 font-bold whitespace-nowrap text-ink tabular-nums"
+            className="min-w-0 truncate font-bold whitespace-nowrap text-ink tabular-nums"
           >
             {run.equipment}
           </span>
