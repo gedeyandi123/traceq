@@ -138,10 +138,18 @@ export function LeftOutView({
               <li key={item.href}>
                 <a
                   href={item.href}
-                  className={`flex h-full items-start justify-between gap-3 rounded-lg border border-border bg-surface p-3.5 shadow-xs no-underline transition-colors hover:border-border-strong hover:bg-sunken/40 ${item.n === 0 ? "opacity-65" : ""}`.trim()}
+                  className={`flex h-full items-start justify-between gap-3 rounded-lg border p-3.5 shadow-xs no-underline transition-colors hover:border-border-strong ${
+                    item.n === 0
+                      ? "border-border bg-sunken text-ink-muted hover:bg-canvas"
+                      : "border-border bg-surface hover:bg-sunken/40"
+                  }`.trim()}
                 >
                   <div className="flex flex-col gap-1">
-                    <span className="text-2xl font-bold tracking-tight text-ink tabular-nums">
+                    <span
+                      className={`text-2xl font-bold tracking-tight tabular-nums ${
+                        item.n === 0 ? "text-ink-muted" : "text-ink"
+                      }`}
+                    >
                       {item.n}
                     </span>{" "}
                     <span className="text-xs font-medium text-ink-muted">{item.label}</span>

@@ -243,4 +243,18 @@ describe("EquipmentRegistryView", () => {
       screen.getByRole("button", { name: `${messages.equipment.editInfo} TP-201` }),
     ).toBeDefined();
   });
+
+  test("gates Unggah draf link on canUploadDraft capability and aligns tag regex with apiProxy (UX-11)", () => {
+    render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+        <EquipmentRegistryView items={items} mayDecide canUploadDraft={false} />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.queryByRole("link", { name: messages.equipment.uploadLink })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Daftarkan Equipment/ }));
+    const tagInput = screen.getByLabelText(messages.equipment.fieldTag) as HTMLInputElement;
+    expect(tagInput.getAttribute("pattern")).toBe("[0-9A-Za-z][0-9A-Za-z_-]{0,63}");
+  });
 });

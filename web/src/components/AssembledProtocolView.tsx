@@ -285,7 +285,15 @@ export function AssembledProtocolView({
       {protocol === null ? (
         <EmptyState title={t("none")}>
           <p className="m-0 mb-3 text-xs text-ink-muted">{t("noneBody")}</p>
-          <StartForm t={t} runId={runId} action={controls} again={false} hasDraft={hasDraft} centered />
+          <StartForm
+            t={t}
+            runId={runId}
+            action={controls}
+            again={false}
+            hasDraft={hasDraft}
+            centered
+            headingLevel="h2"
+          />
         </EmptyState>
       ) : (
         <>

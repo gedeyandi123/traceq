@@ -63,6 +63,7 @@ export type RunSidebarBadges = {
   roundBadge?: { roundNumber: number; status: RoundStatus } | null;
   executionStatus?: ExecutionView["status"] | null;
   openDeviations?: number;
+  submittedDeviations?: number;
 };
 
 const SEGMENT_TO_KEY: Record<string, RunNavKey> = {
@@ -87,6 +88,7 @@ type NavItem = {
   protocolStatus?: ProtocolView["status"] | null;
   executionStatus?: ExecutionView["status"] | null;
   openDeviations?: number;
+  submittedDeviations?: number;
 };
 
 function SidebarNavList({
@@ -154,6 +156,7 @@ function SidebarNavList({
       icon: PlayCircle,
       executionStatus: badges?.executionStatus,
       openDeviations: badges?.openDeviations,
+      submittedDeviations: badges?.submittedDeviations,
     },
     {
       key: "report",
@@ -174,6 +177,8 @@ function SidebarNavList({
     const isActive = item.key === activeKey;
     const hasBadge = item.badge !== undefined && item.badge > 0;
     const hasOpenDeviations = item.openDeviations !== undefined && item.openDeviations > 0;
+    const hasSubmittedDeviations =
+      item.submittedDeviations !== undefined && item.submittedDeviations > 0;
     const badgeLabel = hasBadge ? ui("undecidedCount", { count: item.badge ?? 0 }) : undefined;
     const roundFullLabel = item.roundBadge
       ? `R${item.roundBadge.roundNumber} · ${ui(`roundStatuses.${item.roundBadge.status}`)}`
@@ -193,6 +198,9 @@ function SidebarNavList({
     const openDeviationsLabel = hasOpenDeviations
       ? ui("openDeviationsCount", { count: item.openDeviations ?? 0 })
       : undefined;
+    const submittedDeviationsLabel = hasSubmittedDeviations
+      ? ui("submittedDeviationsCount", { count: item.submittedDeviations ?? 0 })
+      : undefined;
 
     const statusParts: string[] = [];
     if (item.draftOptional) statusParts.push(ui("optionalPill"));
@@ -200,6 +208,7 @@ function SidebarNavList({
     if (protocolFullLabel) statusParts.push(protocolFullLabel);
     if (executionFullLabel) statusParts.push(executionFullLabel);
     if (openDeviationsLabel) statusParts.push(openDeviationsLabel);
+    if (submittedDeviationsLabel) statusParts.push(submittedDeviationsLabel);
 
     const collapsedAriaLabel = hasBadge
       ? `${item.label} (${badgeLabel})`
@@ -248,14 +257,25 @@ function SidebarNavList({
             }`}
           />
         )}
-        {(collapsed || responsiveAuto) && !hasOpenDeviations && hasBadge && (
+        {(collapsed || responsiveAuto) && !hasOpenDeviations && hasSubmittedDeviations && (
           <span
-            aria-label={badgeLabel}
-            className={`absolute top-1.5 right-2 h-2 w-2 rounded-full bg-accent ${
+            aria-label={submittedDeviationsLabel}
+            className={`absolute top-1.5 right-2 h-2 w-2 rounded-full bg-info ${
               responsiveAuto ? "2xl:hidden" : ""
             }`}
           />
         )}
+        {(collapsed || responsiveAuto) &&
+          !hasOpenDeviations &&
+          !hasSubmittedDeviations &&
+          hasBadge && (
+            <span
+              aria-label={badgeLabel}
+              className={`absolute top-1.5 right-2 h-2 w-2 rounded-full bg-accent ${
+                responsiveAuto ? "2xl:hidden" : ""
+              }`}
+            />
+          )}
         {!collapsed && (
           <span className={`min-w-0 flex-1 truncate ${hideInRailClass}`}>{item.label}</span>
         )}
@@ -313,14 +333,25 @@ function SidebarNavList({
             {item.openDeviations}
           </span>
         )}
+        {!collapsed && hasSubmittedDeviations && (
+          <span
+            title={submittedDeviationsLabel}
+            aria-label={submittedDeviationsLabel}
+            className={`${hidePillInRailClass} min-w-5 shrink-0 items-center justify-center rounded-full border border-info-edge bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info tabular-nums`}
+          >
+            {item.submittedDeviations}
+          </span>
+        )}
       </Link>
     );
 
-    if (collapsed) {
+    if (collapsed || autoCollapsedForDrawer) {
       return (
         <Tooltip key={item.key}>
           <TooltipTrigger asChild>{linkEl}</TooltipTrigger>
-          <TooltipContent side="right">{collapsedTooltip}</TooltipContent>
+          <TooltipContent side="right" className={responsiveAuto ? "2xl:hidden" : undefined}>
+            {collapsedTooltip}
+          </TooltipContent>
         </Tooltip>
       );
     }

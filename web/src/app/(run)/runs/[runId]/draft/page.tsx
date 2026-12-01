@@ -58,13 +58,9 @@ export default async function DraftPage({
   const heading = (
     <PageHeader
       size="run"
-      title={
-        <span className="inline-flex flex-wrap items-center gap-2">
-          <span>{t("title")}</span>
-          <EvidenceLabelPill kind="devOnly">{t("devOnly")}</EvidenceLabelPill>
-        </span>
-      }
+      title={t("title")}
       lead={t("intro")}
+      trailing={<EvidenceLabelPill kind="devOnly">{t("devOnly")}</EvidenceLabelPill>}
     />
   );
   if (runRes.kind !== "ok") {

@@ -20,10 +20,16 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Equipment Document Versions, Review Rounds & Diff, and Pre-review Report PDF exports (Step 6). */
 export default async function RoundsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ runId: string }>;
+  searchParams?: Promise<{ tab?: string | string[] }>;
 }) {
   const { runId } = await params;
+  const query = searchParams ? await searchParams : {};
+  const rawTab = typeof query.tab === "string" ? query.tab : undefined;
+  const initialTab: "rounds" | "documents" | "exports" =
+    rawTab === "documents" || rawTab === "exports" ? rawTab : "rounds";
   const [t, draftT] = await Promise.all([getTranslations("rounds"), getTranslations("draft")]);
 
   const runPromise = fetchRun(runId);
@@ -69,6 +75,7 @@ export default async function RoundsPage({
           session={session}
           closeRoundAction={closeReviewRound}
           exportReportAction={exportPreReviewReport}
+          initialTab={initialTab}
         />
         {uploadsRes?.kind === "ok" && (
           <details className="rounded-lg border border-border bg-surface p-4 shadow-xs">

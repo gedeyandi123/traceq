@@ -37,6 +37,7 @@ function renderPage(
   protocol: ProtocolView | null,
   decisions: DecisionView = reader,
   error?: ProtocolError,
+  hasDraft = false,
 ) {
   return render(
     <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
@@ -48,6 +49,7 @@ function renderPage(
           controls={decisions.access.mode === "decide" ? controls : null}
           signingAuth={SIGNING_AUTH}
           error={error}
+          hasDraft={hasDraft}
         />
       </RunShellProvider>
     </NextIntlClientProvider>,
@@ -292,7 +294,7 @@ test("a withdrawn Protocol shows its reason and lets the deciding role start a n
 test("a submitted Protocol shows its frozen copy and hash, no live rows, and cannot be withdrawn", () => {
   renderPage(submitted, decider);
   expect(screen.getByText("Diajukan")).toBeDefined();
-  expect(screen.getByText("Baris hanya dihitung selama protokol berstatus Draft.")).toBeDefined();
+  expect(screen.getByText("Baris hanya dihitung selama protokol berstatus Sedang Disusun.")).toBeDefined();
   expect(screen.queryByRole("button", { name: /Tarik|Ajukan|Setujui|Kembalikan/ })).toBeNull();
   expect(screen.queryByRole("region", { name: "Baris protokol" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Yang memblokir pengajuan" })).toBeNull();
@@ -371,7 +373,7 @@ test("the known limits are always shown without falsely claiming approval on una
   expect(limits.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
     "Satu langkah uji per persyaratan.",
     "IQ dan OQ digabung dalam satu protokol.",
-    "Protokol berstatus Draft atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
+    "Protokol berstatus Sedang Disusun atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
     "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007).",
   ]);
   expect(screen.queryByText(/Protokol ini telah disetujui/)).toBeNull();
@@ -507,11 +509,11 @@ test("the approving role approves the submission shown, bound to its event id an
   expect((form.elements.namedItem("hash") as HTMLInputElement).value).toBe("a".repeat(64));
   await user.click(approveModal.getByRole("button", { name: "Batal" }));
 
-  await user.click(screen.getByRole("button", { name: "Kembalikan ke Draft" }));
-  const modal = within(await screen.findByRole("dialog", { name: "Kembalikan protokol ke Draft?" }));
+  await user.click(screen.getByRole("button", { name: "Kembalikan ke Sedang Disusun" }));
+  const modal = within(await screen.findByRole("dialog", { name: "Kembalikan protokol ke Sedang Disusun?" }));
   const reason = modal.getByRole("textbox", { name: "Alasan pengembalian" }) as HTMLTextAreaElement;
   expect(reason.required).toBe(true);
-  expect(modal.getByRole("button", { name: "Kembalikan ke Draft" })).toBeDefined();
+  expect(modal.getByRole("button", { name: "Kembalikan ke Sedang Disusun" })).toBeDefined();
 });
 
 test("the deciding role and a reader get no approve or return control", () => {
@@ -519,7 +521,7 @@ test("the deciding role and a reader get no approve or return control", () => {
   expect(screen.queryByRole("button", { name: "Setujui protokol" })).toBeNull();
   unmount();
   renderPage(submitted, reader);
-  expect(screen.queryByRole("button", { name: "Kembalikan ke Draft" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Kembalikan ke Sedang Disusun" })).toBeNull();
 });
 
 test("an approved Protocol shows the neutral approval note and no controls", async () => {
@@ -566,7 +568,7 @@ test("a returned Protocol reads live again and lists its earlier copy with the r
   const earlier = within(await screen.findByTestId("earlier-12"));
   expect(earlier.getByText("a".repeat(64))).toBeDefined();
   expect(
-    earlier.getByText("Dikembalikan ke Draft oleh Dewi Anggraini Lestari, 19/11/2026 18.00 WIB"),
+    earlier.getByText("Dikembalikan ke Sedang Disusun oleh Dewi Anggraini Lestari, 19/11/2026 18.00 WIB"),
   ).toBeDefined();
   expect(earlier.getByText("Takometer belum dikalibrasi.")).toBeDefined();
 });
@@ -852,4 +854,24 @@ test("stale_reference_run error renders dedicated Indonesian alert and StartForm
   renderPage(null, decider);
   const link = screen.getByRole("link", { name: /Unggah di Pra-Tinjauan Draf/i });
   expect(link.getAttribute("href")).toBe(`/runs/${encodeURIComponent(RUN_ID)}/draft`);
+});
+
+test("empty-state StartForm uses <h2> headings (no H1->H3 skip) and removes duplicated hybrid paragraph (UX-06, DATA-07)", () => {
+  renderPage(null, decider, undefined, true);
+
+  const hybridHeading = screen.getByRole("heading", {
+    level: 2,
+    name: messages.protocol.startPaths.hybridTitle,
+  });
+  const matrixHeading = screen.getByRole("heading", {
+    level: 2,
+    name: messages.protocol.startPaths.matrixTitle,
+  });
+  expect(hybridHeading).toBeDefined();
+  expect(matrixHeading).toBeDefined();
+  expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+
+  // Duplicated draftFlow.startNote paragraph is removed from StartForm
+  expect(screen.getByText(messages.protocol.startPaths.hybridDesc)).toBeDefined();
+  expect(screen.queryByText(messages.protocol.draftFlow.startNote)).toBeNull();
 });

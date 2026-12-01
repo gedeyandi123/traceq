@@ -109,12 +109,14 @@ export function RoundsWorkbench({
   session,
   closeRoundAction,
   exportReportAction,
+  initialTab = "rounds",
 }: {
   runId: string;
   data: RunRoundsView;
   session: Session | null;
   closeRoundAction: CloseRoundAction;
   exportReportAction: ExportReportAction;
+  initialTab?: "rounds" | "documents" | "exports";
 }) {
   const t = useTranslations("rounds");
   const ui = useTranslations("ui");
@@ -207,7 +209,7 @@ export function RoundsWorkbench({
         </div>
       )}
 
-      <Tabs defaultValue="rounds" className="w-full">
+      <Tabs defaultValue={initialTab} className="w-full">
         <TabsList aria-label={t("title")}>
           <TabsTrigger value="rounds">
             <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
@@ -419,7 +421,7 @@ export function RoundsWorkbench({
                 ? t("reviewRounds.diffHeading", {
                     prevNumber: data.diff.previous_round_number,
                   })
-                : t("reviewRounds.diffHeading", { prevNumber: 0 })}
+                : t("reviewRounds.diffHeadingNeutral")}
             </h2>
 
             {!data.diff ? (

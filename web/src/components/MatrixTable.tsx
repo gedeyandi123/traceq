@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, FileWarning, RotateCcw } from "lucide-react";
+import { ChevronDown, FileWarning, MapPin, RotateCcw, Truck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -255,10 +255,18 @@ export function MatrixTable({
                     className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-0.5 transition-colors ${
                       active
                         ? "border-accent bg-accent-soft"
-                        : "border-transparent hover:bg-sunken"
-                    } ${count === 0 && !active ? "opacity-55" : ""}`}
+                        : count === 0
+                          ? "border-border bg-sunken text-ink-muted hover:bg-canvas"
+                          : "border-transparent hover:bg-sunken"
+                    }`}
                   >
-                    <span className="text-xs font-bold text-ink tabular-nums">{count}</span>
+                    <span
+                      className={`text-xs font-bold tabular-nums ${
+                        count === 0 && !active ? "text-ink-muted" : "text-ink"
+                      }`}
+                    >
+                      {count}
+                    </span>
                     <CoverageStatusBadge coverage={k} size="xs" />
                   </button>
                 </li>
@@ -415,6 +423,28 @@ export function MatrixTable({
                         <p className="m-0 line-clamp-1 text-xs text-ink" title={row.text}>
                           {row.text}
                         </p>
+                        {(row.site_only === true || row.transport_sensitive === true) && (
+                          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                            {row.site_only === true && (
+                              <span
+                                title={t("gmpFlags.siteOnlyNote")}
+                                className="inline-flex items-center gap-1 rounded border border-info-edge bg-info-soft px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-info"
+                              >
+                                <MapPin className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                <span>{t("gmpFlags.siteOnlyShort")}</span>
+                              </span>
+                            )}
+                            {row.transport_sensitive === true && (
+                              <span
+                                title={t("gmpFlags.transportSensitiveNote")}
+                                className="inline-flex items-center gap-1 rounded border border-warn-edge bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-warn"
+                              >
+                                <Truck className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                <span>{t("gmpFlags.transportSensitiveShort")}</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </td>
                     <td className="px-3 py-2 align-middle">
