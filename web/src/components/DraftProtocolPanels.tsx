@@ -17,6 +17,7 @@ import type { Acceptance } from "@/protocol/form";
 import type { ProtocolControls } from "./AssembledProtocolView";
 import type { DecisionView } from "./Decisions";
 import { FindingDecisionPanel } from "./FindingDecisionPanel";
+import { localizeDropReason } from "./localizeReasons";
 import { formatWhen } from "./formatWhen";
 import { formatValue } from "./MatrixTable";
 import { EditDraftForm } from "./TestStepForms";
@@ -244,6 +245,7 @@ export function DraftStepsPanel({
   decisions: DecisionView;
   controls: ProtocolControls;
 }) {
+  const ui = useTranslations("ui");
   const [openStep, setOpenStep] = useState<string | null>(null);
   const steps = protocol.draft_steps ?? [];
   const requirements = (protocol.rows ?? []).map((r) => r.requirement);
@@ -288,7 +290,7 @@ export function DraftStepsPanel({
               {e.step.description && <p className="m-0 text-ink">{e.step.description}</p>}
               {e.step.not_read && (
                 <p className="m-0 text-ink-muted">
-                  {t("draftFlow.steps.notRead", { why: e.step.not_read })}
+                  {t("draftFlow.steps.notRead", { why: localizeDropReason(ui, ui, e.step.not_read) })}
                 </p>
               )}
               {e.mappings.length > 0 && (

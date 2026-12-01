@@ -21,6 +21,7 @@ import {
   DecisionNoticeBanner,
   FindingDecisionPanel,
 } from "@/components/FindingDecisionPanel";
+import { localizeDropReason, localizeNotComparedReason } from "@/components/localizeReasons";
 import { formatStepLabel } from "@/components/RequiredObservedUnit";
 import { useRunShell } from "@/components/RunShellContext";
 import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
@@ -358,7 +359,7 @@ export function ProtocolDraftView({
 
                       {ac === null ? (
                         <td colSpan={4} className="px-3 py-2.5 align-top text-warn">
-                          {t("notRead", { reason: st.not_read ?? "" })}
+                          {t("notRead", { reason: st.not_read ? localizeDropReason(ui, ui, st.not_read) : "" })}
                         </td>
                       ) : (
                         <>
@@ -401,7 +402,9 @@ export function ProtocolDraftView({
                                   ) : (
                                     tr.not_compared && (
                                       <span className="inline-block text-[11px] text-warn">
-                                        {t("notComparedBecause", { reason: tr.not_compared })}
+                                        {t("notComparedBecause", {
+                                          reason: localizeNotComparedReason(ui, tr.not_compared),
+                                        })}
                                       </span>
                                     )
                                   )}
@@ -410,7 +413,9 @@ export function ProtocolDraftView({
                             </ul>
                             {st.traced.length === 0 && st.not_compared && (
                               <div className="text-[11px] text-warn">
-                                {t("notComparedBecause", { reason: st.not_compared })}
+                                {t("notComparedBecause", {
+                                  reason: localizeNotComparedReason(ui, st.not_compared),
+                                })}
                               </div>
                             )}
                           </td>

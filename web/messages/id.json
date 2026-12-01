@@ -30,6 +30,7 @@
     "nonPdfNotice": "Berkas ini bukan PDF dan tidak dapat dipratinjau langsung di dalam modal.",
     "mobilePdfNotice": "Pratinjau PDF inline tersedia di layar desktop. Buka dokumen di tab baru untuk membacanya.",
     "switchPersona": "Ganti persona",
+    "switchAccount": "Ganti akun",
     "coverage": {
       "covered_by_vendor": "Dicakup vendor",
       "partial": "Sebagian",
@@ -97,6 +98,38 @@
       "source_not_given": "dokumen sumber tidak disertakan",
       "quote_not_on_page": "kutipan tidak ditemukan di halaman",
       "value_not_in_quote": "nilai tidak tercantum dalam kutipan"
+    },
+    "humanAcPrefix": "Harus ditetapkan oleh manusia: {reason}",
+    "dropReasons": {
+      "bad_answer": "Jawaban model tidak sesuai format",
+      "quote_check": "Gagal pemeriksaan kutipan",
+      "quote_not_on_page": "Kutipan tidak ditemukan di halaman",
+      "quote_or_value_missing": "Kutipan tidak ditemukan di halaman atau nilai tidak tercantum di dalamnya",
+      "duplicate_id": "ID duplikat",
+      "uncertain_ocr": "Pembacaan OCR tidak pasti",
+      "document_not_given": "Dokumen tidak disertakan",
+      "no_detail": "Tidak ada rincian",
+      "stage_not_in_quote": "Tahap tidak tercantum dalam kutipan",
+      "number_not_read": "Angka tidak terbaca",
+      "value_not_read": "Nilai tidak terbaca dari teks tercetak",
+      "unknown_id": "ID tidak dikenal",
+      "unknown_area": "Area tidak dikenal",
+      "not_on_page": "Tidak ditemukan di halaman",
+      "id_not_on_page": "ID tidak ditemukan di halaman",
+      "unknown_context": "Konteks referensi tidak dikenal"
+    },
+    "notComparedReasons": {
+      "no_number": "tidak ada angka",
+      "urs_tolerance": "URS menyatakan toleransi di sekitar nilai nominal",
+      "urs_single_ac_not": "URS menyatakan satu nilai tunggal; kriteria penerimaan tidak",
+      "urs_two_sided_range": "URS menyatakan rentang dua sisi",
+      "ac_tolerance": "kriteria penerimaan berupa toleransi di sekitar nilai nominal",
+      "units_do_not_compare": "satuan tidak dapat dibandingkan ({acUnit} dan {ursUnit})"
+    },
+    "formats": {
+      "born_digital": "PDF digital",
+      "scan": "PDF pindaian (OCR)",
+      "xlsx": "Excel (XLSX)"
     }
   },
   "homeNav": {
@@ -175,6 +208,14 @@
       "canExecute": "Dapat memulai eksekusi protokol, mencatat hasil langkah uji, serta mengajukan deviasi dan investigasi.",
       "canWitness": "Dapat mengonfirmasi hasil eksekusi sebagai Saksi.",
       "readOnly": "Hanya dapat membaca seluruh layar tanpa mengubah keputusan, protokol, atau eksekusi."
+    },
+    "oidcErrors": {
+      "oidc_failed": "Gagal masuk dengan Keycloak. Silakan coba lagi.",
+      "oidc_token_failed": "Gagal menukar kode autentikasi dengan Keycloak. Silakan coba lagi.",
+      "oidc_nonce_failed": "Validasi sesi autentikasi gagal. Silakan masuk ulang.",
+      "oidc_id_token_invalid": "Token identitas dari penyedia tidak valid. Silakan coba lagi.",
+      "oidc_unavailable": "Penyedia identitas (Keycloak) tidak dapat dihubungi saat ini.",
+      "reauth_mismatch": "Akun autentikasi ulang tidak cocok dengan sesi aktif."
     }
   },
   "runs": {
@@ -1394,7 +1435,7 @@
     "uploadLink": "Unggah draf",
     "documentsLink": "Dokumen Acuan",
     "manageDocsAndAnalyze": "Kelola Dokumen & Analisis",
-    "registerCta": "+ Daftarkan Equipment",
+    "registerCta": "Daftarkan Equipment",
     "readOnlyEmptyHint": "Pendaftaran equipment baru memerlukan peran penentu.",
     "loadPresetCta": "Muat paket contoh sintetis ({equipment})",
     "loadingPreset": "Memuat paket contoh…",
@@ -1606,6 +1647,8 @@
       "functional_spec": "Spesifikasi Fungsional",
       "iq_protocol": "Protokol IQ",
       "oq_protocol": "Protokol OQ",
+      "pq_protocol": "Protokol PQ",
+      "protocol_draft": "Draf protokol",
       "vmp": "Validation Master Plan (VMP)",
       "sop": "SOP",
       "other": "Dokumen Lainnya"

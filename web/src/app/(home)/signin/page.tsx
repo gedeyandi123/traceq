@@ -16,9 +16,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string | string[] }>;
+  searchParams: Promise<{ next?: string | string[]; error?: string | string[] }>;
 }) {
-  const nextPath = optionalReturnTo((await searchParams).next);
+  const params = await searchParams;
+  const nextPath = optionalReturnTo(params.next);
+  const rawError = Array.isArray(params.error) ? params.error[0] : params.error;
+  const oidcError = typeof rawError === "string" && rawError.length > 0 ? rawError : undefined;
   if (isOidcMode()) {
     const loginHref = nextPath
       ? `/api/auth/login?next=${encodeURIComponent(nextPath)}`
@@ -30,6 +33,7 @@ export default async function SignInPage({
         nextPath={nextPath}
         oidcMode
         oidcLoginHref={loginHref}
+        oidcError={oidcError}
       />
     );
   }

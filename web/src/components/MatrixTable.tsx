@@ -459,7 +459,11 @@ export function MatrixTable({
           <ul className="mt-2 mb-0 list-disc space-y-1 pl-5 text-xs text-ink">
             {matrix.not_read.map((d) => (
               <li key={`${d.doc_id}/${d.rev}`} className="tabular-nums">
-                {d.doc_id} rev {d.rev} ({d.format})
+                {d.doc_id} rev {d.rev} (
+                {ui.has(`formats.${d.format}` as Parameters<typeof ui.has>[0])
+                  ? ui(`formats.${d.format}` as Parameters<typeof ui>[0])
+                  : d.format}
+                )
               </li>
             ))}
           </ul>

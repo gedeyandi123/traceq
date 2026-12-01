@@ -69,6 +69,10 @@ test("SessionMenu hides Demo badge and shows neutral sign-in link when oidcMode 
     </NextIntlClientProvider>,
   );
   expect(screen.queryByText("Demo")).toBeNull();
+  const trigger = screen.getByRole("button", { name: /Dewi/ });
+  fireEvent.pointerDown(trigger);
+  fireEvent.click(trigger);
+  expect(screen.getByRole("menuitem", { name: /Ganti akun/ })).toBeTruthy();
 });
 
 test("SessionMenu hides redundant sign-in button when already on /signin", () => {

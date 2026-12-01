@@ -18,6 +18,21 @@ describe("POST /api/equipment/[equipment]/drafts", () => {
     expect(res.status).toBe(400);
   });
 
+  it("refuses cross-site requests with 403", async () => {
+    const res = await POST(
+      new Request("http://localhost/x", {
+        method: "POST",
+        headers: {
+          "content-type": "application/pdf",
+          "sec-fetch-site": "cross-site",
+        },
+        body: "%PDF-1.4",
+      }),
+      ctx("TP-201"),
+    );
+    expect(res.status).toBe(403);
+  });
+
   it("refuses a body that is not sent as a PDF", async () => {
     const res = await POST(
       new Request("http://localhost/x", {

@@ -29,18 +29,30 @@ export function SignInView({
   nextPath,
   oidcMode = false,
   oidcLoginHref = "/api/auth/login",
+  oidcError,
 }: {
   personas: readonly Persona[] | null;
   action: (formData: FormData) => void | Promise<void>;
   nextPath?: string;
   oidcMode?: boolean;
   oidcLoginHref?: string;
+  oidcError?: string;
 }) {
   const t = useTranslations("signin");
   if (oidcMode) {
+    const oidcErrorMessage = oidcError
+      ? t.has(`oidcErrors.${oidcError}` as Parameters<typeof t.has>[0])
+        ? t(`oidcErrors.${oidcError}` as Parameters<typeof t>[0])
+        : t("oidcErrors.oidc_failed")
+      : null;
     return (
       <div className="mx-auto max-w-xl space-y-5">
         <PageHeader title={t("title")} lead={t("oidcNote")} size="home" />
+        {oidcErrorMessage && (
+          <Alert tone="fail" role="alert">
+            <p className="m-0">{oidcErrorMessage}</p>
+          </Alert>
+        )}
         <div className="rounded-lg border border-border bg-surface p-5 shadow-xs">
           <a
             href={oidcLoginHref}

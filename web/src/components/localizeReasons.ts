@@ -62,3 +62,30 @@ export function localizeDropReason(
   const dropKey = DROP_REASON_KEYS[trimmed];
   return dropKey ? leftOutT(`dropReasons.${dropKey}`) : reason;
 }
+
+const NOT_COMPARED_REASON_KEYS: Readonly<Record<string, string>> = {
+  "no number": "no_number",
+  "the URS states a tolerance around a nominal value": "urs_tolerance",
+  "the URS states a single number; the acceptance criterion does not": "urs_single_ac_not",
+  "the URS states a two-sided range": "urs_two_sided_range",
+  "the acceptance criterion is a tolerance around a nominal value": "ac_tolerance",
+};
+
+const UNITS_DO_NOT_COMPARE_RE = /^units do not compare \((.+) and (.+)\)$/;
+
+/** Localizes a backend `not_compared` reason from `compare.py`, preserving unknown strings. */
+export function localizeNotComparedReason(uiT: Translator, reason: string): string {
+  const trimmed = reason.trim();
+  const key = NOT_COMPARED_REASON_KEYS[trimmed];
+  if (key) {
+    return uiT(`notComparedReasons.${key}`);
+  }
+  const unitsMatch = UNITS_DO_NOT_COMPARE_RE.exec(trimmed);
+  if (unitsMatch) {
+    return uiT("notComparedReasons.units_do_not_compare", {
+      acUnit: unitsMatch[1] ?? "",
+      ursUnit: unitsMatch[2] ?? "",
+    });
+  }
+  return reason;
+}

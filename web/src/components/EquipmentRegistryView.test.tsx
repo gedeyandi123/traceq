@@ -110,7 +110,7 @@ describe("EquipmentRegistryView", () => {
 
     expect(screen.getByText("2027-11-25")).toBeDefined();
     expect(screen.getByText("Belum dijadwalkan")).toBeDefined();
-    expect(screen.queryByRole("button", { name: /\+ Daftarkan Equipment/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Daftarkan Equipment/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Ubah Info/ })).toBeNull();
   });
 
@@ -128,7 +128,7 @@ describe("EquipmentRegistryView", () => {
       </NextIntlClientProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /\+ Daftarkan Equipment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Daftarkan Equipment/ }));
     fireEvent.change(screen.getByLabelText(messages.equipment.fieldTag), {
       target: { value: "eq-501" },
     });

@@ -140,7 +140,9 @@ test("a Test Step whose reading was dropped is listed in draft order and filtera
   ).toEqual(["OQ-01", "OQ-02A", "OQ-02", "OQ-03"]);
   const unread = within(rows[1]!);
   expect(
-    unread.getByText("Tidak terbaca: bacaannya dibuang oleh pemeriksaan kutipan (quote check)"),
+    unread.getByText(
+      "Tidak terbaca: bacaannya dibuang oleh pemeriksaan kutipan (Gagal pemeriksaan kutipan)",
+    ),
   ).toBeDefined();
   expect(unread.queryByText("Tidak ada temuan")).toBeNull();
 

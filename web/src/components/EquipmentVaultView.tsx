@@ -936,7 +936,9 @@ export function EquipmentVaultView({
                       <td className="px-4 py-3 text-xs">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="rounded border border-border bg-sunken px-2 py-0.5 font-medium text-ink">
-                            {t(`docTypes.${group.doc_type}` as Parameters<typeof t>[0])}
+                            {t.has(`docTypes.${group.doc_type}` as Parameters<typeof t.has>[0])
+                              ? t(`docTypes.${group.doc_type}` as Parameters<typeof t>[0])
+                              : group.doc_type}
                           </span>
                           <span className="text-[11px] text-ink-muted uppercase">
                             {group.language}

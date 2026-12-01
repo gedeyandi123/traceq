@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { API_URL } from "@/api/url";
 import { bearerHeaders } from "@/auth/session";
+import { checkSameOrigin } from "@/lib/apiProxy";
 
 const EQUIPMENT = /^[0-9A-Za-z][0-9A-Za-z_-]{0,63}$/;
 
@@ -12,6 +13,8 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ equipment: string }> },
 ): Promise<Response> {
+  const csrfRefusal = checkSameOrigin(request);
+  if (csrfRefusal) return csrfRefusal;
   const { equipment } = await context.params;
   if (!EQUIPMENT.test(equipment)) {
     return NextResponse.json({ detail: "Invalid equipment" }, { status: 400 });

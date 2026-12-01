@@ -171,7 +171,7 @@ export function DeviationDetailDrawer({
             className="flex items-start gap-2 rounded-lg border border-fail-edge bg-fail-soft px-3 py-2 text-xs text-fail"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{activeError.detail ?? t(`errors.${activeError.error}`)}</span>
+            <span>{t(`errors.${activeError.error}`)}</span>
           </div>
         )}
 
@@ -380,7 +380,7 @@ export function DeviationDetailDrawer({
                   cancelLabel={tp("cancel")}
                   error={
                     activeError?.error
-                      ? (activeError.detail ?? t(`errors.${activeError.error}`))
+                      ? t(`errors.${activeError.error}`)
                       : null
                   }
                   isReauthError={activeError?.error === "reauth_required"}
