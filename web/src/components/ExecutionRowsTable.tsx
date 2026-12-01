@@ -22,6 +22,7 @@ export type ExecutionFilter =
 
 function isAwaitingWitness(r: ExecutionRowView): boolean {
   if (r.kind !== "test_step" || r.attempts.length === 0) return false;
+  if (!r.test_step?.witness_required) return false;
   const last = r.attempts[r.attempts.length - 1]?.latest;
   if (!last) return false;
   const activeConfirmations = (last.witness_confirmations ?? []).filter((w) => !w.voided);

@@ -6,6 +6,7 @@ import { api, type Proposal } from "@/api/client";
 import { bearerHeaders } from "@/auth/session";
 import { MatrixTable, type MatrixFilter } from "@/components/MatrixTable";
 import type { CoverageBadgeKey } from "@/components/ui/StatusBadge";
+import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { decisionError, loadDecisions } from "@/decisions/load";
 import { COVERAGE_CLASSES } from "@/decisions/vocabulary";
 import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
@@ -36,15 +37,23 @@ export default async function MatrixPage({
 }) {
   const { runId } = await params;
   const query = await searchParams;
-  const t = await getTranslations("matrix");
+  const [t, runsT] = await Promise.all([getTranslations("matrix"), getTranslations("runs")]);
   const path = { params: { path: { run_id: runId } }, headers: await bearerHeaders() };
-  const [run, matrix, decisions] = await Promise.all([
+  const [runRes, matrix, decisions] = await Promise.all([
     fetchRun(runId),
-    api.GET("/runs/{run_id}/matrix", path),
+    api.GET("/runs/{run_id}/matrix", path).catch(() => undefined),
     loadDecisions(runId),
   ]);
   decisions.error = decisionError(query.error);
-  if (!run || !matrix.data) notFound();
+  if (runRes.kind === "not_found" || matrix?.response.status === 404) notFound();
+  if (runRes.kind !== "ok" || !matrix?.data) {
+    return (
+      <div className="space-y-4">
+        <PageHeader size="run" title={t("title")} />
+        <EmptyState title={runsT("unavailableTitle")}>{runsT("unavailable")}</EmptyState>
+      </div>
+    );
+  }
   const cov =
     typeof query.coverage === "string" && VALID_COVERAGE.has(query.coverage as CoverageBadgeKey)
       ? (query.coverage as CoverageBadgeKey)

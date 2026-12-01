@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { api } from "@/api/client";
 import { bearerHeaders } from "@/auth/session";
 import { FindingsView } from "@/components/FindingsView";
-import { PageHeader } from "@/components/ui/ui";
+import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { decisionError, loadDecisions } from "@/decisions/load";
 import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
@@ -26,15 +26,23 @@ export default async function FindingsPage({
   searchParams: Promise<{ error?: string | string[] }>;
 }) {
   const { runId } = await params;
-  const t = await getTranslations("findings");
+  const [t, runsT] = await Promise.all([getTranslations("findings"), getTranslations("runs")]);
   const path = { params: { path: { run_id: runId } }, headers: await bearerHeaders() };
-  const [run, findings, decisions] = await Promise.all([
+  const [runRes, findings, decisions] = await Promise.all([
     fetchRun(runId),
-    api.GET("/runs/{run_id}/findings", path),
+    api.GET("/runs/{run_id}/findings", path).catch(() => undefined),
     loadDecisions(runId),
   ]);
   decisions.error = decisionError((await searchParams).error);
-  if (!run || !findings.data) notFound();
+  if (runRes.kind === "not_found" || findings?.response.status === 404) notFound();
+  if (runRes.kind !== "ok" || !findings?.data) {
+    return (
+      <div className="space-y-4">
+        <PageHeader size="run" title={t("title")} lead={t("intro")} />
+        <EmptyState title={runsT("unavailableTitle")}>{runsT("unavailable")}</EmptyState>
+      </div>
+    );
+  }
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.findings}>
       <div className="space-y-4">

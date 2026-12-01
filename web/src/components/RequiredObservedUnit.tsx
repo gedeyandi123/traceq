@@ -6,11 +6,10 @@ import { useTranslations } from "next-intl";
 import type { Cite, MatrixRow, ObservedValue, Value } from "@/api/client";
 import type { components } from "@/api/schema";
 import { PdfCitationButton } from "@/components/ui/PdfCitationModal";
+import { formatExactNumber } from "@/lib/formatNumber";
 
 type MatrixT = ReturnType<typeof useTranslations<"matrix">>;
 export type Evidence = MatrixRow["evidence"][number];
-
-const numberFormat = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 3 });
 
 /** A required or observed value in a few characters. */
 export function formatValue(
@@ -21,21 +20,21 @@ export function formatValue(
   switch (v.type) {
     case "exclusive_range": {
       const parts: string[] = [];
-      if (v.min != null) parts.push(`${v.min_exclusive ? ">" : "≥"} ${numberFormat.format(v.min)}`);
-      if (v.max != null) parts.push(`${v.max_exclusive ? "<" : "≤"} ${numberFormat.format(v.max)}`);
+      if (v.min != null) parts.push(`${v.min_exclusive ? ">" : "≥"} ${formatExactNumber(v.min)}`);
+      if (v.max != null) parts.push(`${v.max_exclusive ? "<" : "≤"} ${formatExactNumber(v.max)}`);
       return `${parts.join(" ")} ${v.unit}`;
     }
     case "tolerance":
-      return `${numberFormat.format(v.nominal)} ${v.unit} ± ${numberFormat.format(v.tolerance)} ${v.tolerance_unit}`;
+      return `${formatExactNumber(v.nominal)} ${v.unit} ± ${formatExactNumber(v.tolerance)} ${v.tolerance_unit}`;
     case "range":
       if (v.min != null && v.max != null) {
-        return `${numberFormat.format(v.min)}–${numberFormat.format(v.max)} ${v.unit}`;
+        return `${formatExactNumber(v.min)}–${formatExactNumber(v.max)} ${v.unit}`;
       }
       return v.min != null
-        ? t("values.atLeast", { min: numberFormat.format(v.min), unit: v.unit })
-        : t("values.atMost", { max: numberFormat.format(v.max ?? 0), unit: v.unit });
+        ? t("values.atLeast", { min: formatExactNumber(v.min), unit: v.unit })
+        : t("values.atMost", { max: formatExactNumber(v.max ?? 0), unit: v.unit });
     case "number":
-      return `${numberFormat.format(v.value)} ${v.unit}`;
+      return `${formatExactNumber(v.value)} ${v.unit}`;
     case "one_of":
       return v.allowed.join(" / ");
     case "text":
@@ -44,7 +43,7 @@ export function formatValue(
       if (!observed || v.value == null) return t("values.present");
       return v.value ? t("values.presentObserved") : t("values.absentObserved");
     case "ambiguous":
-      return t("ambiguous", { readings: v.readings.map((r) => numberFormat.format(r)).join(" / ") });
+      return t("ambiguous", { readings: v.readings.map((r) => formatExactNumber(r)).join(" / ") });
   }
 }
 
@@ -84,7 +83,7 @@ function shortObserved(t: MatrixT, e: Evidence): string {
   const v = e.observed_value;
   if (!v) return e.observed;
   if (v.type === "ambiguous") {
-    return `${v.readings.map((r) => numberFormat.format(r)).join(" / ")} ?`;
+    return `${v.readings.map((r) => formatExactNumber(r)).join(" / ")} ?`;
   }
   return formatValue(t, v, true);
 }

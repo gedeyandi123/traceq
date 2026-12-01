@@ -31,6 +31,8 @@
     "mobilePdfNotice": "Pratinjau PDF inline tersedia di layar desktop. Buka dokumen di tab baru untuk membacanya.",
     "switchPersona": "Ganti persona",
     "switchAccount": "Ganti akun",
+    "sessionMenuLabel": "Menu sesi {name} ({role})",
+    "retry": "Coba lagi",
     "coverage": {
       "covered_by_vendor": "Dicakup vendor",
       "partial": "Sebagian",
@@ -160,6 +162,7 @@
     "toExecution": "Ke Eksekusi",
     "toReport": "Ke Laporan",
     "equipmentRegistry": "Daftar Equipment",
+    "runHistory": "Riwayat Analisis",
     "auditTrail": "Audit Trail",
     "report": "Laporan Kualifikasi",
     "loading": "Memuat layar run...",

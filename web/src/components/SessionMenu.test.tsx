@@ -89,3 +89,13 @@ test("SessionMenu hides redundant sign-in button when already on /signin", () =>
     mockPathname = "/runs/r1/protocol";
   }
 });
+
+test("SessionMenu trigger exposes explicit aria-label for mobile WCAG 4.1.2 (UX-01)", () => {
+  render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <SessionMenu session={session} signOutAction={async () => {}} />
+    </NextIntlClientProvider>,
+  );
+  const trigger = screen.getByRole("button", { name: /Menu sesi Dewi/ });
+  expect(trigger.getAttribute("aria-label")).toBe("Menu sesi Dewi (Hanya membaca)");
+});

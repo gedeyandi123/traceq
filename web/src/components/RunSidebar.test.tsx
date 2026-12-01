@@ -126,3 +126,32 @@ test("collapsed sidebar shows fail dot for open deviations and includes statuses
   const failDot = within(execLink).getByLabelText("1 deviasi terbuka");
   expect(failDot.className).toContain("bg-fail");
 });
+
+test("mobile drawer exposes TraceQ home link and explicit exit links to / and /runs (UX-02)", () => {
+  render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <TooltipProvider>
+        <RunSidebar
+          run={run}
+          badges={{}}
+          protocolStatus={null}
+          collapsed={false}
+          autoCollapsedForDrawer={false}
+          onToggleCollapse={() => {}}
+          mobileOpen={true}
+          onMobileOpenChange={() => {}}
+        />
+      </TooltipProvider>
+    </NextIntlClientProvider>,
+  );
+
+  const dialog = screen.getByRole("dialog");
+  const brandLink = within(dialog).getByRole("link", { name: messages.app.title });
+  expect(brandLink.getAttribute("href")).toBe("/");
+
+  const eqLink = within(dialog).getByRole("link", { name: messages.runHeader.equipmentRegistry });
+  expect(eqLink.getAttribute("href")).toBe("/");
+
+  const runsLink = within(dialog).getByRole("link", { name: messages.runHeader.runHistory });
+  expect(runsLink.getAttribute("href")).toBe("/runs");
+});

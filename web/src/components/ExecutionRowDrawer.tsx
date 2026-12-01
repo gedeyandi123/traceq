@@ -12,6 +12,7 @@ import type {
 } from "@/api/client";
 import type { SigningAuthState } from "@/auth/session";
 import type { ExecutionActionState } from "@/execution/actions";
+import { formatExactNumber } from "@/lib/formatNumber";
 import { ElectronicSignatureDialog } from "./ElectronicSignatureDialog";
 import { formatWhen } from "./formatWhen";
 import { formatValue } from "./MatrixTable";
@@ -27,7 +28,6 @@ type MatrixT = ReturnType<typeof useTranslations<"matrix">>;
 type WhenT = ReturnType<typeof useTranslations<"decisions">>;
 
 const INITIAL_STATE: ExecutionActionState = { ok: true };
-const numberFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 3 });
 
 export function formatAttemptValue(
   t: T,
@@ -49,7 +49,7 @@ export function formatAttemptValue(
         ac.type === "tolerance")
         ? ` ${ac.unit}`
         : "";
-    return `${numberFormatter.format(v.value)}${unit}`;
+    return `${formatExactNumber(v.value)}${unit}`;
   }
   if (v.type === "one_of") {
     return v.not_one_of ? `${t("oneOfNotListed")}: ${v.value}` : v.value;
@@ -403,7 +403,8 @@ export function ExecutionRowDrawer({
                                       ))}
                                     </ul>
                                   ) : (
-                                    isCurrentResult && (
+                                    isCurrentResult &&
+                                    row.test_step?.witness_required && (
                                       <div className="text-[11px] text-ink-muted">
                                         {t("witnessNotConfirmed")}
                                       </div>

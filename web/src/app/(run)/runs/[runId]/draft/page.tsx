@@ -33,16 +33,17 @@ export default async function DraftPage({
 }) {
   const { runId } = await params;
   const query = await searchParams;
-  const [t, uploadT, signin] = await Promise.all([
+  const [t, uploadT] = await Promise.all([
     getTranslations("draft"),
     getTranslations("upload"),
-    getTranslations("signin"),
   ]);
   const path = { params: { path: { run_id: runId } } };
   const headers = await bearerHeaders();
   const runPromise = fetchRun(runId);
-  const uploadsPromise = runPromise.then((r) => (r ? fetchDraftUploads(r.equipment) : null));
-  const [run, decisions, draft, demoPresets, uploadsRes] = await Promise.all([
+  const uploadsPromise = runPromise.then((r) =>
+    r.kind === "ok" ? fetchDraftUploads(r.data.equipment) : null,
+  );
+  const [runRes, decisions, draft, demoPresets, uploadsRes] = await Promise.all([
     runPromise,
     loadDecisions(runId),
     headers.authorization
@@ -52,9 +53,8 @@ export default async function DraftPage({
     uploadsPromise,
   ]);
   decisions.error = decisionError(query.error);
-  if (!run) notFound();
+  if (runRes.kind === "not_found") notFound();
   const selected = typeof query.selected === "string" && query.selected.trim() !== "" ? query.selected : null;
-  const signInHref = `/signin?next=${encodeURIComponent(`/runs/${encodeURIComponent(runId)}/draft`)}`;
   const heading = (
     <PageHeader
       size="run"
@@ -67,22 +67,15 @@ export default async function DraftPage({
       lead={t("intro")}
     />
   );
-  if (decisions.access.mode === "readOnly" && decisions.access.why === "signedOut") {
+  if (runRes.kind !== "ok") {
     return (
       <div className="space-y-3">
         {heading}
-        <EmptyState title={t("signedOut")}>
-          <p className="m-0 mb-3">{t("signedOutBody")}</p>
-          <Link
-            href={signInHref}
-            className="inline-flex items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
-          >
-            {signin("link")}
-          </Link>
-        </EmptyState>
+        <EmptyState title={t("unavailable")}>{t("unavailableBody")}</EmptyState>
       </div>
     );
   }
+  const run = runRes.data;
 
   if (!run.review_package) {
     return (

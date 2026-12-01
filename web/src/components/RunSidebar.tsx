@@ -441,9 +441,15 @@ export function RunSidebar({
           <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/25 backdrop-blur-[1px] lg:hidden" />
           <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-border bg-canvas text-ink shadow-2xl outline-none lg:hidden">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
-              <Dialog.Title className="m-0 flex items-center gap-2 text-sm font-bold text-ink">
-                <BrandMark />
-                <span>{app("title")}</span>
+              <Dialog.Title className="m-0 text-sm font-bold text-ink">
+                <Link
+                  href="/"
+                  onClick={() => onMobileOpenChange(false)}
+                  className="inline-flex items-center gap-2 text-ink no-underline hover:text-accent"
+                >
+                  <BrandMark />
+                  <span>{app("title")}</span>
+                </Link>
               </Dialog.Title>
               <Dialog.Description className="sr-only">{t("tabs")}</Dialog.Description>
               <Dialog.Close asChild>
@@ -455,6 +461,22 @@ export function RunSidebar({
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </Dialog.Close>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-surface px-3 py-2 text-xs">
+              <Link
+                href="/"
+                onClick={() => onMobileOpenChange(false)}
+                className="inline-flex items-center rounded-md border border-border bg-canvas px-2.5 py-1 font-medium text-ink no-underline transition-colors hover:bg-sunken hover:text-accent"
+              >
+                {t("equipmentRegistry")}
+              </Link>
+              <Link
+                href="/runs"
+                onClick={() => onMobileOpenChange(false)}
+                className="inline-flex items-center rounded-md border border-border bg-canvas px-2.5 py-1 font-medium text-ink no-underline transition-colors hover:bg-sunken hover:text-accent"
+              >
+                {t("runHistory")}
+              </Link>
             </div>
             <SidebarNavList
               run={run}
