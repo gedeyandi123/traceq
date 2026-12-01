@@ -426,6 +426,17 @@ def test_execution_v2_witness_blocker_retest_and_qualification_report(
     assert tp["latest_qualification_report"]["run_id"] == RUN_ID
     assert tp["latest_qualification_report"]["revision_number"] == 2
 
+    # GET /runs/{run_id} includes compact stage_summary (Phase 4.2, avoids speculative 404s)
+    run_resp = client.get(f"/runs/{RUN_ID}", headers=reader)
+    assert run_resp.status_code == 200
+    assert run_resp.json()["stage_summary"] == {
+        "protocol_status": "approved",
+        "execution_status": "completed",
+        "open_deviations": 0,
+        "submitted_deviations": 0,
+        "current_round": {"round_number": 1, "status": "open"},
+    }
+
     assert "EQ-DB-ONLY" in items
     db_only = items["EQ-DB-ONLY"]
     assert db_only["run_count"] == 0

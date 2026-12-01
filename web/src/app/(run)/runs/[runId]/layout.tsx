@@ -11,13 +11,7 @@ import { RunShell } from "@/components/RunShell";
 import type { RunSidebarBadges } from "@/components/RunSidebar";
 import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
 import { buttonClasses, EmptyState } from "@/components/ui/ui";
-import {
-  fetchDecisionCounts,
-  fetchExecution,
-  fetchProtocol,
-  fetchRounds,
-  fetchRun,
-} from "@/runs/fetchers";
+import { fetchDecisionCounts, fetchRun } from "@/runs/fetchers";
 
 async function renderRunFallbackShell(title: string, content: ReactNode) {
   const app = await getTranslations("app");
@@ -89,12 +83,9 @@ export default async function RunWorkspaceLayout({
     return renderSignedOutRunShell(runPath);
   }
 
-  const [runRes, counts, protocolRes, roundsRes, executionRes] = await Promise.all([
+  const [runRes, counts] = await Promise.all([
     fetchRun(runId),
     fetchDecisionCounts(runId),
-    fetchProtocol(runId),
-    fetchRounds(runId),
-    fetchExecution(runId),
   ]);
 
   if (runRes.kind === "unauthorized") {
@@ -108,20 +99,8 @@ export default async function RunWorkspaceLayout({
   }
 
   const run = runRes.data;
-
-  const protocolStatus = protocolRes.kind === "ok" ? protocolRes.data.status : null;
-  const currentRound =
-    roundsRes.kind === "ok"
-      ? (roundsRes.data.rounds.find((r) => r.id === roundsRes.data.current_round_id) ?? null)
-      : null;
-  const executionData =
-    protocolStatus === "approved" && executionRes.kind === "ok" ? executionRes.data : null;
-  const openDeviations = executionData
-    ? executionData.deviations.filter((d) => d.status === "open").length
-    : undefined;
-  const submittedDeviations = executionData
-    ? executionData.deviations.filter((d) => d.status === "submitted").length
-    : undefined;
+  const stage = run.stage_summary;
+  const protocolStatus = stage?.protocol_status ?? null;
 
   const badges: RunSidebarBadges = {
     ...(counts
@@ -135,11 +114,14 @@ export default async function RunWorkspaceLayout({
           draft: counts.draft.undecided + counts.draft.changed,
         }
       : {}),
-    executionStatus: executionData?.status ?? null,
-    openDeviations,
-    submittedDeviations,
-    roundBadge: currentRound
-      ? { roundNumber: currentRound.round_number, status: currentRound.status }
+    executionStatus: stage?.execution_status ?? null,
+    openDeviations: stage?.open_deviations ?? undefined,
+    submittedDeviations: stage?.submitted_deviations ?? undefined,
+    roundBadge: stage?.current_round
+      ? {
+          roundNumber: stage.current_round.round_number,
+          status: stage.current_round.status,
+        }
       : null,
   };
 

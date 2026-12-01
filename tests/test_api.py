@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from traceq.app.api import create_app, openapi_schema
 from traceq.runs.api import create_router
-from traceq.runs.schemas import Findings, Matrix
+from traceq.runs.schemas import Findings, Matrix, RunRoundBadge, RunStageSummary
 
 ROOT = Path(__file__).parents[1]
 FIXTURE = Path(__file__).parent / "fixtures" / "run"
@@ -80,6 +80,7 @@ def test_lists_runs_without_scores(client: TestClient) -> None:
             "mode": "replay",
             "pipeline_version": "0.2.0",
             "review_package": None,
+            "stage_summary": None,
         }
     ]
     assert client.get(f"/runs/{RUN_ID}").json() == r.json()[0]
@@ -293,6 +294,37 @@ def test_the_fixture_matrix_is_a_matrix() -> None:
 def test_the_fixture_findings_are_findings() -> None:
     text = (RUNS / RUN_ID / "findings.json").read_text(encoding="utf-8")
     assert Findings.model_validate_json(text).model_dump(mode="json") == json.loads(text)
+
+
+def test_get_run_populates_stage_summary_when_resolver_configured() -> None:
+    app = FastAPI()
+    app.include_router(
+        create_router(
+            RUNS,
+            CORPUS,
+            stage_summary=lambda rid: (
+                RunStageSummary(
+                    protocol_status="approved",
+                    execution_status="in_progress",
+                    open_deviations=2,
+                    submitted_deviations=1,
+                    current_round=RunRoundBadge(round_number=2, status="ready_for_protocol"),
+                )
+                if rid == RUN_ID
+                else None
+            ),
+        )
+    )
+    tc = TestClient(app)
+    res = tc.get(f"/runs/{RUN_ID}")
+    assert res.status_code == 200
+    assert res.json()["stage_summary"] == {
+        "protocol_status": "approved",
+        "execution_status": "in_progress",
+        "open_deviations": 2,
+        "submitted_deviations": 1,
+        "current_round": {"round_number": 2, "status": "ready_for_protocol"},
+    }
 
 
 def test_the_committed_openapi_schema_is_current() -> None:

@@ -37,6 +37,7 @@ from traceq.runs.schemas import (
     Findings,
     Matrix,
     RunPackage,
+    RunStageSummary,
     RunSummary,
 )
 
@@ -53,6 +54,7 @@ _MEDIA = {
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 ExtraDocumentResolver = Callable[[str, str, int, str], tuple[bytes, str] | None]
+StageSummaryResolver = Callable[[str], RunStageSummary | None]
 
 
 def _is_safe_filename(name: str) -> bool:
@@ -149,6 +151,7 @@ def create_router(
     corpus: Path | None = None,
     *,
     extra_document: ExtraDocumentResolver | None = None,
+    stage_summary: StageSummaryResolver | None = None,
 ) -> APIRouter:
     """``runs``: the directory ``traceq run`` writes run folders into. ``corpus``: the
     released corpus the runs read, for opening a cited page (none: no document route).
@@ -171,7 +174,10 @@ def create_router(
 
     @router.get("/runs/{run_id}", operation_id="getRun")
     def get_run(run_id: str) -> RunSummary:
-        return run_summary(folder(run_id))
+        summary = run_summary(folder(run_id))
+        if stage_summary is None:
+            return summary
+        return summary.model_copy(update={"stage_summary": stage_summary(run_id)})
 
     @router.get("/runs/{run_id}/matrix", operation_id="getMatrix")
     def get_matrix(run_id: str) -> Matrix:

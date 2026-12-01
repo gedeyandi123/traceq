@@ -112,6 +112,23 @@ class RunPackage(_Model):
     rev: int
 
 
+class RunRoundBadge(_Model):
+    """Compact review round badge for a run's workspace sidebar."""
+
+    round_number: int
+    status: Literal["open", "returned_for_revision", "ready_for_protocol"]
+
+
+class RunStageSummary(_Model):
+    """Compact lifecycle stage summary for a run's workspace sidebar (avoids speculative 404s)."""
+
+    protocol_status: Literal["draft", "submitted", "approved", "withdrawn"] | None = None
+    execution_status: Literal["in_progress", "completed"] | None = None
+    open_deviations: int | None = None
+    submitted_deviations: int | None = None
+    current_round: RunRoundBadge | None = None
+
+
 class RunSummary(_Model):
     """What identifies a run: its id, Equipment, model and mode."""
 
@@ -123,6 +140,8 @@ class RunSummary(_Model):
     pipeline_version: str
     review_package: RunPackage | None = None
     """For a Review Package run: the package and its Protocol Draft; ``null`` otherwise."""
+    stage_summary: RunStageSummary | None = None
+    """Lifecycle stage summary populated on ``GET /runs/{run_id}`` when a database is configured."""
 
 
 class Source(_Model):

@@ -11438,6 +11438,31 @@
         "title": "RunPackage",
         "description": "The Review Package a run reviews and the Protocol Draft it read."
       },
+      "RunRoundBadge": {
+        "properties": {
+          "round_number": {
+            "type": "integer",
+            "title": "Round Number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "returned_for_revision",
+              "ready_for_protocol"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "round_number",
+          "status"
+        ],
+        "title": "RunRoundBadge",
+        "description": "Compact review round badge for a run's workspace sidebar."
+      },
       "RunRoundsView": {
         "properties": {
           "equipment": {
@@ -11476,6 +11501,78 @@
         ],
         "title": "RunRoundsView"
       },
+      "RunStageSummary": {
+        "properties": {
+          "protocol_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "submitted",
+                  "approved",
+                  "withdrawn"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol Status"
+          },
+          "execution_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "in_progress",
+                  "completed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Status"
+          },
+          "open_deviations": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Deviations"
+          },
+          "submitted_deviations": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted Deviations"
+          },
+          "current_round": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunRoundBadge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RunStageSummary",
+        "description": "Compact lifecycle stage summary for a run's workspace sidebar (avoids speculative 404s)."
+      },
       "RunSummary": {
         "properties": {
           "run_id": {
@@ -11510,6 +11607,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RunPackage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStageSummary"
               },
               {
                 "type": "null"
