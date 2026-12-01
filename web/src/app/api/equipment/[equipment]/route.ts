@@ -11,9 +11,13 @@ export async function PATCH(
   if (!EQUIPMENT_TAG_RE.test(equipment)) {
     return NextResponse.json({ detail: "Invalid equipment" }, { status: 400 });
   }
-  return proxyApi(`/equipment/${encodeURIComponent(equipment)}`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json" },
-    body: await request.text(),
-  });
+  return proxyApi(
+    `/equipment/${encodeURIComponent(equipment)}`,
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: await request.text(),
+    },
+    request,
+  );
 }

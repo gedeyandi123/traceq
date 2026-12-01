@@ -16,7 +16,7 @@ import {
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import type { DemoPresetsView, UploadJobView, VaultView } from "@/api/client";
 import { formatWhen } from "@/components/formatWhen";
@@ -25,6 +25,8 @@ import { FieldInput, FieldSelect } from "@/components/ui/FormControls";
 import { Button, EmptyState, SectionHeading, buttonClasses } from "@/components/ui/ui";
 
 const POLL_MS = 2000;
+const MAX_POLL_MS = 30_000;
+const BACKOFF = 1.5;
 const POLL_DEADLINE_MS = 2_700_000;
 const MAX_LOST_TICKS = 5;
 
@@ -63,6 +65,7 @@ type UploadProblem =
   | "forbidden"
   | "unauthorized"
   | "invalid"
+  | "tooManyRequests"
   | "failed";
 
 const JOB_TONES: Record<UploadJobView["status"], string> = {
@@ -78,6 +81,7 @@ function problemOfStatus(status: number): UploadProblem {
   if (status === 402) return "budget";
   if (status === 403) return "forbidden";
   if (status === 401) return "unauthorized";
+  if (status === 429) return "tooManyRequests";
   if (status === 415 || status === 422) return "invalid";
   return "failed";
 }
@@ -125,16 +129,34 @@ function ElapsedTimer({
   startedAt: string | null;
   fallback: string;
 }) {
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = () => {
+      setNowMs(Date.now());
+      clearInterval(timer);
+      timer = setInterval(() => setNowMs(Date.now()), 1000);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        clearInterval(timer);
+        timer = undefined;
+      } else {
+        start();
+      }
+    };
+    if (document.visibilityState !== "hidden") start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   return (
-    <span className="font-mono text-xs text-ink-muted tabular-nums">
-      {formatElapsed(startedAt, fallback, nowMs)}
+    <span aria-live="off" className="font-mono text-xs text-ink-muted tabular-nums">
+      {nowMs === null ? "--:--" : formatElapsed(startedAt, fallback, nowMs)}
     </span>
   );
 }
@@ -154,12 +176,10 @@ function vaultChanged(prev: VaultView, next: VaultView): boolean {
       return true;
     }
   }
-  const prevJobs = (prev.jobs as UploadJobView[]) ?? [];
-  const nextJobs = (next.jobs as UploadJobView[]) ?? [];
-  if (prevJobs.length !== nextJobs.length) return true;
-  for (let i = 0; i < prevJobs.length; i += 1) {
-    const a = prevJobs[i];
-    const b = nextJobs[i];
+  if (prev.jobs.length !== next.jobs.length) return true;
+  for (let i = 0; i < prev.jobs.length; i += 1) {
+    const a = prev.jobs[i];
+    const b = next.jobs[i];
     if (
       !a ||
       !b ||
@@ -198,20 +218,23 @@ export function EquipmentVaultView({
   initial,
   mayDecide,
   demoPreset = null,
+  currentUserName = null,
 }: {
   initial: VaultView;
   mayDecide: boolean;
   demoPreset?: DemoPresetsView | null;
+  currentUserName?: string | null;
 }) {
   const t = useTranslations("vault");
   const when = useTranslations("decisions");
   const router = useRouter();
 
   const [vault, setVault] = useState<VaultView>(initial);
-  const jobs = useMemo(() => (vault.jobs as UploadJobView[]) ?? [], [vault.jobs]);
+  const jobs = vault.jobs;
 
   // Upload form state
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
   const autoSuggestedDocIdRef = useRef<string | null>(null);
   const [docType, setDocType] = useState<DocType>("urs");
   const [language, setLanguage] = useState<"id" | "en">("id");
@@ -229,23 +252,41 @@ export function EquipmentVaultView({
   const [presetBusy, setPresetBusy] = useState(false);
   const [presetProblem, setPresetProblem] = useState<UploadProblem | null>(null);
   const [pollLost, setPollLost] = useState(false);
+  const [pollStopped, setPollStopped] = useState(false);
+  const [pollEpoch, setPollEpoch] = useState(0);
+
+  useEffect(() => {
+    return () => {
+      uploadAbortRef.current?.abort();
+    };
+  }, []);
 
   const hasOpenJob = jobs.some((j) => j.status === "queued" || j.status === "running");
 
-  // Poll `/api/equipment/[equipment]/vault` every 2s while any job is queued or running
+  // Poll `/api/equipment/[equipment]/vault` with backoff while any job is queued or running
   useEffect(() => {
-    if (!hasOpenJob) return;
+    if (!hasOpenJob || pollStopped) return;
     let cancelled = false;
     let inFlight = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let abortController: AbortController | null = null;
+    let delay = POLL_MS;
     let lostTicks = 0;
     const startedAt = Date.now();
+
+    const stopPoll = () => {
+      cancelled = true;
+      clearTimeout(timer);
+      timer = undefined;
+      abortController?.abort();
+      setPollStopped(true);
+      setPollLost(true);
+    };
 
     const tick = async () => {
       if (cancelled || inFlight) return;
       if (Date.now() - startedAt >= POLL_DEADLINE_MS) {
-        setPollLost(true);
+        stopPoll();
         return;
       }
       if (document.visibilityState === "hidden") return;
@@ -259,18 +300,22 @@ export function EquipmentVaultView({
         );
         if (cancelled || controller.signal.aborted) return;
         if (res.status === 401) {
-          setPollLost(true);
+          stopPoll();
           return;
         }
         if (res.ok) {
           const fresh = (await res.json()) as VaultView;
           if (cancelled || controller.signal.aborted) return;
-          setVault((prev) => (vaultChanged(prev, fresh) ? fresh : prev));
+          setVault((prev) => {
+            if (vaultChanged(prev, fresh)) {
+              delay = POLL_MS;
+              return fresh;
+            }
+            return prev;
+          });
           setPollLost(false);
           lostTicks = 0;
-          const stillOpen = ((fresh.jobs as UploadJobView[]) ?? []).some(
-            (j) => j.status === "queued" || j.status === "running",
-          );
+          const stillOpen = fresh.jobs.some((j) => j.status === "queued" || j.status === "running");
           if (!stillOpen) {
             return;
           }
@@ -285,10 +330,11 @@ export function EquipmentVaultView({
         if (abortController === controller) abortController = null;
       }
       if (lostTicks >= MAX_LOST_TICKS) {
-        setPollLost(true);
+        stopPoll();
         return;
       }
-      if (!cancelled) timer = setTimeout(tick, POLL_MS);
+      delay = Math.min(delay * BACKOFF, MAX_POLL_MS);
+      if (!cancelled) timer = setTimeout(tick, delay);
     };
 
     const onVisibilityChange = () => {
@@ -305,14 +351,14 @@ export function EquipmentVaultView({
     };
 
     document.addEventListener("visibilitychange", onVisibilityChange);
-    if (document.visibilityState !== "hidden") timer = setTimeout(tick, POLL_MS);
+    if (document.visibilityState !== "hidden") timer = setTimeout(tick, delay);
     return () => {
       cancelled = true;
       clearTimeout(timer);
       abortController?.abort();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [hasOpenJob, vault.equipment]);
+  }, [hasOpenJob, pollStopped, pollEpoch, vault.equipment]);
 
   function nextRevFor(candidateDocId: string): number {
     const existing = vault.documents.find((d) => d.doc_id === candidateDocId);
@@ -417,6 +463,7 @@ export function EquipmentVaultView({
 
   async function handleUploadSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (uploadBusy) return;
     if (queuedFiles.length === 0) {
       setUploadProblem("unsupportedFile");
       return;
@@ -425,7 +472,7 @@ export function EquipmentVaultView({
     setUploadProblem(null);
 
     const parsedSingleRev = Number(rev);
-    const itemsToUpload =
+    const candidateItems =
       queuedFiles.length === 1 && queuedFiles[0]
         ? [
             {
@@ -438,9 +485,17 @@ export function EquipmentVaultView({
             },
           ]
         : queuedFiles;
+    const itemsToUpload = candidateItems.filter((item) => item.status !== "uploaded");
+    if (itemsToUpload.length === 0) {
+      setUploadBusy(false);
+      return;
+    }
 
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     let anyFailed = false;
     for (const item of itemsToUpload) {
+      if (controller.signal.aborted) break;
       const contentType = contentTypeForFile(item.file);
       if (!contentType) {
         anyFailed = true;
@@ -479,8 +534,10 @@ export function EquipmentVaultView({
             method: "POST",
             headers: { "content-type": contentType },
             body: item.file,
+            signal: controller.signal,
           },
         );
+        if (controller.signal.aborted) break;
         if (res.status === 201) {
           setQueuedFiles((prev) =>
             prev.map((q) => (q.id === item.id ? { ...q, status: "uploaded" } : q)),
@@ -494,6 +551,7 @@ export function EquipmentVaultView({
           setUploadProblem(errKey);
         }
       } catch {
+        if (controller.signal.aborted) break;
         anyFailed = true;
         setQueuedFiles((prev) =>
           prev.map((q) => (q.id === item.id ? { ...q, status: "error", errorKey: "failed" } : q)),
@@ -502,8 +560,12 @@ export function EquipmentVaultView({
       }
     }
 
+    if (uploadAbortRef.current === controller) {
+      uploadAbortRef.current = null;
+    }
+    if (controller.signal.aborted) return;
+
     await refreshVault();
-    router.refresh();
     if (!anyFailed && fileInputRef.current) {
       fileInputRef.current.value = "";
       setQueuedFiles([]);
@@ -514,6 +576,7 @@ export function EquipmentVaultView({
   }
 
   async function handleAnalyze() {
+    if (analyzeBusy) return;
     setAnalyzeBusy(true);
     setAnalyzeProblem(null);
     try {
@@ -522,8 +585,10 @@ export function EquipmentVaultView({
         { method: "POST" },
       );
       if (res.status === 202) {
+        setPollStopped(false);
+        setPollLost(false);
+        setPollEpoch((n) => n + 1);
         await refreshVault();
-        router.refresh();
       } else {
         setAnalyzeProblem(problemOfStatus(res.status));
       }
@@ -541,7 +606,6 @@ export function EquipmentVaultView({
       const res = await fetch(`/api/uploads/${jobId}/cancel`, { method: "POST" });
       if (res.ok) {
         await refreshVault();
-        router.refresh();
       } else {
         setAnalyzeProblem(problemOfStatus(res.status));
       }
@@ -553,7 +617,7 @@ export function EquipmentVaultView({
   }
 
   async function handleLoadDemoPreset() {
-    if (!demoPreset?.enabled) return;
+    if (!demoPreset?.enabled || presetBusy) return;
     setPresetBusy(true);
     setPresetProblem(null);
     try {
@@ -568,7 +632,6 @@ export function EquipmentVaultView({
         } else {
           router.push(`/equipment/${encodeURIComponent(fresh.equipment)}/documents`);
         }
-        router.refresh();
       } else {
         setPresetProblem(problemOfStatus(res.status));
       }
@@ -588,7 +651,7 @@ export function EquipmentVaultView({
     <div className="space-y-6">
       {/* ADR 0001 Always-visible synthetic-data & Mode Cloud warning */}
       <Alert tone="warn" title={t("cloudTitle")}>
-        {vault.cloud_notice || t("cloudNotice")}
+        {t("cloudNotice")}
       </Alert>
 
       {vault.protocol_locked && (
@@ -661,11 +724,14 @@ export function EquipmentVaultView({
                   type="file"
                   multiple
                   accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  aria-describedby="vault-file-help"
                   onChange={handleFilesSelected}
-                  disabled={uploadBusy || vault.protocol_locked}
+                  disabled={uploadBusy}
                   className="w-full min-w-0 rounded-md border border-input-border bg-surface px-2.5 py-1.5 text-sm text-ink file:mr-3 file:rounded file:border-0 file:bg-sunken file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-ink"
                 />
-                <span className="text-[11px] text-ink-muted">{t("fileHelp")}</span>
+                <span id="vault-file-help" className="text-[11px] text-ink-muted">
+                  {t("fileHelp")}
+                </span>
               </div>
 
               <div className="flex flex-col gap-1">
@@ -676,7 +742,7 @@ export function EquipmentVaultView({
                   id="vault-doc-type"
                   value={docType}
                   onChange={(e) => handleDocTypeChange(e.target.value as DocType)}
-                  disabled={uploadBusy || vault.protocol_locked}
+                  disabled={uploadBusy}
                 >
                   {DOC_TYPES.map((dt) => (
                     <option key={dt} value={dt}>
@@ -694,7 +760,7 @@ export function EquipmentVaultView({
                   id="vault-language"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as "id" | "en")}
-                  disabled={uploadBusy || vault.protocol_locked}
+                  disabled={uploadBusy}
                 >
                   <option value="id">{t("langId")}</option>
                   <option value="en">{t("langEn")}</option>
@@ -714,7 +780,7 @@ export function EquipmentVaultView({
                   value={docId}
                   onChange={(e) => handleDocIdChange(e.target.value)}
                   placeholder={t("docIdPlaceholder")}
-                  disabled={uploadBusy || vault.protocol_locked || queuedFiles.length > 1}
+                  disabled={uploadBusy || queuedFiles.length > 1}
                 />
               </div>
 
@@ -728,7 +794,7 @@ export function EquipmentVaultView({
                   min={0}
                   value={rev}
                   onChange={(e) => setRev(e.target.value)}
-                  disabled={uploadBusy || vault.protocol_locked || queuedFiles.length > 1}
+                  disabled={uploadBusy || queuedFiles.length > 1}
                 />
               </div>
 
@@ -738,7 +804,7 @@ export function EquipmentVaultView({
                   type="checkbox"
                   checked={forceOcr}
                   onChange={(e) => setForceOcr(e.target.checked)}
-                  disabled={!vault.ocr_available || uploadBusy || vault.protocol_locked}
+                  disabled={!vault.ocr_available || uploadBusy}
                   className="h-4 w-4 rounded border-input-border accent-accent"
                 />
                 <label htmlFor="vault-force-ocr" className="text-xs text-ink">
@@ -776,8 +842,19 @@ export function EquipmentVaultView({
                         <span className="text-pass">{t("queueUploaded")}</span>
                       )}
                       {q.status === "error" && (
-                        <span className="text-fail">
-                          {t(`problem.${q.errorKey ?? "failed"}`)}
+                        <span className="inline-flex items-center gap-2 text-fail">
+                          <span>{t(`problem.${q.errorKey ?? "failed"}`)}</span>
+                          {!uploadBusy && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setQueuedFiles((prev) => prev.filter((item) => item.id !== q.id))
+                              }
+                              className="cursor-pointer rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] font-medium text-ink-muted hover:bg-sunken hover:text-ink"
+                            >
+                              {t("removeQueued")}
+                            </button>
+                          )}
                         </span>
                       )}
                     </span>
@@ -791,7 +868,7 @@ export function EquipmentVaultView({
                 variant="primary"
                 size="md"
                 type="submit"
-                disabled={uploadBusy || vault.protocol_locked || queuedFiles.length === 0}
+                disabled={uploadBusy || queuedFiles.length === 0}
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{uploadBusy ? t("uploading") : t("uploadButton")}</span>
@@ -981,7 +1058,7 @@ export function EquipmentVaultView({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border" aria-live="polite">
+              <tbody className="divide-y divide-border">
                 {jobs.map((job) => (
                   <tr key={job.id}>
                     <th scope="row" className="px-4 py-3 text-xs font-semibold text-ink">
@@ -1010,17 +1087,19 @@ export function EquipmentVaultView({
                       </div>
                     </td>
                     <td className="px-4 py-3 text-xs">
-                      {job.status === "queued" && mayDecide && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          type="button"
-                          disabled={cancellingId === job.id}
-                          onClick={() => handleCancelJob(job.id)}
-                        >
-                          {cancellingId === job.id ? t("cancelling") : t("cancelJob")}
-                        </Button>
-                      )}
+                      {job.status === "queued" &&
+                        mayDecide &&
+                        (!currentUserName || job.name === currentUserName) && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            type="button"
+                            disabled={cancellingId === job.id}
+                            onClick={() => handleCancelJob(job.id)}
+                          >
+                            {cancellingId === job.id ? t("cancelling") : t("cancelJob")}
+                          </Button>
+                        )}
                       {job.status === "succeeded" && job.run_id !== null && (
                         <Link
                           href={`/runs/${encodeURIComponent(job.run_id)}`}
@@ -1036,7 +1115,11 @@ export function EquipmentVaultView({
                           role="alert"
                           title={t("jobFailedTitle")}
                         >
-                          {job.message ?? t("jobFailedFallback")}
+                          {job.message === "cancelled by user"
+                            ? t("jobCancelled")
+                            : job.message
+                              ? t("jobFailedDetail")
+                              : t("jobFailedFallback")}
                         </Alert>
                       )}
                     </td>

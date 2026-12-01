@@ -29,11 +29,14 @@ export default async function RoundsPage({
   const draftT = await getTranslations("draft");
   const signin = await getTranslations("signin");
 
-  const [run, session, roundsRes, demoPresets] = await Promise.all([
-    fetchRun(runId),
+  const runPromise = fetchRun(runId);
+  const uploadsPromise = runPromise.then((r) => (r ? fetchDraftUploads(r.equipment) : null));
+  const [run, session, roundsRes, demoPresets, uploadsRes] = await Promise.all([
+    runPromise,
     currentSession(),
     fetchRounds(runId),
     fetchDemoPresets(),
+    uploadsPromise,
   ]);
   if (!run) notFound();
 
@@ -77,8 +80,6 @@ export default async function RoundsPage({
     );
   }
 
-  const uploadsRes = await fetchDraftUploads(run.equipment);
-
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.rounds}>
       <div className="space-y-4">
@@ -90,7 +91,7 @@ export default async function RoundsPage({
           closeRoundAction={closeReviewRound}
           exportReportAction={exportPreReviewReport}
         />
-        {uploadsRes.kind === "ok" && (
+        {uploadsRes?.kind === "ok" && (
           <details className="rounded-lg border border-border bg-surface p-4 shadow-xs">
             <summary className="cursor-pointer text-sm font-bold text-ink">
               {draftT("uploadRevisionHeading")}

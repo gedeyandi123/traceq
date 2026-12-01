@@ -201,6 +201,7 @@ export function DraftUploadView({
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy || presetBusyRev !== null) return;
     const file = input.current?.files?.[0];
     if (file === undefined) {
       setProblem({ kind: "notPdf" });

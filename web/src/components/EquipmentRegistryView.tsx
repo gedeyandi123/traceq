@@ -91,6 +91,7 @@ export function EquipmentRegistryView({
 
   async function handleRegister(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (regBusy) return;
     const tag = regTag.trim().toUpperCase();
     const name = regName.trim();
     if (!tag || !name) {
@@ -125,7 +126,7 @@ export function EquipmentRegistryView({
 
   async function handleEdit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!editing) return;
+    if (editBusy || !editing) return;
     const name = editName.trim();
     const reason = editReason.trim();
     if (!name || !reason) {
@@ -318,15 +319,18 @@ export function EquipmentRegistryView({
                               {eq.run_count === 0 ? t("manageDocsAndAnalyze") : t("documentsLink")}
                             </span>
                           </Link>
-                          <Link
-                            href={`/equipment/${encodeURIComponent(eq.equipment)}/upload`}
-                            className="text-[11px] font-semibold text-accent no-underline hover:underline"
-                          >
-                            {t("uploadLink")}
-                          </Link>
+                          {mayDecide && (
+                            <Link
+                              href={`/equipment/${encodeURIComponent(eq.equipment)}/upload`}
+                              className="text-[11px] font-semibold text-accent no-underline hover:underline"
+                            >
+                              {t("uploadLink")}
+                            </Link>
+                          )}
                           {mayDecide && (
                             <button
                               type="button"
+                              aria-label={`${t("editInfo")} ${eq.equipment}`}
                               onClick={() => openEditModal(eq)}
                               className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-muted hover:bg-sunken hover:text-ink"
                             >
@@ -430,10 +434,13 @@ export function EquipmentRegistryView({
               value={regTag}
               onChange={(e) => setRegTag(e.target.value)}
               placeholder={t("fieldTagPlaceholder")}
+              aria-describedby="reg-tag-help"
               required
               pattern="[A-Za-z0-9][A-Za-z0-9_-]{1,31}"
             />
-            <span className="text-[11px] text-ink-muted">{t("fieldTagHint")}</span>
+            <span id="reg-tag-help" className="text-[11px] text-ink-muted">
+              {t("fieldTagHint")}
+            </span>
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor="reg-name" className="text-xs font-semibold text-ink">

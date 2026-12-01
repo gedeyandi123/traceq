@@ -153,8 +153,8 @@ describe("EquipmentRegistryView", () => {
       expect(mockRefresh).toHaveBeenCalled();
     });
 
-    const editButtons = screen.getAllByRole("button", { name: messages.equipment.editInfo });
-    fireEvent.click(editButtons[0]!);
+    const editBtn = screen.getByRole("button", { name: `${messages.equipment.editInfo} TP-201` });
+    fireEvent.click(editBtn);
     fireEvent.change(screen.getByLabelText(messages.equipment.fieldReason), {
       target: { value: "Perbarui nama peralatan" },
     });
@@ -204,5 +204,43 @@ describe("EquipmentRegistryView", () => {
       });
       expect(mockPush).toHaveBeenCalledWith("/equipment/SAMPLE-01/documents");
     });
+  });
+
+  it("hides Unggah draf for non-deciders and gives Ubah Info unique accessible labels", () => {
+    const items: EquipmentSummary[] = [
+      {
+        equipment: "TP-201",
+        name: "Tablet Press 201",
+        category: null,
+        notes: null,
+        vault_document_count: 1,
+        has_urs: true,
+        run_count: 0,
+        latest_run: null,
+        latest_round: null,
+        latest_protocol: null,
+        latest_execution: null,
+        latest_qualification_report: null,
+      },
+    ];
+
+    const { unmount } = render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+        <EquipmentRegistryView items={items} mayDecide={false} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByRole("link", { name: messages.equipment.uploadLink })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ubah Info/ })).toBeNull();
+    unmount();
+
+    render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+        <EquipmentRegistryView items={items} mayDecide />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole("link", { name: messages.equipment.uploadLink })).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: `${messages.equipment.editInfo} TP-201` }),
+    ).toBeDefined();
   });
 });
