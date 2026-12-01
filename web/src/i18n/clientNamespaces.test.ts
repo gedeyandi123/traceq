@@ -105,6 +105,7 @@ test("every namespace a client component under (home) uses reaches the browser",
       "components/DraftUploadView.tsx",
       "components/EquipmentRegistryView.tsx",
       "components/EquipmentVaultView.tsx",
+      "components/vault/",
     ]),
   ).toEqual([]);
 });

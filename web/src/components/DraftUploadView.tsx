@@ -10,13 +10,8 @@ import { Alert } from "@/components/ui/Alert";
 import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
 import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
 import { Button, buttonClasses, EmptyState } from "@/components/ui/ui";
+import { DEFAULT_POLL_DEADLINE_MS, useJobPolling } from "@/hooks/useJobPolling";
 
-const POLL_MS = 2000;
-const MAX_POLL_MS = 30_000;
-const BACKOFF = 1.5;
-/** The server's upload job deadline (2700 s / 45 min): past it no news will come. */
-const POLL_DEADLINE_MS = 2_700_000;
-const MAX_LOST_TICKS = 5;
 const TONES: Record<UploadJobView["status"], string> = {
   queued: "border-info-edge bg-info-soft text-info",
   running: "border-warn-edge bg-warn-soft text-warn",
@@ -34,8 +29,6 @@ type Problem =
   | "protocolLocked"
   | "tooManyRequests"
   | "failed";
-/** Why automatic updates stopped; shown under the table, apart from upload errors. */
-type PollProblem = "unauthorized" | "pollLost" | "pollTimeout";
 
 /** The page shows only these codes, never the API `detail`: it is English and can name
  * server files. */
@@ -89,10 +82,6 @@ export function DraftUploadView({
   const [problem, setProblem] = useState<{ kind: Problem } | null>(null);
   const [busy, setBusy] = useState(false);
   const [presetBusyRev, setPresetBusyRev] = useState<number | null>(null);
-  const [pollProblem, setPollProblem] = useState<PollProblem | null>(null);
-  const [stopped, setStopped] = useState(false);
-  // Bumped by every accepted upload so the polling effect restarts with a fresh delay/deadline.
-  const [pollEpoch, setPollEpoch] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const jobsRef = useRef(jobs);
   useEffect(() => {
@@ -100,104 +89,50 @@ export function DraftUploadView({
   }, [jobs]);
 
   const pending = jobs.some((j) => j.status === "queued" || j.status === "running");
-  // One timer chain for as long as something is open: it reads the latest jobs from a ref,
-  // skips a tick while the tab is hidden, backs off from 2 s to 30 s, gives up when a job
-  // outlives the server's deadline, and stops for good when the session is gone (401).
-  useEffect(() => {
-    if (!pending || stopped) return;
-    let cancelled = false;
-    let inFlight = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let abortController: AbortController | null = null;
-    let delay = POLL_MS;
-    let lostTicks = 0;
-    const startedAt = Date.now();
-    const stop = (kind: PollProblem) => {
-      cancelled = true;
-      abortController?.abort();
-      setStopped(true);
-      setPollProblem(kind);
-    };
-    const tick = async () => {
-      if (cancelled || inFlight) return;
-      if (Date.now() - startedAt >= POLL_DEADLINE_MS) {
-        stop("pollTimeout");
-        return;
-      }
-      if (document.visibilityState === "hidden") return;
-      inFlight = true;
-      const controller = new AbortController();
-      abortController = controller;
-      try {
-        const open = jobsRef.current.filter((j) => j.status === "queued" || j.status === "running");
-        const next = await Promise.all(
-          open.map(async (j) => {
-            try {
-              const res = await fetch(`/api/uploads/${j.id}`, {
-                cache: "no-store",
-                signal: controller.signal,
-              });
-              if (res.status === 401) return "signedOut" as const;
-              return res.ok ? ((await res.json()) as UploadJobView) : ("lost" as const);
-            } catch {
-              return controller.signal.aborted ? ("aborted" as const) : ("lost" as const);
-            }
-          }),
-        );
-        if (cancelled || controller.signal.aborted) return;
-        if (next.includes("signedOut")) {
-          stop("unauthorized");
-          return;
-        }
-        // A status that keeps failing (404, 500, no network) is not polled forever.
-        lostTicks = next.every((n) => n === "lost") ? lostTicks + 1 : 0;
-        if (lostTicks >= MAX_LOST_TICKS) {
-          stop("pollLost");
-          return;
-        }
-        const fresh = next.filter((n): n is UploadJobView => typeof n === "object");
-        // Re-render only when a status or run changed (the only columns that depend on a poll;
-        // widen this check if another polled field is ever shown).
-        setJobs((all) => {
-          let changed = false;
-          const merged = all.map((j) => {
-            const n = fresh.find((f) => f.id === j.id);
-            if (n !== undefined && (n.status !== j.status || n.run_id !== j.run_id)) {
-              changed = true;
-              return n;
-            }
-            return j;
-          });
-          return changed ? merged : all;
+  const {
+    pollProblem,
+    restart: restartPolling,
+    stop: stopPolling,
+  } = useJobPolling({
+    enabled: pending,
+    poll: async (signal) => {
+      const open = jobsRef.current.filter((j) => j.status === "queued" || j.status === "running");
+      const next = await Promise.all(
+        open.map(async (j) => {
+          try {
+            const res = await fetch(`/api/uploads/${j.id}`, {
+              cache: "no-store",
+              signal,
+            });
+            if (res.status === 401) return "signedOut" as const;
+            return res.ok ? ((await res.json()) as UploadJobView) : ("lost" as const);
+          } catch {
+            return signal.aborted ? ("aborted" as const) : ("lost" as const);
+          }
+        }),
+      );
+      if (signal.aborted) return { kind: "aborted" };
+      if (next.includes("signedOut")) return { kind: "unauthorized" };
+      if (next.every((n) => n === "lost")) return { kind: "lost" };
+
+      const fresh = next.filter((n): n is UploadJobView => typeof n === "object");
+      // Re-render only when a status or run changed (the only columns that depend on a poll;
+      // widen this check if another polled field is ever shown).
+      setJobs((all) => {
+        let changed = false;
+        const merged = all.map((j) => {
+          const n = fresh.find((f) => f.id === j.id);
+          if (n !== undefined && (n.status !== j.status || n.run_id !== j.run_id)) {
+            changed = true;
+            return n;
+          }
+          return j;
         });
-        delay = Math.min(delay * BACKOFF, MAX_POLL_MS);
-        if (!cancelled) timer = setTimeout(tick, delay);
-      } finally {
-        inFlight = false;
-        if (abortController === controller) abortController = null;
-      }
-    };
-    const onVisibilityChange = () => {
-      if (cancelled) return;
-      if (document.visibilityState === "hidden") {
-        clearTimeout(timer);
-        timer = undefined;
-        abortController?.abort();
-      } else {
-        clearTimeout(timer);
-        timer = undefined;
-        if (!inFlight) void tick();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    if (document.visibilityState !== "hidden") timer = setTimeout(tick, delay);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      abortController?.abort();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [pending, stopped, pollEpoch]);
+        return changed ? merged : all;
+      });
+      return { kind: "ok" };
+    },
+  });
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -222,12 +157,10 @@ export function DraftUploadView({
       if (res.status === 202) {
         const job = (await res.json()) as UploadJobView;
         setJobs((all) => [job, ...all]);
-        setStopped(false);
-        setPollProblem(null);
-        setPollEpoch((n) => n + 1);
+        restartPolling();
         if (input.current) input.current.value = "";
       } else {
-        if (res.status === 401) setStopped(true);
+        if (res.status === 401) stopPolling();
         const errBody = (await res.json().catch(() => null)) as { detail?: string } | null;
         setProblem({ kind: problemOf(res.status, errBody?.detail) });
       }
@@ -253,11 +186,9 @@ export function DraftUploadView({
       if (res.status === 202) {
         const job = (await res.json()) as UploadJobView;
         setJobs((all) => [job, ...all]);
-        setStopped(false);
-        setPollProblem(null);
-        setPollEpoch((n) => n + 1);
+        restartPolling();
       } else {
-        if (res.status === 401) setStopped(true);
+        if (res.status === 401) stopPolling();
         const errBody = (await res.json().catch(() => null)) as { detail?: string } | null;
         setProblem({ kind: problemOf(res.status, errBody?.detail) });
       }
@@ -428,7 +359,7 @@ export function DraftUploadView({
         <Alert
           tone="fail"
           role="alert"
-          title={t(`problem.${pollProblem}`, { minutes: POLL_DEADLINE_MS / 60_000 })}
+          title={t(`problem.${pollProblem}`, { minutes: DEFAULT_POLL_DEADLINE_MS / 60_000 })}
         />
       )}
     </div>
