@@ -600,7 +600,7 @@ export function EquipmentVaultView({
       {/* Demo Preset Helper (shown ONLY when GET /demo/presets reports enabled: true) */}
       {showDemoHelper && demoPreset && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-info-edge bg-info-soft px-4 py-3 text-xs">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-60">
             <p className="m-0 font-semibold text-ink">
               {t("demoPresetTitle", { equipment: demoPreset.equipment })}
             </p>
