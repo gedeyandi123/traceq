@@ -131,20 +131,32 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 /** Shared data-table frame with horizontal scroll on narrow screens, never the page. */
 export function DataTable({
   density = "comfortable",
+  hover = true,
+  framed = true,
   className,
   ...props
 }: {
   density?: "dense" | "comfortable";
+  /** Disable default row hover background when rows manage their own state backgrounds (selected/blocking). */
+  hover?: boolean;
+  /** Wrap in a rounded surface card border; set `false` when already inside a bordered section card. */
+  framed?: boolean;
 } & TableHTMLAttributes<HTMLTableElement>) {
   const densityClass =
     density === "dense"
       ? "text-xs [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2"
       : "text-sm [&_td]:px-3 [&_td]:py-2.5 [&_th]:px-3 [&_th]:py-2.5";
+  const hoverClass = hover
+    ? "[&_tbody_tr:hover_td]:bg-sunken/40 [&_tbody_tr:hover_th]:bg-sunken/40"
+    : "";
+  const frameClass = framed
+    ? "relative max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-xs"
+    : "relative max-w-full overflow-x-auto";
   return (
-    <div className="relative overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
+    <div className={frameClass}>
       <table
         {...props}
-        className={`w-full border-collapse text-left [&_tbody_tr:hover_td]:bg-sunken/40 [&_tbody_tr:hover_th]:bg-sunken/40 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0 [&_td]:border-b [&_td]:border-border [&_td]:align-top [&_th]:border-b [&_th]:border-border [&_th]:align-top [&_thead_th]:bg-sunken/70 [&_thead_th]:py-2 [&_thead_th]:text-[11px] [&_thead_th]:font-semibold [&_thead_th]:tracking-wide [&_thead_th]:whitespace-nowrap [&_thead_th]:text-ink-muted [&_thead_th]:uppercase ${densityClass} ${className ?? ""}`.trim()}
+        className={`w-full border-collapse text-left ${hoverClass} [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0 [&_td]:border-b [&_td]:border-border [&_td]:align-top [&_th]:border-b [&_th]:border-border [&_th]:align-top [&_thead_th]:bg-sunken/70 [&_thead_th]:py-2 [&_thead_th]:text-[11px] [&_thead_th]:font-semibold [&_thead_th]:tracking-wide [&_thead_th]:whitespace-nowrap [&_thead_th]:text-ink-muted [&_thead_th]:uppercase ${densityClass} ${className ?? ""}`.trim()}
       />
     </div>
   );

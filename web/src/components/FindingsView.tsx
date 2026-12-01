@@ -23,6 +23,7 @@ import { PdfCitationButton } from "@/components/ui/PdfCitationModal";
 import { DecisionStateBadge } from "@/components/ui/StatusBadge";
 import { useTriageKeyboardNav } from "@/lib/keyboard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
+import { DataTable } from "@/components/ui/ui";
 
 type TriageFilter = "all" | "undecided" | "rule" | "ai";
 
@@ -533,40 +534,30 @@ export function FindingsView({
                 <span>{t("none")}</span>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                      <th scope="col" className="px-3 py-2">
-                        {t("document")}
-                      </th>
-                      <th scope="col" className="px-3 py-2">
-                        {t("type")}
-                      </th>
-                      <th scope="col" className="px-3 py-2">
-                        {t("stage")}
-                      </th>
-                      <th scope="col" className="px-3 py-2">
-                        {t("required")}
-                      </th>
+              <DataTable density="dense" framed={false}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("document")}</th>
+                    <th scope="col">{t("type")}</th>
+                    <th scope="col">{t("stage")}</th>
+                    <th scope="col">{t("required")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {findings.missing_documents.map((d) => (
+                    <tr key={d.doc_id}>
+                      <td className="font-mono font-semibold text-ink tabular-nums">
+                        {d.doc_id}
+                      </td>
+                      <td className="text-ink">{docType(d.type)}</td>
+                      <td className="text-ink-muted">{d.stage}</td>
+                      <td>
+                        <PdfCitationButton runId={runId} cite={d.citation} compact />
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {findings.missing_documents.map((d) => (
-                      <tr key={d.doc_id} className="hover:bg-canvas/60">
-                        <td className="px-3 py-2.5 font-mono font-semibold text-ink tabular-nums">
-                          {d.doc_id}
-                        </td>
-                        <td className="px-3 py-2.5 text-ink">{docType(d.type)}</td>
-                        <td className="px-3 py-2.5 text-ink-muted">{d.stage}</td>
-                        <td className="px-3 py-2.5">
-                          <PdfCitationButton runId={runId} cite={d.citation} compact />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </DataTable>
             )}
           </section>
         </TabsContent>

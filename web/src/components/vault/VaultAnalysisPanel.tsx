@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import type { UploadJobView, VaultView } from "@/api/client";
 import { formatWhen } from "@/components/formatWhen";
 import { Alert } from "@/components/ui/Alert";
-import { Button, SectionHeading, buttonClasses } from "@/components/ui/ui";
+import { Button, DataTable, SectionHeading, buttonClasses } from "@/components/ui/ui";
 
 import {
   ID_USD_FORMATTER,
@@ -157,87 +157,79 @@ export function VaultAnalysisPanel({
       {pollLost && <Alert tone="fail" role="alert" title={t("pollLost")} />}
 
       {jobs.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colJob")}
+        <DataTable>
+          <thead>
+            <tr>
+              <th scope="col">{t("colJob")}</th>
+              <th scope="col">{t("colJobStatus")}</th>
+              <th scope="col">{t("colJobResult")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {jobs.map((job) => (
+              <tr key={job.id}>
+                <th scope="row" className="text-xs font-semibold text-ink">
+                  <div className="flex flex-col gap-0.5">
+                    <span>
+                      {job.job_kind === "vault_analysis"
+                        ? t("jobKindVault")
+                        : t("jobKindDraft", { rev: job.rev })}
+                    </span>
+                    <span className="text-[11px] font-normal text-ink-muted tabular-nums">
+                      {t("pagesCount", { count: job.pages })} · {formatWhen(when, job.at)}
+                    </span>
+                  </div>
                 </th>
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colJobStatus")}
-                </th>
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colJobResult")}
-                </th>
+                <td className="text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${JOB_TONES[job.status]}`}
+                    >
+                      <JobStatusIcon status={job.status} />
+                      <span>{t(`jobStatus.${job.status}`)}</span>
+                    </span>
+                    {job.status === "running" && (
+                      <ElapsedTimer startedAt={job.started_at} fallback={job.at} />
+                    )}
+                  </div>
+                </td>
+                <td className="text-xs">
+                  {job.status === "queued" &&
+                    mayDecide &&
+                    (!currentUserName || job.name === currentUserName) && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        disabled={cancellingId === job.id}
+                        onClick={() => onCancelJob(job.id)}
+                      >
+                        {cancellingId === job.id ? t("cancelling") : t("cancelJob")}
+                      </Button>
+                    )}
+                  {job.status === "succeeded" && job.run_id !== null && (
+                    <Link
+                      href={`/runs/${encodeURIComponent(job.run_id)}`}
+                      className={buttonClasses("primary", "sm", "no-underline")}
+                    >
+                      <span>{t("openMatrixAndFindings")}</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  )}
+                  {job.status === "failed" && (
+                    <Alert tone="fail" role="alert" title={t("jobFailedTitle")}>
+                      {job.message === "cancelled by user"
+                        ? t("jobCancelled")
+                        : job.message
+                          ? t("jobFailedDetail")
+                          : t("jobFailedFallback")}
+                    </Alert>
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {jobs.map((job) => (
-                <tr key={job.id}>
-                  <th scope="row" className="px-4 py-3 text-xs font-semibold text-ink">
-                    <div className="flex flex-col gap-0.5">
-                      <span>
-                        {job.job_kind === "vault_analysis"
-                          ? t("jobKindVault")
-                          : t("jobKindDraft", { rev: job.rev })}
-                      </span>
-                      <span className="text-[11px] font-normal text-ink-muted tabular-nums">
-                        {t("pagesCount", { count: job.pages })} · {formatWhen(when, job.at)}
-                      </span>
-                    </div>
-                  </th>
-                  <td className="px-4 py-3 text-xs">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${JOB_TONES[job.status]}`}
-                      >
-                        <JobStatusIcon status={job.status} />
-                        <span>{t(`jobStatus.${job.status}`)}</span>
-                      </span>
-                      {job.status === "running" && (
-                        <ElapsedTimer startedAt={job.started_at} fallback={job.at} />
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-xs">
-                    {job.status === "queued" &&
-                      mayDecide &&
-                      (!currentUserName || job.name === currentUserName) && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          type="button"
-                          disabled={cancellingId === job.id}
-                          onClick={() => onCancelJob(job.id)}
-                        >
-                          {cancellingId === job.id ? t("cancelling") : t("cancelJob")}
-                        </Button>
-                      )}
-                    {job.status === "succeeded" && job.run_id !== null && (
-                      <Link
-                        href={`/runs/${encodeURIComponent(job.run_id)}`}
-                        className={buttonClasses("primary", "sm", "no-underline")}
-                      >
-                        <span>{t("openMatrixAndFindings")}</span>
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    )}
-                    {job.status === "failed" && (
-                      <Alert tone="fail" role="alert" title={t("jobFailedTitle")}>
-                        {job.message === "cancelled by user"
-                          ? t("jobCancelled")
-                          : job.message
-                            ? t("jobFailedDetail")
-                            : t("jobFailedFallback")}
-                      </Alert>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </DataTable>
       )}
     </section>
   );

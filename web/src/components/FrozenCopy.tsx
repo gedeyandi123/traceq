@@ -10,6 +10,7 @@ import { formatValue } from "./MatrixTable";
 import { CopyHashButton } from "./ui/CopyHashButton";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { CoverageStatusBadge } from "./ui/StatusBadge";
+import { DataTable } from "./ui/ui";
 
 type T = ReturnType<typeof useTranslations<"protocol">>;
 type MatrixT = ReturnType<typeof useTranslations<"matrix">>;
@@ -300,31 +301,21 @@ export function FrozenCopy({
 
       {"schema_version" in copy && copy.schema_version === 2 && <DraftSection t={t} copy={copy} />}
 
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-        <table className="w-full border-collapse text-left text-xs">
-          <thead>
-            <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-              <th scope="col" className="px-3 py-2">
-                {t("requirement")}
-              </th>
-              <th scope="col" className="px-3 py-2">
-                {t("coverage")}
-              </th>
-              <th scope="col" className="px-3 py-2">
-                {t("content")}
-              </th>
-              <th scope="col" className="px-3 py-2">
-                {t("drafts")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {copy.rows.map((r) => (
-              <Row key={r.requirement} t={t} m={m} when={when} row={r} runId={runId} />
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable density="dense">
+        <thead>
+          <tr>
+            <th scope="col">{t("requirement")}</th>
+            <th scope="col">{t("coverage")}</th>
+            <th scope="col">{t("content")}</th>
+            <th scope="col">{t("drafts")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {copy.rows.map((r) => (
+            <Row key={r.requirement} t={t} m={m} when={when} row={r} runId={runId} />
+          ))}
+        </tbody>
+      </DataTable>
 
       {missed.length > 0 && (
         <section

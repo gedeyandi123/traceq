@@ -104,7 +104,7 @@ test("a data table is a table with its accessible name, density, and rows", () =
   expect(table.className).toContain("[&_tbody_tr:hover_th]:bg-sunken/40");
 
   rerender(
-    <DataTable aria-label="Run analisis" density="dense">
+    <DataTable aria-label="Run analisis" density="dense" hover={false} framed={false}>
       <thead>
         <tr>
           <th>Peralatan</th>
@@ -117,7 +117,10 @@ test("a data table is a table with its accessible name, density, and rows", () =
       </tbody>
     </DataTable>,
   );
-  expect(screen.getByRole("table", { name: "Run analisis" }).className).toContain("text-xs");
+  const denseTable = screen.getByRole("table", { name: "Run analisis" });
+  expect(denseTable.className).toContain("text-xs");
+  expect(denseTable.className).not.toContain("[&_tbody_tr:hover_td]:bg-sunken/40");
+  expect(denseTable.parentElement?.className).not.toContain("border-border");
 });
 
 test("Alert allows title-only usage without rendering an empty body div", () => {

@@ -23,7 +23,7 @@ import {
   RoundStatusBadge,
   TechnicalConclusionBadge,
 } from "@/components/ui/StatusBadge";
-import { Button, EmptyState, PageHeader, buttonClasses } from "@/components/ui/ui";
+import { Button, DataTable, EmptyState, PageHeader, buttonClasses } from "@/components/ui/ui";
 
 type FormErrorKey = "conflict" | "invalid" | "forbidden" | "unauthorized" | "failed";
 
@@ -235,31 +235,18 @@ export function EquipmentRegistryView({
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colEquipment")}
-                </th>
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colRound")}
-                </th>
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colProtocol")}
-                </th>
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colExecution")}
-                </th>
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colReport")}
-                </th>
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colRequal")}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
+        <DataTable>
+          <thead>
+            <tr>
+              <th scope="col">{t("colEquipment")}</th>
+              <th scope="col">{t("colRound")}</th>
+              <th scope="col">{t("colProtocol")}</th>
+              <th scope="col">{t("colExecution")}</th>
+              <th scope="col">{t("colReport")}</th>
+              <th scope="col">{t("colRequal")}</th>
+            </tr>
+          </thead>
+          <tbody>
               {items.map((eq) => {
                 const lr = eq.latest_run;
                 const round = eq.latest_round;
@@ -411,9 +398,8 @@ export function EquipmentRegistryView({
                   </tr>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
+          </tbody>
+        </DataTable>
       )}
 
       {/* Register Equipment Modal */}

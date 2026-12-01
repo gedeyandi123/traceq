@@ -11,6 +11,7 @@ import { MatrixDrawer } from "@/components/MatrixDrawer";
 import { formatValue, RequiredObservedUnit } from "@/components/RequiredObservedUnit";
 import { useRunShell } from "@/components/RunShellContext";
 import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
+import { DataTable } from "@/components/ui/ui";
 import { useTriageKeyboardNav } from "@/lib/keyboard";
 
 export { formatValue };
@@ -432,25 +433,24 @@ export function MatrixTable({
           </button>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-          <table className="w-full min-w-[640px] border-collapse text-left text-xs leading-5">
-            <thead>
-              <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                <th scope="col" className="w-[33%] px-3 py-2">
-                  {t("requirement")}
-                </th>
-                <th scope="col" className="w-[35%] px-3 py-2">
-                  {t("disyaratkan")} / {t("teramati")}
-                </th>
-                <th scope="col" className="w-[16%] px-3 py-2">
-                  {t("coverage")}
-                </th>
-                <th scope="col" className="w-[16%] px-3 py-2">
-                  {td("column")}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
+        <DataTable density="dense" hover={false} className="min-w-[640px] leading-5">
+          <thead>
+            <tr>
+              <th scope="col" className="w-[33%]">
+                {t("requirement")}
+              </th>
+              <th scope="col" className="w-[35%]">
+                {t("disyaratkan")} / {t("teramati")}
+              </th>
+              <th scope="col" className="w-[16%]">
+                {t("coverage")}
+              </th>
+              <th scope="col" className="w-[16%]">
+                {td("column")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
               {filteredRows.map((row) => {
                 const proposal = byRequirement.get(row.id);
                 const proposed: CoverageBadgeKey = row.coverage ?? "none";
@@ -545,9 +545,8 @@ export function MatrixTable({
                   </tr>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
+          </tbody>
+        </DataTable>
       )}
 
       {/* Preserved matrix.not_read panel */}

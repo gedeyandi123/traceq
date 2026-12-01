@@ -27,7 +27,7 @@ import {
   TechnicalConclusionBadge,
   VerdictBadge,
 } from "@/components/ui/StatusBadge";
-import { Button, EmptyState, SectionHeading } from "@/components/ui/ui";
+import { Button, DataTable, EmptyState, SectionHeading } from "@/components/ui/ui";
 import { WitnessBadge } from "@/components/ui/WitnessBadge";
 import { formatExactNumber } from "@/lib/formatNumber";
 import type { ApproveReportActionState, ReportError } from "@/report/actions";
@@ -425,31 +425,20 @@ export function QualificationReportWorkbench({
         {report.exports.length === 0 ? (
           <EmptyState title={t("exportsEmptyTitle")}>{t("exportsEmpty")}</EmptyState>
         ) : (
-          <div className="max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                  <th scope="col" className="px-3 py-2">
-                    {t("colRevision")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("colConclusion")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("colIssuer")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("colRequalDate")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("colHashes")}
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-right">
-                    {t("colDownload")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+          <DataTable density="dense">
+            <thead>
+              <tr>
+                <th scope="col">{t("colRevision")}</th>
+                <th scope="col">{t("colConclusion")}</th>
+                <th scope="col">{t("colIssuer")}</th>
+                <th scope="col">{t("colRequalDate")}</th>
+                <th scope="col">{t("colHashes")}</th>
+                <th scope="col" className="text-right">
+                  {t("colDownload")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
                 {report.exports.map((exp) => (
                   <tr key={exp.id} className="hover:bg-sunken/40">
                     <th scope="row" className="px-3 py-2.5 font-mono font-semibold text-ink tabular-nums">
@@ -519,9 +508,8 @@ export function QualificationReportWorkbench({
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
+            </tbody>
+          </DataTable>
         )}
       </section>
 
@@ -533,37 +521,21 @@ export function QualificationReportWorkbench({
             title={t("stepsTitle")}
             count={testStepRows.length}
           />
-          <div className="max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-            <table
-              aria-labelledby="report-steps-heading"
-              className="w-full border-collapse text-left text-xs"
-            >
-              <thead>
-                <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                  <th scope="col" className="px-3 py-2">
-                    {execT("colRequirement")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("colStageWitness")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {execT("colAcceptance")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("colObservedValue")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("colAttempts")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {execT("colResult")}
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-right">
-                    <span className="sr-only">{t("colDetail")}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+          <DataTable density="dense" aria-labelledby="report-steps-heading">
+            <thead>
+              <tr>
+                <th scope="col">{execT("colRequirement")}</th>
+                <th scope="col">{t("colStageWitness")}</th>
+                <th scope="col">{execT("colAcceptance")}</th>
+                <th scope="col">{t("colObservedValue")}</th>
+                <th scope="col">{t("colAttempts")}</th>
+                <th scope="col">{execT("colResult")}</th>
+                <th scope="col" className="text-right">
+                  <span className="sr-only">{t("colDetail")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
                 {testStepRows.map((row) => {
                   const lastAttempt = row.attempts.at(-1);
                   const latest = lastAttempt
@@ -760,9 +732,8 @@ export function QualificationReportWorkbench({
                     </Fragment>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+            </tbody>
+          </DataTable>
         </section>
       )}
 
