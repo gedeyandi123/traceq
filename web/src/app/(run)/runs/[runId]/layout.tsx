@@ -117,7 +117,10 @@ export default async function RunWorkspaceLayout({
   const executionData =
     protocolStatus === "approved" && executionRes.kind === "ok" ? executionRes.data : null;
   const openDeviations = executionData
-    ? executionData.deviations.filter((d) => d.status !== "closed").length
+    ? executionData.deviations.filter((d) => d.status === "open").length
+    : undefined;
+  const submittedDeviations = executionData
+    ? executionData.deviations.filter((d) => d.status === "submitted").length
     : undefined;
 
   const badges: RunSidebarBadges = {
@@ -134,6 +137,7 @@ export default async function RunWorkspaceLayout({
       : {}),
     executionStatus: executionData?.status ?? null,
     openDeviations,
+    submittedDeviations,
     roundBadge: currentRound
       ? { roundNumber: currentRound.round_number, status: currentRound.status }
       : null,

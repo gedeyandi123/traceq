@@ -219,11 +219,15 @@ export function EquipmentVaultView({
   mayDecide,
   demoPreset = null,
   currentUserName = null,
+  runCount = 0,
+  latestRunId = null,
 }: {
   initial: VaultView;
   mayDecide: boolean;
   demoPreset?: DemoPresetsView | null;
   currentUserName?: string | null;
+  runCount?: number;
+  latestRunId?: string | null;
 }) {
   const t = useTranslations("vault");
   const when = useTranslations("decisions");
@@ -657,6 +661,25 @@ export function EquipmentVaultView({
       {vault.protocol_locked && (
         <Alert tone="warn" title={t("protocolLockedTitle")}>
           {t("protocolLockedBody")}
+        </Alert>
+      )}
+
+      {vault.documents.length === 0 && runCount > 0 && (
+        <Alert tone="info" title={t("corpusProvenanceTitle")}>
+          <div className="space-y-2">
+            <p className="m-0">{t("corpusProvenanceBody", { count: runCount })}</p>
+            {latestRunId && (
+              <div>
+                <Link
+                  href={`/runs/${encodeURIComponent(latestRunId)}/rounds?tab=documents`}
+                  className={buttonClasses("secondary", "sm", "no-underline")}
+                >
+                  <span>{t("corpusProvenanceCta")}</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+            )}
+          </div>
         </Alert>
       )}
 

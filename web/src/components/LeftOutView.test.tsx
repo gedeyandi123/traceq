@@ -67,3 +67,14 @@ test("says the check did not run for a run without the completeness artefact", (
   expect(check.getByText(/tidak dijalankan/)).toBeDefined();
   expect(screen.getByText("URS-TP201 p2")).toBeDefined();
 });
+
+test("uses muted surface tokens instead of opacity-65 on zero-count summary cards (UX-12)", () => {
+  show(null, []);
+  const summaryList = screen.getByRole("list", { name: messages.leftOut.summaryTitle });
+  const cards = within(summaryList).getAllByRole("link");
+  expect(cards.length).toBeGreaterThan(0);
+  for (const card of cards) {
+    expect(card.className).not.toContain("opacity-65");
+    expect(card.className).toContain("bg-sunken");
+  }
+});

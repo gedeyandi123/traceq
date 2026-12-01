@@ -155,3 +155,43 @@ test("mobile drawer exposes TraceQ home link and explicit exit links to / and /r
   const runsLink = within(dialog).getByRole("link", { name: messages.runHeader.runHistory });
   expect(runsLink.getAttribute("href")).toBe("/runs");
 });
+
+test("separates open (fail crimson) vs submitted (info sky) deviation indicators in sidebar (DATA-04)", () => {
+  const nav = renderSidebar(false, {
+    executionStatus: "in_progress",
+    openDeviations: 1,
+    submittedDeviations: 2,
+  });
+
+  const openPill = nav.getByLabelText("1 deviasi terbuka");
+  expect(openPill.className).toContain("bg-fail-soft");
+  expect(openPill.className).toContain("text-fail");
+
+  const submittedPill = nav.getByLabelText("2 deviasi diajukan");
+  expect(submittedPill.className).toContain("bg-info-soft");
+  expect(submittedPill.className).toContain("text-info");
+});
+
+test("enables tooltips when autoCollapsedForDrawer is true even when collapsed is false (UX-03)", () => {
+  render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <TooltipProvider>
+        <RunSidebar
+          run={run}
+          badges={{ matrix: 2 }}
+          protocolStatus={null}
+          collapsed={false}
+          autoCollapsedForDrawer={true}
+          onToggleCollapse={() => {}}
+          mobileOpen={false}
+          onMobileOpenChange={() => {}}
+        />
+      </TooltipProvider>
+    </NextIntlClientProvider>,
+  );
+
+  const nav = within(screen.getByRole("navigation", { name: "Layar run" }));
+  const matrixLink = nav.getByRole("link", { name: /Matriks & triase/ });
+  // Radix TooltipTrigger attaches data-state="closed" when wrapped in <Tooltip>
+  expect(matrixLink.getAttribute("data-state")).toBe("closed");
+});

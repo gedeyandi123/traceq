@@ -43,23 +43,26 @@ export function RunContextBar({
     nextAction = {
       href: `${base}/findings`,
       label: t("toFindings"),
-      ready: (badges?.matrix ?? 0) === 0,
+      ready: badges !== undefined && badges.matrix === 0,
     };
   } else if (segment === "findings") {
+    const findingsReady = badges !== undefined && badges.findings === 0;
     nextAction = pkg
-      ? { href: `${base}/draft`, label: t("toDraft"), ready: (badges?.findings ?? 0) === 0 }
-      : { href: `${base}/rounds`, label: t("toRounds"), ready: (badges?.findings ?? 0) === 0 };
+      ? { href: `${base}/draft`, label: t("toDraft"), ready: findingsReady }
+      : badges?.roundBadge
+        ? { href: `${base}/rounds`, label: t("toRounds"), ready: findingsReady }
+        : { href: `${base}/protocol`, label: t("toProtocol"), ready: findingsReady };
   } else if (segment === "draft") {
     nextAction = {
       href: `${base}/rounds`,
       label: t("toRounds"),
-      ready: (badges?.draft ?? 0) === 0,
+      ready: badges !== undefined && badges.draft === 0,
     };
   } else if (segment === "rounds") {
     nextAction = {
       href: `${base}/protocol`,
       label: t("toProtocol"),
-      ready: badges?.roundBadge?.status === "ready_for_protocol",
+      ready: badges !== undefined && badges.roundBadge?.status === "ready_for_protocol",
     };
   } else if (segment === "protocol" && protocolStatus === "approved") {
     nextAction = { href: `${base}/execution`, label: t("toExecution"), ready: true };
@@ -83,16 +86,7 @@ export function RunContextBar({
 
         <nav aria-label={t("breadcrumb")} className="flex min-w-0 items-center gap-1.5 text-xs">
           <Link
-            href="/runs"
-            className="hidden whitespace-nowrap text-ink-muted no-underline hover:text-ink 2xl:inline"
-          >
-            {t("back")}
-          </Link>
-          <span aria-hidden="true" className="hidden whitespace-nowrap text-ink-muted 2xl:inline">
-            /
-          </span>
-          <Link
-            href="/equipment"
+            href="/"
             className="hidden whitespace-nowrap text-ink-muted no-underline hover:text-ink md:inline"
           >
             {t("equipmentRegistry")}

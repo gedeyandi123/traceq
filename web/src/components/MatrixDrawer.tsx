@@ -5,7 +5,9 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
+  MapPin,
   Sparkles,
+  Truck,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
@@ -409,6 +411,36 @@ export function MatrixDrawer({
             </span>
           </div>
           <p className="m-0 text-xs leading-relaxed text-ink">{row.reason}</p>
+
+          {(row.site_only === true || row.transport_sensitive === true) && (
+            <div
+              aria-label={tm("gmpFlags.heading")}
+              className="space-y-1.5 border-t border-border pt-2.5"
+            >
+              {row.site_only === true && (
+                <div className="flex items-start gap-2 rounded-md border border-info-edge bg-info-soft px-2.5 py-2 text-xs text-info">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">{tm("gmpFlags.siteOnly")}</div>
+                    <p className="m-0 text-[11px] leading-snug text-ink">
+                      {tm("gmpFlags.siteOnlyNote")}
+                    </p>
+                  </div>
+                </div>
+              )}
+              {row.transport_sensitive === true && (
+                <div className="flex items-start gap-2 rounded-md border border-warn-edge bg-warn-soft px-2.5 py-2 text-xs text-warn">
+                  <Truck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">{tm("gmpFlags.transportSensitive")}</div>
+                    <p className="m-0 text-[11px] leading-snug text-ink">
+                      {tm("gmpFlags.transportSensitiveNote")}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Required vs Observed comparison */}

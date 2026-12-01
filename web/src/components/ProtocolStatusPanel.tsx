@@ -30,6 +30,7 @@ export function StartForm({
   again,
   hasDraft = false,
   centered = false,
+  headingLevel = "h3",
 }: {
   t: T;
   runId: string;
@@ -38,9 +39,11 @@ export function StartForm({
   /** The run read a Protocol Draft: the Protocol may start from it instead. */
   hasDraft?: boolean;
   centered?: boolean;
+  headingLevel?: "h2" | "h3";
 }) {
   if (action === null) return null;
   const draftHref = `/runs/${encodeURIComponent(runId)}/draft`;
+  const Heading = headingLevel;
   return (
     <div
       className={`grid gap-3 ${hasDraft ? "md:grid-cols-2" : "md:grid-cols-2"} ${centered ? "mx-auto max-w-3xl text-left" : ""}`.trim()}
@@ -53,10 +56,9 @@ export function StartForm({
           <input type="hidden" name="run_id" value={runId} />
           <input type="hidden" name="from_draft" value="true" />
           <div className="space-y-1.5">
-            <h3 className="m-0 text-xs font-bold text-ink">{t("startPaths.hybridTitle")}</h3>
+            <Heading className="m-0 text-xs font-bold text-ink">{t("startPaths.hybridTitle")}</Heading>
             <p className="m-0 text-xs text-ink-muted">{t("startPaths.hybridDesc")}</p>
             <DraftLabels t={t} />
-            <p className="m-0 text-[11px] text-ink-muted">{t("draftFlow.startNote")}</p>
           </div>
           <div>
             <SubmitButton variant="primary">{t("draftFlow.start")}</SubmitButton>
@@ -65,7 +67,7 @@ export function StartForm({
       ) : (
         <div className="flex flex-col justify-between gap-2 rounded-lg border border-dashed border-border-strong bg-sunken/60 p-3.5">
           <div className="space-y-1">
-            <h3 className="m-0 text-xs font-bold text-ink">{t("startPaths.hybridTitle")}</h3>
+            <Heading className="m-0 text-xs font-bold text-ink">{t("startPaths.hybridTitle")}</Heading>
             <p className="m-0 text-xs text-ink-muted">{t("startPaths.noDraftHint")}</p>
           </div>
           <div>
@@ -86,7 +88,7 @@ export function StartForm({
       >
         <input type="hidden" name="run_id" value={runId} />
         <div className="space-y-1">
-          <h3 className="m-0 text-xs font-bold text-ink">{t("startPaths.matrixTitle")}</h3>
+          <Heading className="m-0 text-xs font-bold text-ink">{t("startPaths.matrixTitle")}</Heading>
           <p className="m-0 text-xs text-ink-muted">{t("startPaths.matrixDesc")}</p>
         </div>
         <div>

@@ -347,4 +347,44 @@ describe("RoundsWorkbench", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
   });
+
+  it("renders neutral Diff Lintas-Ronde heading without (vs R0) on Round 1 and supports initialTab=documents (DATA-07, P1-1)", () => {
+    const round1Only = {
+      ...sampleRounds,
+      rounds: [sampleRounds.rounds[0]!],
+      current_round_id: sampleRounds.rounds[0]!.id,
+      diff: null,
+    };
+
+    const { unmount } = render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="Asia/Jakarta">
+        <RoundsWorkbench
+          runId="r-tp201"
+          data={round1Only}
+          session={deciderSession}
+          closeRoundAction={vi.fn(async () => ({ ok: true }))}
+          exportReportAction={vi.fn(async () => ({ ok: true }))}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    const diffHeading = screen.getByRole("heading", { level: 2, name: "Diff Lintas-Ronde" });
+    expect(diffHeading.textContent).toBe("Diff Lintas-Ronde");
+    expect(screen.queryByText(/vs R0/)).toBeNull();
+    unmount();
+
+    render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="Asia/Jakarta">
+        <RoundsWorkbench
+          runId="r-tp201"
+          data={round1Only}
+          session={deciderSession}
+          closeRoundAction={vi.fn(async () => ({ ok: true }))}
+          exportReportAction={vi.fn(async () => ({ ok: true }))}
+          initialTab="documents"
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText("Versi Dokumen Peralatan")).toBeDefined();
+  });
 });

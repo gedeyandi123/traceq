@@ -1123,7 +1123,7 @@ test("excludes witness_required: false rows from awaitingWitness filter and draw
   expect(within(dialog).queryByText("Belum dikonfirmasi Saksi.")).toBeNull();
 });
 
-test("Deviasi tab crimson badge shows only openDeviationsCount, excluding closed deviations (DATA-04)", () => {
+test("Deviasi tab distinguishes open (fail crimson) vs submitted (info sky) counts and excludes closed (DATA-04)", () => {
   const ex = executionFixture();
   ex.deviations = [
     {
@@ -1160,10 +1160,49 @@ test("Deviasi tab crimson badge shows only openDeviationsCount, excluding closed
       investigations: [],
       closure_note: "Selesai.",
     },
+    {
+      id: 12,
+      at: "2026-11-24T10:25:00Z",
+      deviation_number: 3,
+      requirement: "URS-TP201-002",
+      attempt_id: 3,
+      cause: "failed",
+      status: "submitted",
+      deviation_class: "major",
+      description: "Menunggu penutupan Approver.",
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu Kartika Sari",
+      events: [],
+      investigations: [],
+      closure_note: null,
+    },
+    {
+      id: 13,
+      at: "2026-11-24T10:26:00Z",
+      deviation_number: 4,
+      requirement: "URS-TP201-002",
+      attempt_id: 4,
+      cause: "failed",
+      status: "submitted",
+      deviation_class: "minor",
+      description: "Menunggu penutupan Approver kedua.",
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu Kartika Sari",
+      events: [],
+      investigations: [],
+      closure_note: null,
+    },
   ];
 
   renderExecution(ex, approved, false);
   const devTab = screen.getByRole("tab", { name: /Deviasi/ });
-  expect(devTab.textContent).toContain("1");
-  expect(devTab.textContent).not.toContain("2");
+  const openBadge = within(devTab).getByLabelText("1 deviasi terbuka");
+  expect(openBadge.className).toContain("bg-fail-soft");
+  expect(openBadge.className).toContain("text-fail");
+
+  const submittedBadge = within(devTab).getByLabelText("2 deviasi diajukan");
+  expect(submittedBadge.className).toContain("bg-info-soft");
+  expect(submittedBadge.className).toContain("text-info");
 });

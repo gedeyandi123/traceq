@@ -10,7 +10,7 @@ import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
 import { EmptyState, PageHeader, buttonClasses } from "@/components/ui/ui";
 import { pickClientMessages, ROOT_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { LOCALE } from "@/i18n/request";
-import { fetchDemoPresets, fetchEquipmentVault } from "@/runs/fetchers";
+import { fetchDemoPresets, fetchEquipmentList, fetchEquipmentVault } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
 
@@ -53,10 +53,17 @@ export default async function EquipmentDocumentsPage({
     );
   }
 
-  const [res, demoPreset] = await Promise.all([
+  const [res, demoPreset, equipmentListRes] = await Promise.all([
     fetchEquipmentVault(equipment),
     fetchDemoPresets(),
+    fetchEquipmentList(),
   ]);
+  const equipmentSummary =
+    equipmentListRes.kind === "ok"
+      ? equipmentListRes.data.find(
+          (item) => item.equipment.toLowerCase() === equipment.toLowerCase(),
+        )
+      : undefined;
   const clientMessages = pickClientMessages(allMessages, [
     ...ROOT_CLIENT_NAMESPACES,
     "vault",
@@ -103,6 +110,8 @@ export default async function EquipmentDocumentsPage({
             mayDecide={session.mayDecide}
             demoPreset={demoPreset}
             currentUserName={session.name}
+            runCount={equipmentSummary?.run_count ?? 0}
+            latestRunId={equipmentSummary?.latest_run?.run_id ?? null}
           />
         </NextIntlClientProvider>
       )}

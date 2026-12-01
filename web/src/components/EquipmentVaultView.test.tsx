@@ -306,4 +306,30 @@ describe("EquipmentVaultView", () => {
     expect(postUrls.length).toBe(3); // A, B, then only B on retry
     expect(postUrls[2]).toContain("doc_id=B");
   });
+
+  test("shows corpus provenance Alert with 1-click link to Versi Dokumen when vault is empty and run_count > 0 (P1-1)", () => {
+    const { unmount } = render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+        <EquipmentVaultView
+          initial={makeVault({ documents: [] })}
+          mayDecide
+          runCount={2}
+          latestRunId="r7-tp201"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText(/Dokumen run berasal dari impor korpus/i)).toBeDefined();
+    const link = screen.getByRole("link", { name: /Versi Dokumen/i });
+    expect(link.getAttribute("href")).toBe("/runs/r7-tp201/rounds?tab=documents");
+    unmount();
+
+    // Not shown when runCount is 0
+    render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+        <EquipmentVaultView initial={makeVault({ documents: [] })} mayDecide runCount={0} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByText(/Dokumen run berasal dari impor korpus/i)).toBeNull();
+  });
 });

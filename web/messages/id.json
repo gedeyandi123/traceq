@@ -27,6 +27,7 @@
     "resetFilter": "Atur ulang filter",
     "undecidedCount": "{count} belum diputuskan",
     "openDeviationsCount": "{count} deviasi terbuka",
+    "submittedDeviationsCount": "{count} deviasi diajukan",
     "nonPdfNotice": "Berkas ini bukan PDF dan tidak dapat dipratinjau langsung di dalam modal.",
     "mobilePdfNotice": "Pratinjau PDF inline tersedia di layar desktop. Buka dokumen di tab baru untuk membacanya.",
     "switchPersona": "Ganti persona",
@@ -306,6 +307,15 @@
     "inspectRow": "Periksa",
     "notReadJump": "{count} dokumen tidak terbaca",
     "advisoryNote": "Saran AI (hanya penasihat)",
+    "gmpFlags": {
+      "heading": "Atribut GMP",
+      "siteOnly": "Khusus di Lokasi",
+      "siteOnlyShort": "Khusus Lokasi",
+      "siteOnlyNote": "Hanya dapat diverifikasi setelah pemasangan di lokasi (SAT/IQ/OQ); bukti FAT vendor saja tidak cukup untuk status Dicakup vendor.",
+      "transportSensitive": "Sensitif Transportasi",
+      "transportSensitiveShort": "Sensitif Transportasi",
+      "transportSensitiveNote": "Sensitif terhadap pengiriman dan instalasi; bukti FAT vendor saja tidak cukup untuk status Dicakup vendor dan perlu verifikasi ulang di lokasi."
+    },
     "filterBlockers": {
       "all": "Semua",
       "conflict": "Konflik",
@@ -652,10 +662,10 @@
     "intro": "Protokol Kualifikasi (IQ/OQ) peralatan ini yang disusun di TraceQ dari keputusan manusia atas run ini: satu baris per persyaratan. Bukan draf protokol lokasi yang ditinjau di layar Pra-Tinjauan Draf.",
     "approval": {
       "approve": "Setujui protokol",
-      "return": "Kembalikan ke Draft",
+      "return": "Kembalikan ke Sedang Disusun",
       "returnReason": "Alasan pengembalian",
-      "returnModalTitle": "Kembalikan protokol ke Draft?",
-      "returnModalDesc": "Protokol akan kembali ke status Draft agar Penyusun dapat memperbaikinya."
+      "returnModalTitle": "Kembalikan protokol ke Sedang Disusun?",
+      "returnModalDesc": "Protokol akan kembali ke status Sedang Disusun agar Penyusun dapat memperbaikinya."
     },
     "cancel": "Batal",
     "withdrawModalTitle": "Tarik protokol?",
@@ -681,7 +691,7 @@
     "limits": {
       "oneStep": "Satu langkah uji per persyaratan.",
       "combined": "IQ dan OQ digabung dalam satu protokol.",
-      "noPrint": "Protokol berstatus Draft atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
+      "noPrint": "Protokol berstatus Sedang Disusun atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
       "notSignature": "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007).",
       "noNewVersion": "Protokol ini telah disetujui. Versi baru setelah persetujuan belum tersedia."
     },
@@ -694,7 +704,7 @@
     "sourceBadgeMatrix": "Sumber: Disusun dari Matriks",
     "startPaths": {
       "hybridTitle": "Dari Draf Eksternal yang Ditinjau (Hibrida)",
-      "hybridDesc": "1 baris = 1 sumber: langkah uji yang dicakup draf PDF memakai draf eksternal; persyaratan lainnya (misalnya IQ) memakai rancangan TraceQ / tulis manual.",
+      "hybridDesc": "1 baris = 1 sumber: langkah uji yang dicakup draf PDF memakai draf eksternal; persyaratan lainnya (misalnya IQ) memakai rancangan TraceQ / tulis manual. Protokol terpaku pada revisi draf yang dibaca.",
       "matrixTitle": "Susun Baru dari Matriks",
       "matrixDesc": "Susun semua baris protokol dari keputusan matriks cakupan dan rancangan TraceQ atau tulis manual.",
       "noDraftHint": "Punya PDF draf protokol dari tim/vendor?",
@@ -725,7 +735,7 @@
       "started": "Dimulai oleh {name}, {when}",
       "submitted": "Diajukan oleh {name}, {when}",
       "approved": "Disetujui oleh {name}, {when}",
-      "returned": "Dikembalikan ke Draft oleh {name}, {when}",
+      "returned": "Dikembalikan ke Sedang Disusun oleh {name}, {when}",
       "withdrawn": "Ditarik oleh {name}, {when}"
     },
     "startedFrom": "Dimulai dari run {run}",
@@ -733,8 +743,8 @@
     "withdrawReason": "Alasan penarikan",
     "withdrawnNote": "Protokol ini ditarik. Protokol baru untuk peralatan ini dapat dimulai.",
     "rows": "Baris protokol",
-    "rowsNote": "Dihitung dari keputusan saat ini selama protokol berstatus Draft. Baris referensi vendor tidak diuji ulang di lokasi.",
-    "notDraftRows": "Baris hanya dihitung selama protokol berstatus Draft.",
+    "rowsNote": "Dihitung dari keputusan saat ini selama protokol berstatus Sedang Disusun. Baris referensi vendor tidak diuji ulang di lokasi.",
+    "notDraftRows": "Baris hanya dihitung selama protokol berstatus Sedang Disusun.",
     "summary": "{rows} baris: {blocking} masih memblokir, {vendor} referensi vendor, {testStep} baris langkah uji",
     "requirement": "Persyaratan",
     "coverage": "Cakupan (keputusan manusia)",
@@ -794,7 +804,7 @@
       },
       "earlier": "Salinan yang diajukan sebelumnya",
       "earlierItem": "Diajukan {when}, hash",
-      "returnedBy": "Dikembalikan ke Draft oleh {name}, {when}"
+      "returnedBy": "Dikembalikan ke Sedang Disusun oleh {name}, {when}"
     },
     "coverageUndecided": "Belum diputuskan",
     "coverageChanged": "Berubah sejak diputuskan",
@@ -815,11 +825,11 @@
       "startNote": "Baris yang dicakup draf memakai langkah uji draf; sisanya (misalnya IQ) memakai rancangan TraceQ. Protokol terpaku pada revisi draf yang dibaca.",
       "errors": {
         "map": {
-          "conflict": "Pemetaan ditolak: langkah ini sudah dipetakan, atau protokol bukan lagi Draft. Muat ulang halaman dan periksa lagi.",
+          "conflict": "Pemetaan ditolak: langkah ini sudah dipetakan, atau protokol bukan lagi Sedang Disusun. Muat ulang halaman dan periksa lagi.",
           "refused": "Pemetaan ditolak: pilih tepat satu persyaratan yang ada di protokol ini."
         },
         "reason": {
-          "conflict": "Alasan tidak dapat dicatat: temuan atau protokol sudah berubah (bukan lagi Draft). Muat ulang halaman dan periksa lagi.",
+          "conflict": "Alasan tidak dapat dicatat: temuan atau protokol sudah berubah (bukan lagi Sedang Disusun). Muat ulang halaman dan periksa lagi.",
           "refused": "Alasan tidak dicatat: alasan wajib diisi dan tidak boleh kosong."
         }
       },
@@ -893,13 +903,13 @@
     "unavailable": "Protokol tidak dapat dimuat",
     "unavailableBody": "API tidak menerima token atau tidak memiliki basis data. Masuk lagi, atau jalankan API dengan penerbit dan basis data.",
     "errors": {
-      "conflict": "Ditolak API: protokol lain untuk peralatan ini masih terbuka atau sudah disetujui, protokol ini bukan lagi Draft, baris ini sudah memiliki langkah uji lain, run ini diimpor sebelum langkah uji rancangan menjadi usulan, masih ada yang memblokir pengajuan, isi protokol sudah diubah sejak halaman ini dimuat (muat ulang dan periksa lagi sebelum mengajukan), atau persetujuan ditolak: Anda Penyusun atau penulis isi salinan, atau salinan yang dibaca bukan lagi pengajuan saat ini.",
+      "conflict": "Ditolak API: protokol lain untuk peralatan ini masih terbuka atau sudah disetujui, protokol ini bukan lagi Sedang Disusun, baris ini sudah memiliki langkah uji lain, run ini diimpor sebelum langkah uji rancangan menjadi usulan, masih ada yang memblokir pengajuan, isi protokol sudah diubah sejak halaman ini dimuat (muat ulang dan periksa lagi sebelum mengajukan), atau persetujuan ditolak: Anda Penyusun atau penulis isi salinan, atau salinan yang dibaca bukan lagi pengajuan saat ini.",
       "refused": "Ditolak API: alasan atau justifikasi wajib diisi, atau isi langkah uji tidak lengkap.",
       "forbidden": "Ditolak API: identitas ini tidak memiliki peran yang diperlukan (memutuskan, atau menyetujui).",
       "unauthorized": "Ditolak API: token tidak diterima. Masuk lagi.",
       "reauth_required": "Autentikasi ulang diperlukan untuk tanda tangan elektronik. Silakan masuk ulang.",
       "failed": "Tidak tersimpan. Coba lagi.",
-      "pinned_behind": "Tidak ditandatangani: protokol ini terpaku pada revisi draf yang lebih lama dari revisi terbaru, dan protokol tidak mengikuti revisi baru. Jika masih Draft, tarik protokol ini; jika sudah diajukan, kembalikan ke Draft dulu, lalu tarik. Setelah itu mulai protokol baru dari revisi terbaru.",
+      "pinned_behind": "Tidak ditandatangani: protokol ini terpaku pada revisi draf yang lebih lama dari revisi terbaru, dan protokol tidak mengikuti revisi baru. Jika masih Sedang Disusun, tarik protokol ini; jika sudah diajukan, kembalikan ke Sedang Disusun dulu, lalu tarik. Setelah itu mulai protokol baru dari revisi terbaru.",
       "uploader_approves": "Tidak disetujui: Anda yang mengunggah atau mendaftarkan dokumen acuan atau revisi draf protokol yang menjadi dasar protokol ini, dan orang itu tidak boleh menyetujuinya. Minta Penyetuju lain yang tidak ikut menyusun protokol ini untuk menyetujui.",
       "stale_draft": "Tidak ditandatangani: revisi draf yang lebih baru masuk sejak halaman ini dibaca. Muat ulang halaman, baca temuan dan salinan terbaru, lalu coba lagi.",
       "stale_reference_run": "Tidak ditandatangani: Equipment ini memiliki analisis run yang lebih baru atau pekerjaan analisis yang masih berjalan. Buka run terbaru atau tunggu analisis selesai sebelum mengajukan atau menyetujui protokol.",
@@ -1280,6 +1290,7 @@
       "closeButton": "Tutup ronde",
       "readOnlyNote": "Hanya peran pemutus (qualification-decider) yang dapat menutup ronde terbuka.",
       "diffHeading": "Diff Lintas-Ronde (vs R{prevNumber})",
+      "diffHeadingNeutral": "Diff Lintas-Ronde",
       "diffSingleRound": "Ronde pertama (R1) — belum ada ronde sebelumnya untuk dibandingkan.",
       "diffDocsTitle": "Perubahan Dokumen",
       "diffDocsAdded": "Ditambahkan",
@@ -1626,7 +1637,10 @@
     "cloudTitle": "Hanya data sintetis",
     "cloudNotice": "Mode Cloud mengirim teks dokumen ke penyedia model eksternal. Hanya data sintetis yang boleh diunggah (ADR 0001); jangan unggah dokumen pabrik yang sebenarnya.",
     "protocolLockedTitle": "Protokol terkunci",
-    "protocolLockedBody": "Equipment ini memiliki protokol berstatus Diajukan atau Disetujui, sehingga analisis baru dikunci sementara hingga protokol dikembalikan ke Draft.",
+    "protocolLockedBody": "Equipment ini memiliki protokol berstatus Diajukan atau Disetujui, sehingga analisis baru dikunci sementara hingga protokol dikembalikan ke Sedang Disusun.",
+    "corpusProvenanceTitle": "Dokumen run berasal dari impor korpus",
+    "corpusProvenanceBody": "Equipment ini sudah memiliki {count} run yang dokumennya berasal dari impor korpus (lihat Versi Dokumen), sedangkan Vault ini menyimpan dokumen acuan yang diunggah langsung dari browser.",
+    "corpusProvenanceCta": "Buka Versi Dokumen (run terbaru)",
     "demoPresetTitle": "Paket contoh sintetis tersedia ({equipment})",
     "demoPresetDesc": "Muat {count} dokumen acuan sintetis beserta revisinya ke Vault untuk meninjau struktur dokumen sebelum menjalankan analisis.",
     "loadPresetCta": "Muat paket contoh sintetis ({equipment})",

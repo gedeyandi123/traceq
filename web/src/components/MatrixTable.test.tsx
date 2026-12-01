@@ -319,3 +319,48 @@ test("J/K shortcuts do nothing while a modal dialog is open (#349)", () => {
   expect(openDialogCount()).toBe(1);
   expect(document.activeElement).toBe(button);
 });
+
+test("renders site_only and transport_sensitive GMP flags in MatrixTable and MatrixDrawer (DATA-05) and avoids opacity-55 on 0-count chips (UX-12)", async () => {
+  const baseMatrix = fixture as Matrix;
+  const flaggedMatrix: Matrix = {
+    ...baseMatrix,
+    requirements: baseMatrix.requirements.map((row, idx) =>
+      idx === 0 ? { ...row, site_only: true, transport_sensitive: true } : row,
+    ),
+  };
+
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <RunShellProvider>
+        <MatrixTable
+          matrix={flaggedMatrix}
+          runId={RUN_ID}
+          decisions={{ access: { mode: "readOnly", why: "signedOut" } }}
+        />
+      </RunShellProvider>
+    </NextIntlClientProvider>,
+  );
+
+  // UX-12: 0-count summary chip must not use opacity-55
+  const summaryList = screen.getByRole("list", { name: messages.matrix.summaryTitle });
+  const summaryButtons = within(summaryList).getAllByRole("button");
+  const zeroButtons = summaryButtons.filter((b) => b.textContent?.startsWith("0"));
+  expect(zeroButtons.length).toBeGreaterThan(0);
+  for (const btn of zeroButtons) {
+    expect(btn.className).not.toContain("opacity-55");
+    expect(btn.className).toContain("bg-sunken");
+  }
+
+  // DATA-05: compact tags in table row
+  const firstRowId = flaggedMatrix.requirements[0]!.id;
+  const rowEl = screen.getByTestId(firstRowId);
+  expect(within(rowEl).getByText("Khusus Lokasi")).toBeDefined();
+  expect(within(rowEl).getByText("Sensitif Transportasi")).toBeDefined();
+
+  // DATA-05: full GMP flags + explanation in MatrixDrawer
+  fireEvent.click(within(rowEl).getByRole("button", { name: firstRowId }));
+  const dialog = await screen.findByRole("dialog", { name: firstRowId });
+  expect(within(dialog).getByText("Khusus di Lokasi")).toBeDefined();
+  expect(within(dialog).getByText("Sensitif Transportasi")).toBeDefined();
+  expect(within(dialog).getAllByText(/bukti FAT vendor saja tidak cukup/i)).toHaveLength(2);
+});

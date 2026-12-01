@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, AlertTriangle, ArrowRight, PlayCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRight, PlayCircle, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
@@ -180,6 +180,7 @@ export function ExecutionViewPanel({
 }) {
   const t = useTranslations("execution");
   const when = useTranslations("decisions");
+  const ui = useTranslations("ui");
   const { setDrawerOpen } = useRunShell();
 
   const [state, formAction] = useActionState(
@@ -249,7 +250,9 @@ export function ExecutionViewPanel({
     completeAction === null;
 
   const openDeviationsCount =
-    execution?.deviations.filter((d) => d.status !== "closed").length ?? 0;
+    execution?.deviations.filter((d) => d.status === "open").length ?? 0;
+  const submittedDeviationsCount =
+    execution?.deviations.filter((d) => d.status === "submitted").length ?? 0;
 
   return (
     <div className="space-y-4">
@@ -338,18 +341,31 @@ export function ExecutionViewPanel({
               </TabsTrigger>
               <TabsTrigger value="deviations">
                 <span>{t("tabs.deviations")}</span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                    openDeviationsCount > 0
-                      ? "border border-fail-edge bg-fail-soft text-fail"
-                      : "bg-sunken text-ink-muted"
-                  }`}
-                >
-                  {openDeviationsCount > 0 && (
+                {openDeviationsCount > 0 && (
+                  <span
+                    title={ui("openDeviationsCount", { count: openDeviationsCount })}
+                    aria-label={ui("openDeviationsCount", { count: openDeviationsCount })}
+                    className="inline-flex items-center gap-1 rounded-full border border-fail-edge bg-fail-soft px-1.5 py-0.5 text-[11px] font-semibold text-fail tabular-nums"
+                  >
                     <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  )}
-                  <span>{openDeviationsCount}</span>
-                </span>
+                    <span>{openDeviationsCount}</span>
+                  </span>
+                )}
+                {submittedDeviationsCount > 0 && (
+                  <span
+                    title={ui("submittedDeviationsCount", { count: submittedDeviationsCount })}
+                    aria-label={ui("submittedDeviationsCount", { count: submittedDeviationsCount })}
+                    className="inline-flex items-center gap-1 rounded-full border border-info-edge bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info tabular-nums"
+                  >
+                    <Send className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{submittedDeviationsCount}</span>
+                  </span>
+                )}
+                {openDeviationsCount === 0 && submittedDeviationsCount === 0 && (
+                  <span className="inline-flex items-center rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted tabular-nums">
+                    0
+                  </span>
+                )}
               </TabsTrigger>
               <TabsTrigger value="history">
                 <span>{t("tabs.history")}</span>
