@@ -60,7 +60,6 @@ export default async function EquipmentDocumentsPage({
   const clientMessages = pickClientMessages(allMessages, [
     ...ROOT_CLIENT_NAMESPACES,
     "vault",
-    "equipment",
     "decisions",
   ]);
 
@@ -103,6 +102,7 @@ export default async function EquipmentDocumentsPage({
             initial={res.data}
             mayDecide={session.mayDecide}
             demoPreset={demoPreset}
+            currentUserName={session.name}
           />
         </NextIntlClientProvider>
       )}

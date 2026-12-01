@@ -211,7 +211,7 @@ describe("EquipmentVaultView", () => {
     expect(
       screen.getByRole("link", { name: messages.vault.openMatrixAndFindings }).getAttribute("href"),
     ).toBe("/runs/run-eq101-1");
-    expect(screen.getByText("Budget limit reached")).toBeDefined();
+    expect(screen.getByText(messages.vault.jobFailedDetail)).toBeDefined();
     unmount();
 
     render(
@@ -220,5 +220,90 @@ describe("EquipmentVaultView", () => {
       </NextIntlClientProvider>,
     );
     expect(screen.getByRole("button", { name: messages.vault.cancelJob })).toBeDefined();
+  });
+
+  test("renders Indonesian cloudNotice, keeps upload enabled when protocol_locked, and skips uploaded files on multi-file retry", async () => {
+    const fetchMock = vi
+      .fn()
+      // 1st upload (A.pdf) -> 201
+      .mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({}) })
+      // 2nd upload (B.pdf) -> 422
+      .mockResolvedValueOnce({ ok: false, status: 422, json: async () => ({}) })
+      // refreshVault after partial failure
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => makeVault() })
+      // Retry: ONLY B.pdf should be uploaded -> 201
+      .mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({}) })
+      // refreshVault after retry
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => makeVault() });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const lockedVault = makeVault({
+      protocol_locked: true,
+      has_urs: true,
+      cloud_notice: "English notice from API should not override Indonesian UI",
+      jobs: [
+        {
+          id: 99,
+          equipment: "EQ-101",
+          job_kind: "vault_analysis",
+          rev: 0,
+          sha256: "d".repeat(64),
+          size_bytes: 100,
+          pages: 4,
+          status: "running",
+          reserved_usd: 0,
+          cost_usd: null,
+          run_id: null,
+          message: null,
+          at: "2026-11-30T08:00:00Z",
+          started_at: "2026-11-30T08:00:01Z",
+          finished_at: null,
+          name: "Citra",
+        },
+      ],
+    });
+
+    render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+        <EquipmentVaultView initial={lockedVault} mayDecide />
+      </NextIntlClientProvider>,
+    );
+
+    // Indonesian cloudNotice is shown instead of English vault.cloud_notice
+    expect(screen.getByText(messages.vault.cloudNotice)).toBeDefined();
+    expect(screen.queryByText("English notice from API should not override Indonesian UI")).toBeNull();
+
+    // protocol_locked disables Jalankan Analisis, NOT document upload
+    const analyzeBtn = screen.getByRole("button", { name: messages.vault.runAnalysis });
+    expect((analyzeBtn as HTMLButtonElement).disabled).toBe(true);
+    const fileInput = screen.getByLabelText(messages.vault.fileLabel) as HTMLInputElement;
+    expect(fileInput.disabled).toBe(false);
+
+    // Running job timer is not inside aria-live="polite"
+    const tbodies = document.querySelectorAll("tbody[aria-live='polite']");
+    expect(tbodies.length).toBe(0);
+
+    // Multi-file upload: A.pdf succeeds, B.pdf fails, retry uploads ONLY B.pdf
+    const fileA = new File(["a"], "A.pdf", { type: "application/pdf" });
+    const fileB = new File(["b"], "B.pdf", { type: "application/pdf" });
+    fireEvent.change(fileInput, { target: { files: [fileA, fileB] } });
+
+    const submitBtn = screen.getByRole("button", { name: messages.vault.uploadButton });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(messages.vault.queueUploaded)).toBeDefined();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    fireEvent.click(screen.getByRole("button", { name: messages.vault.uploadButton }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(5);
+    });
+    const postUrls = fetchMock.mock.calls
+      .filter((c) => c[1]?.method === "POST")
+      .map((c) => String(c[0]));
+    expect(postUrls.length).toBe(3); // A, B, then only B on retry
+    expect(postUrls[2]).toContain("doc_id=B");
   });
 });

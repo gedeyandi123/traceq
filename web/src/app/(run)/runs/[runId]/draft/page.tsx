@@ -40,13 +40,16 @@ export default async function DraftPage({
   ]);
   const path = { params: { path: { run_id: runId } } };
   const headers = await bearerHeaders();
-  const [run, decisions, draft, demoPresets] = await Promise.all([
-    fetchRun(runId),
+  const runPromise = fetchRun(runId);
+  const uploadsPromise = runPromise.then((r) => (r ? fetchDraftUploads(r.equipment) : null));
+  const [run, decisions, draft, demoPresets, uploadsRes] = await Promise.all([
+    runPromise,
     loadDecisions(runId),
     headers.authorization
       ? api.GET("/runs/{run_id}/protocol-draft", { ...path, headers }).catch(() => undefined)
       : Promise.resolve(undefined),
     fetchDemoPresets(),
+    uploadsPromise,
   ]);
   decisions.error = decisionError(query.error);
   if (!run) notFound();
@@ -81,8 +84,6 @@ export default async function DraftPage({
     );
   }
 
-  const uploadsRes = await fetchDraftUploads(run.equipment);
-
   if (!run.review_package) {
     return (
       <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.draft}>
@@ -97,7 +98,7 @@ export default async function DraftPage({
               {t("toProtocolCta")}
             </Link>
           </EmptyState>
-          {uploadsRes.kind === "ok" && (
+          {uploadsRes?.kind === "ok" && (
             <DraftUploadView
               initial={uploadsRes.data}
               demoPresets={demoPresets}
@@ -105,10 +106,7 @@ export default async function DraftPage({
               currentRunId={runId}
             />
           )}
-          {uploadsRes.kind === "forbidden" && (
-            <EmptyState title={uploadT("forbiddenTitle")}>{uploadT("forbidden")}</EmptyState>
-          )}
-          {uploadsRes.kind === "not_enabled" && (
+          {uploadsRes?.kind === "not_enabled" && (
             <EmptyState title={uploadT("notEnabledTitle")}>{uploadT("notEnabled")}</EmptyState>
           )}
         </div>
@@ -135,7 +133,7 @@ export default async function DraftPage({
           decisions={decisions}
           initialSelected={selected}
         />
-        {uploadsRes.kind === "ok" && (
+        {uploadsRes?.kind === "ok" && (
           <details className="rounded-lg border border-border bg-surface p-4 shadow-xs">
             <summary className="cursor-pointer text-sm font-bold text-ink">
               {t("uploadRevisionHeading")}

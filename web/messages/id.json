@@ -808,7 +808,7 @@
       "reauth_required": "Autentikasi ulang diperlukan untuk tanda tangan elektronik. Silakan masuk ulang.",
       "failed": "Tidak tersimpan. Coba lagi.",
       "pinned_behind": "Tidak ditandatangani: protokol ini terpaku pada revisi draf yang lebih lama dari revisi terbaru, dan protokol tidak mengikuti revisi baru. Jika masih Draft, tarik protokol ini; jika sudah diajukan, kembalikan ke Draft dulu, lalu tarik. Setelah itu mulai protokol baru dari revisi terbaru.",
-      "uploader_approves": "Tidak disetujui: Anda yang mengunggah atau mengimpor revisi draf protokol yang menjadi dasar protokol ini, dan orang itu tidak boleh menyetujuinya. Minta Penyetuju lain yang tidak ikut menyusun protokol ini untuk menyetujui.",
+      "uploader_approves": "Tidak disetujui: Anda yang mengunggah atau mendaftarkan dokumen acuan atau revisi draf protokol yang menjadi dasar protokol ini, dan orang itu tidak boleh menyetujuinya. Minta Penyetuju lain yang tidak ikut menyusun protokol ini untuk menyetujui.",
       "stale_draft": "Tidak ditandatangani: revisi draf yang lebih baru masuk sejak halaman ini dibaca. Muat ulang halaman, baca temuan dan salinan terbaru, lalu coba lagi.",
       "stale_reference_run": "Tidak ditandatangani: Equipment ini memiliki analisis run yang lebih baru atau pekerjaan analisis yang masih berjalan. Buka run terbaru atau tunggu analisis selesai sebelum mengajukan atau menyetujui protokol.",
       "invalid": "Tidak dikirim: langkah uji perlu deskripsi, metode, dan kriteria penerimaan dalam salah satu dari enam bentuk dengan nilainya; jawaban atas nomor yang terlewat perlu jenis jawaban."
@@ -1529,7 +1529,7 @@
     "cloudTitle": "Hanya data sintetis",
     "cloudNotice": "Mode Cloud mengirim teks dokumen ke penyedia model eksternal. Hanya data sintetis yang boleh diunggah (ADR 0001); jangan unggah dokumen pabrik yang sebenarnya.",
     "protocolLockedTitle": "Protokol terkunci",
-    "protocolLockedBody": "Equipment ini memiliki protokol berstatus Diajukan atau Disetujui, sehingga unggahan dokumen baru dan analisis baru dikunci sementara.",
+    "protocolLockedBody": "Equipment ini memiliki protokol berstatus Diajukan atau Disetujui, sehingga analisis baru dikunci sementara hingga protokol dikembalikan ke Draft.",
     "demoPresetTitle": "Paket contoh sintetis tersedia ({equipment})",
     "demoPresetDesc": "Muat {count} dokumen acuan sintetis beserta revisinya ke Vault untuk meninjau struktur dokumen sebelum menjalankan analisis.",
     "loadPresetCta": "Muat paket contoh sintetis ({equipment})",
@@ -1550,6 +1550,9 @@
       "calibration_certificate": "Sertifikat Kalibrasi",
       "material_certificate": "Sertifikat Material",
       "vendor_assessment": "Evaluasi Vendor",
+      "functional_spec": "Spesifikasi Fungsional",
+      "iq_protocol": "Protokol IQ",
+      "oq_protocol": "Protokol OQ",
       "vmp": "Validation Master Plan (VMP)",
       "sop": "SOP",
       "other": "Dokumen Lainnya"
@@ -1576,8 +1579,10 @@
       "forbidden": "Aksi ini memerlukan peran penentu.",
       "unauthorized": "Sesi tidak valid. Silakan masuk kembali.",
       "invalid": "Berkas tidak valid atau melebihi batas halaman yang diizinkan.",
+      "tooManyRequests": "Terlalu banyak permintaan dalam waktu singkat. Tunggu sebentar lalu coba lagi.",
       "failed": "Permintaan gagal. Coba lagi."
     },
+    "removeQueued": "Hapus",
     "docsHeading": "Dokumen Acuan di Vault",
     "docsNote": "Semua revisi tersimpan secara append-only dan ikut diproses saat analisis dijalankan.",
     "emptyDocsTitle": "Belum ada dokumen di Vault",
@@ -1619,6 +1624,8 @@
     "cancelling": "Membatalkan…",
     "openMatrixAndFindings": "Buka Matriks & Temuan",
     "jobFailedTitle": "Analisis gagal",
-    "jobFailedFallback": "Terjadi kesalahan saat memproses pekerjaan ini."
+    "jobFailedFallback": "Terjadi kesalahan saat memproses pekerjaan ini.",
+    "jobCancelled": "Dibatalkan oleh pengguna.",
+    "jobFailedDetail": "Analisis gagal. Periksa log server atau coba jalankan ulang."
   }
 }

@@ -298,4 +298,6 @@ test("auto-collapses desktop sidebar to icon-rail (hiding section labels & brand
   expect(screen.getByText("Alur kualifikasi").className).toContain("2xl:block");
   expect(screen.getByText("TraceQ").closest("a")?.className).toContain("hidden");
   expect(screen.getByText("TraceQ").closest("a")?.className).toContain("2xl:inline-flex");
+  expect(screen.getByText("Dokumen Acuan").className).toContain("sr-only");
+  expect(screen.getByText("Dokumen Acuan").className).toContain("2xl:not-sr-only");
 });

@@ -13,9 +13,13 @@ export async function POST(
     return NextResponse.json({ detail: "Invalid equipment" }, { status: 400 });
   }
   const body = await request.text();
-  return proxyApi(`/equipment/${encodeURIComponent(equipment)}/drafts/demo-preset`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body,
-  });
+  return proxyApi(
+    `/equipment/${encodeURIComponent(equipment)}/drafts/demo-preset`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    },
+    request,
+  );
 }

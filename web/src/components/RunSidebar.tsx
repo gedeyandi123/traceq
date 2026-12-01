@@ -214,7 +214,7 @@ function SidebarNavList({
         : item.label;
 
     const responsiveAuto = !collapsed && autoCollapsedForDrawer;
-    const hideInRailClass = responsiveAuto ? "hidden 2xl:inline" : "";
+    const hideInRailClass = responsiveAuto ? "sr-only 2xl:not-sr-only" : "";
     const hidePillInRailClass = responsiveAuto ? "hidden 2xl:inline-flex" : "inline-flex";
 
     const linkEl = (
