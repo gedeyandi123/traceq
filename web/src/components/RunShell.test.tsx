@@ -86,7 +86,7 @@ test("renders unnumbered workflow & audit links, including Dokumen Acuan and opt
     "/audit",
   ]);
   expect(links[1]?.getAttribute("aria-current")).toBe("page");
-  expect(within(nav).getByRole("link", { name: /Matriks & triase/i }).textContent).toContain("5");
+  expect(within(nav).getByRole("link", { name: /Matriks & Triase/i }).textContent).toContain("5");
   const draftLink = within(nav).getByRole("link", { name: /Pra-Tinjauan Draf/i });
   expect(within(draftLink).getByText("Opsional").getAttribute("title")).toBe(
     "Pra-Tinjauan Draf (Opsional — belum diunggah)",
@@ -304,7 +304,7 @@ test("mobile navigation dialog opens on button click and closes on Escape", asyn
   fireEvent.click(openBtn);
 
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByRole("link", { name: /Temuan pra-tinjauan/ })).toBeDefined();
+  expect(within(dialog).getByRole("link", { name: /Temuan Pra-Tinjauan/ })).toBeDefined();
 
   fireEvent.keyDown(dialog, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -333,14 +333,14 @@ test("auto-collapses desktop sidebar to icon-rail (hiding section labels & brand
 
   const aside = screen.getByText("TraceQ").closest("aside");
   expect(aside?.className).toContain("w-64");
-  expect(screen.getByText("Alur kualifikasi").className).not.toContain("hidden");
+  expect(screen.getByText("Alur Kualifikasi").className).not.toContain("hidden");
 
   fireEvent.click(screen.getByRole("button", { name: "Buka drawer" }));
 
   expect(aside?.className).toContain("lg:w-14");
   expect(aside?.className).toContain("2xl:w-64");
-  expect(screen.getByText("Alur kualifikasi").className).toContain("hidden");
-  expect(screen.getByText("Alur kualifikasi").className).toContain("2xl:block");
+  expect(screen.getByText("Alur Kualifikasi").className).toContain("hidden");
+  expect(screen.getByText("Alur Kualifikasi").className).toContain("2xl:block");
   expect(screen.getByText("TraceQ").closest("a")?.className).toContain("hidden");
   expect(screen.getByText("TraceQ").closest("a")?.className).toContain("2xl:inline-flex");
   expect(screen.getByText("Dokumen Acuan").className).toContain("sr-only");

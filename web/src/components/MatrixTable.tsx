@@ -78,6 +78,7 @@ export function MatrixTable({
     decisions.proposals !== undefined ? filter?.status : undefined,
   );
   const [selectedId, setSelectedId] = useState<string | null>(initialSelected);
+  const [searchQuery, setSearchQuery] = useState("");
   useEffect(() => {
     if (selectedId !== null) lastSelectedIdRef.current = selectedId;
   }, [selectedId]);
@@ -86,6 +87,10 @@ export function MatrixTable({
   // Dirty-form guard state
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [pendingTargetId, setPendingTargetId] = useState<string | null | undefined>(undefined);
+  const [pendingFilter, setPendingFilter] = useState<
+    | { coverage: CoverageBadgeKey | undefined; status: Proposal["state"] | undefined; search: string }
+    | undefined
+  >(undefined);
 
   const byRequirement = useMemo(
     () =>
@@ -98,21 +103,37 @@ export function MatrixTable({
   );
 
   const decided = decisions.proposals !== undefined;
-  const isFiltered = activeCoverage !== undefined || activeStatus !== undefined;
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const isFiltered =
+    activeCoverage !== undefined || activeStatus !== undefined || trimmedSearch !== "";
+
+  const matchesMatrixFilters = useCallback(
+    (
+      row: Matrix["requirements"][number],
+      cov: CoverageBadgeKey | undefined,
+      st: Proposal["state"] | undefined,
+      q: string,
+    ) => {
+      if (cov !== undefined && (row.coverage ?? "none") !== cov) return false;
+      if (st !== undefined) {
+        const state = byRequirement.get(row.id)?.state ?? "undecided";
+        if (state !== st) return false;
+      }
+      const norm = q.trim().toLowerCase();
+      if (norm !== "") {
+        return row.id.toLowerCase().includes(norm) || row.text.toLowerCase().includes(norm);
+      }
+      return true;
+    },
+    [byRequirement],
+  );
 
   const filteredRows = useMemo(
     () =>
-      matrix.requirements.filter((row) => {
-        if (activeCoverage !== undefined && (row.coverage ?? "none") !== activeCoverage) {
-          return false;
-        }
-        if (activeStatus !== undefined) {
-          const state = byRequirement.get(row.id)?.state ?? "undecided";
-          if (state !== activeStatus) return false;
-        }
-        return true;
-      }),
-    [matrix.requirements, activeCoverage, activeStatus, byRequirement],
+      matrix.requirements.filter((row) =>
+        matchesMatrixFilters(row, activeCoverage, activeStatus, searchQuery),
+      ),
+    [matrix.requirements, activeCoverage, activeStatus, searchQuery, matchesMatrixFilters],
   );
 
   const base = `/runs/${encodeURIComponent(runId)}`;
@@ -166,13 +187,52 @@ export function MatrixTable({
     [selectedId, isFormDirty, applySelection],
   );
 
-  const applyFilters = useCallback(
-    (cov: CoverageBadgeKey | undefined, st: Proposal["state"] | undefined) => {
+  const commitFilters = useCallback(
+    (
+      cov: CoverageBadgeKey | undefined,
+      st: Proposal["state"] | undefined,
+      nextSearch: string,
+      closeSelection = false,
+    ) => {
+      const nextStatus = decided ? st : undefined;
+      const nextSel = closeSelection ? null : selectedId;
       setActiveCoverage(cov);
-      setActiveStatus(decided ? st : undefined);
-      syncUrl(cov, decided ? st : undefined, selectedId);
+      setActiveStatus(nextStatus);
+      setSearchQuery(nextSearch);
+      if (closeSelection) {
+        setSelectedId(null);
+        setIsFormDirty(false);
+      }
+      setPendingFilter(undefined);
+      syncUrl(cov, nextStatus, nextSel);
     },
     [decided, selectedId, syncUrl],
+  );
+
+  const applyFilters = useCallback(
+    (
+      cov: CoverageBadgeKey | undefined,
+      st: Proposal["state"] | undefined,
+      nextSearch: string = searchQuery,
+    ) => {
+      const nextStatus = decided ? st : undefined;
+      if (selectedId !== null) {
+        const currentRow = matrix.requirements.find((r) => r.id === selectedId);
+        const staysVisible =
+          currentRow !== undefined &&
+          matchesMatrixFilters(currentRow, cov, nextStatus, nextSearch);
+        if (!staysVisible && isFormDirty) {
+          setPendingFilter({ coverage: cov, status: nextStatus, search: nextSearch });
+          return;
+        }
+        if (!staysVisible) {
+          commitFilters(cov, nextStatus, nextSearch, true);
+          return;
+        }
+      }
+      commitFilters(cov, nextStatus, nextSearch, false);
+    },
+    [decided, selectedId, searchQuery, matrix.requirements, matchesMatrixFilters, isFormDirty, commitFilters],
   );
 
   const selectedIndex = useMemo(
@@ -229,7 +289,7 @@ export function MatrixTable({
           <button
             type="button"
             aria-pressed={!isFiltered}
-            onClick={() => applyFilters(undefined, undefined)}
+            onClick={() => applyFilters(undefined, undefined, "")}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors ${
               !isFiltered
                 ? "border-accent bg-accent-soft text-accent"
@@ -275,29 +335,40 @@ export function MatrixTable({
           </ul>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            type="search"
+            aria-label={t("searchLabel")}
+            placeholder={t("searchPlaceholder")}
+            value={searchQuery}
+            onChange={(e) => applyFilters(activeCoverage, activeStatus, e.target.value)}
+            className={`h-7 w-44 py-0 text-xs ${FIELD_BASE_CLASS}`}
+          />
           {decided && (
-            <select
-              aria-label={t("filterStatus")}
-              value={activeStatus ?? ""}
-              onChange={(e) => {
-                const val = e.target.value as Proposal["state"] | "";
-                applyFilters(activeCoverage, val === "" ? undefined : val);
-              }}
-              className={`h-7 py-0 text-xs ${FIELD_BASE_CLASS}`}
-            >
-              <option value="">{t("filterAll")}</option>
-              {STATES.map((st) => (
-                <option key={st} value={st}>
-                  {td(`states.${st}`)}
-                </option>
-              ))}
-            </select>
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+              <span>{t("filterStatusLabel")}</span>
+              <select
+                aria-label={t("filterStatus")}
+                value={activeStatus ?? ""}
+                onChange={(e) => {
+                  const val = e.target.value as Proposal["state"] | "";
+                  applyFilters(activeCoverage, val === "" ? undefined : val, searchQuery);
+                }}
+                className={`h-7 py-0 text-xs ${FIELD_BASE_CLASS}`}
+              >
+                <option value="">{t("filterAll")}</option>
+                {STATES.map((st) => (
+                  <option key={st} value={st}>
+                    {td(`states.${st}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
           {isFiltered && (
             <>
               <button
                 type="button"
-                onClick={() => applyFilters(undefined, undefined)}
+                onClick={() => applyFilters(undefined, undefined, "")}
                 className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-ink-muted hover:bg-sunken hover:text-ink"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
@@ -354,7 +425,7 @@ export function MatrixTable({
           <p className="m-0">{t("filterEmpty")}</p>
           <button
             type="button"
-            onClick={() => applyFilters(undefined, undefined)}
+            onClick={() => applyFilters(undefined, undefined, "")}
             className="cursor-pointer font-semibold text-accent hover:underline"
           >
             {ui("resetFilter")}
@@ -409,7 +480,7 @@ export function MatrixTable({
                             onClick={() => requestSelection(row.id)}
                             aria-expanded={isSelected}
                             aria-label={row.id}
-                            className="w-fit cursor-pointer rounded text-left text-xs font-bold text-accent tabular-nums underline decoration-accent/40 underline-offset-2 hover:text-accent-hover hover:decoration-accent"
+                            className="w-fit cursor-pointer rounded text-left text-xs font-bold whitespace-nowrap text-accent tabular-nums underline decoration-accent/40 underline-offset-2 hover:text-accent-hover hover:decoration-accent"
                           >
                             {row.id}
                           </button>
@@ -510,7 +581,7 @@ export function MatrixTable({
         open={selectedRow !== null}
         rowIndex={selectedIndex}
         totalRows={filteredRows.length}
-        dirtyPrompt={pendingTargetId !== undefined}
+        dirtyPrompt={pendingTargetId !== undefined || pendingFilter !== undefined}
         onClose={() => requestSelection(null)}
         onCloseAutoFocus={(event) => {
           const targetId = lastSelectedIdRef.current;
@@ -537,9 +608,14 @@ export function MatrixTable({
         onDiscardAndProceed={() => {
           if (pendingTargetId !== undefined) {
             applySelection(pendingTargetId);
+          } else if (pendingFilter !== undefined) {
+            commitFilters(pendingFilter.coverage, pendingFilter.status, pendingFilter.search, true);
           }
         }}
-        onCancelProceed={() => setPendingTargetId(undefined)}
+        onCancelProceed={() => {
+          setPendingTargetId(undefined);
+          setPendingFilter(undefined);
+        }}
       />
     </div>
   );

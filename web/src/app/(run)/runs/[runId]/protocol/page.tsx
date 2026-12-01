@@ -19,10 +19,12 @@ import {
   removeTestStep,
   removeTestStepInline,
   returnProtocol,
+  returnProtocolInline,
   startProtocol,
   submitProtocol,
   updateRowAttributesInline,
   withdrawProtocol,
+  withdrawProtocolInline,
   writeTestStep,
   writeTestStepInline,
 } from "@/protocol/actions";
@@ -32,6 +34,12 @@ export const dynamic = "force-dynamic";
 
 const PROTOCOL_ERRORS: readonly ProtocolError[] = [
   "conflict",
+  "conflict_open_protocol",
+  "conflict_not_draft",
+  "conflict_blocked",
+  "conflict_stale_copy",
+  "conflict_sod",
+  "conflict_existing_step",
   "refused",
   "invalid",
   "forbidden",
@@ -124,6 +132,7 @@ export default async function ProtocolPage({
               ? {
                   start: startProtocol,
                   withdraw: withdrawProtocol,
+                  withdrawInline: withdrawProtocolInline,
                   write: writeTestStep,
                   remove: removeTestStep,
                   edit: editDraftedTestStep,
@@ -139,7 +148,15 @@ export default async function ProtocolPage({
                 }
               : null
           }
-          approval={session?.mayApprove ? { approve: approveProtocol, return: returnProtocol } : null}
+          approval={
+            session?.mayApprove
+              ? {
+                  approve: approveProtocol,
+                  return: returnProtocol,
+                  returnInline: returnProtocolInline,
+                }
+              : null
+          }
           signingAuth={signingAuth}
           initialReauthTarget={reauthTarget}
           error={PROTOCOL_ERRORS.find((e) => e === query.protocolError)}

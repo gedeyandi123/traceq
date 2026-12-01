@@ -78,7 +78,7 @@ export function SessionMenu({
             </span>
             <span
               title={roleLabel}
-              className="hidden max-w-[180px] truncate rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted xl:inline-block"
+              className="hidden whitespace-nowrap rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted xl:inline-block"
             >
               {roleLabel}
             </span>

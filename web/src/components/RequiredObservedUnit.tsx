@@ -200,7 +200,11 @@ export function RequiredObservedUnit({
     );
   }
 
-  const primaryEvidence = row.evidence[0];
+  const primaryEvidence =
+    row.evidence.find((e) => e.result === "fail") ??
+    row.evidence.find((e) => e.observed_value?.type === "ambiguous") ??
+    row.evidence.find((e) => e.result === "pass") ??
+    row.evidence[0];
   const primaryDesign = row.design[0];
   const primaryObservedSummary = primaryEvidence
     ? `${formatStepLabel(primaryEvidence.stage, primaryEvidence.step)} · ${

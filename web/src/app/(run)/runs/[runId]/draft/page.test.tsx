@@ -50,10 +50,12 @@ vi.mock("@/i18n/ClientMessagesScope", () => ({
   ClientMessagesScope: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+import { api } from "@/api/client";
 import DraftPage from "./page";
 
 describe("/runs/[runId]/draft page heading a11y (UX-06)", () => {
-  test("keeps <h1> concise and moves EvidenceLabelPill devOnly outside <h1>", async () => {
+  test("keeps <h1> concise, moves EvidenceLabelPill devOnly outside <h1>, and skips GET /protocol-draft when !run.review_package (DATA-09)", async () => {
+    vi.mocked(api.GET).mockClear();
     const element = await DraftPage({
       params: Promise.resolve({ runId: "r7" }),
       searchParams: Promise.resolve({}),
@@ -68,5 +70,6 @@ describe("/runs/[runId]/draft page heading a11y (UX-06)", () => {
     expect(h1.textContent?.trim()).toBe(messages.draft.title);
     expect(h1.textContent).not.toContain(messages.draft.devOnly);
     expect(screen.getByText(messages.draft.devOnly)).toBeDefined();
+    expect(api.GET).not.toHaveBeenCalled();
   });
 });

@@ -3,21 +3,23 @@
 import { AlertTriangle, ArrowRight, Download, History as HistoryIcon, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useState } from "react";
+import { useActionState, useState } from "react";
 
 import type { ProtocolEvent, ProtocolView } from "@/api/client";
 import type { SigningAuthState } from "@/auth/session";
+import type { ProtocolFormActionState } from "@/protocol/actions";
 import type { ApprovalControls, ProtocolControls, ProtocolError } from "./AssembledProtocolView";
 import { DraftLabels } from "./DraftProtocolPanels";
 import { useSigningDialog } from "./useSigningDialog";
 import { ElectronicSignatureDialog } from "./ElectronicSignatureDialog";
 import { formatWhen } from "./formatWhen";
 import { SignatureBadge } from "./SignatureBadge";
+import { Alert } from "./ui/Alert";
 import { FIELD_BASE_CLASS } from "./ui/FormControls";
 import { Modal } from "./ui/Modal";
 import { ProtocolStatusBadge } from "./ui/StatusBadge";
 import { SubmitButton } from "./ui/SubmitButton";
-import { Button } from "./ui/ui";
+import { Button, buttonClasses } from "./ui/ui";
 
 type T = ReturnType<typeof useTranslations<"protocol">>;
 
@@ -165,6 +167,22 @@ function ApprovalForms({
     initialReauthTarget === "protocol_approval",
   );
   const [returnOpen, setReturnOpen] = useState(false);
+  const [returnReason, setReturnReason] = useState("");
+  const [returnState, returnFormAction] = useActionState(
+    async (prev: ProtocolFormActionState, fd: FormData): Promise<ProtocolFormActionState> => {
+      if (approval?.returnInline) {
+        const res = await approval.returnInline(prev, fd);
+        if (res.ok) {
+          setReturnReason("");
+          setReturnOpen(false);
+        }
+        return res;
+      }
+      if (approval) await approval.return(fd);
+      return { ok: true };
+    },
+    { ok: true },
+  );
   const shown = protocol.submission;
   if (protocol.status !== "submitted" || approval === null || shown === null) return null;
 
@@ -215,7 +233,12 @@ function ApprovalForms({
         title={t("approval.returnModalTitle")}
         description={t("approval.returnModalDesc")}
       >
-        <form action={approval.return} className="space-y-3">
+        <form action={returnFormAction} className="space-y-3">
+          {!returnState.ok && returnState.error && (
+            <Alert tone="fail" role="alert">
+              {t(`errors.${returnState.error}`)}
+            </Alert>
+          )}
           <input type="hidden" name="run_id" value={runId} />
           <input type="hidden" name="protocol_id" value={protocol.id} />
           <label className="block space-y-1 text-xs font-medium text-ink">
@@ -224,19 +247,17 @@ function ApprovalForms({
               name="reason"
               required
               rows={3}
+              value={returnReason}
+              onChange={(e) => setReturnReason(e.target.value)}
               aria-label={t("approval.returnReason")}
               placeholder={t("approval.returnReason")}
               className={TEXTAREA_CLASS}
             />
           </label>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setReturnOpen(false)}
-              className="inline-flex cursor-pointer items-center justify-center rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sunken"
-            >
+            <Button type="button" variant="secondary" onClick={() => setReturnOpen(false)}>
               {t("cancel")}
-            </button>
+            </Button>
             <SubmitButton variant="danger">{t("approval.return")}</SubmitButton>
           </div>
         </form>
@@ -271,6 +292,22 @@ export function ProtocolStatusPanel({
   hasDraft?: boolean;
 }) {
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [withdrawReason, setWithdrawReason] = useState("");
+  const [withdrawState, withdrawFormAction] = useActionState(
+    async (prev: ProtocolFormActionState, fd: FormData): Promise<ProtocolFormActionState> => {
+      if (controls?.withdrawInline) {
+        const res = await controls.withdrawInline(prev, fd);
+        if (res.ok) {
+          setWithdrawReason("");
+          setWithdrawOpen(false);
+        }
+        return res;
+      }
+      if (controls) await controls.withdraw(fd);
+      return { ok: true };
+    },
+    { ok: true },
+  );
   const currentStepIdx =
     protocol.status === "approved" ? 2 : protocol.status === "submitted" ? 1 : 0;
   const latestSubmittedEvent = [...protocol.events]
@@ -341,14 +378,10 @@ export function ProtocolStatusPanel({
           )}
 
           {protocol.status === "draft" && controls !== null && (
-            <button
-              type="button"
-              onClick={() => setWithdrawOpen(true)}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-fail-edge bg-surface px-3 py-1.5 text-xs font-semibold text-fail hover:bg-fail-soft"
-            >
+            <Button type="button" variant="danger" size="sm" onClick={() => setWithdrawOpen(true)}>
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t("withdraw")}</span>
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -363,7 +396,7 @@ export function ProtocolStatusPanel({
             <div className="flex flex-wrap items-center gap-3">
               <a
                 href={`/api/protocols/${protocol.id}/pdf`}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-accent no-underline hover:bg-sunken"
+                className={buttonClasses("secondary", "sm", "text-accent no-underline")}
               >
                 <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t("downloadPdf")}</span>
@@ -417,7 +450,12 @@ export function ProtocolStatusPanel({
           title={t("withdrawModalTitle")}
           description={t("withdrawModalDesc")}
         >
-          <form action={controls.withdraw} className="space-y-3">
+          <form action={withdrawFormAction} className="space-y-3">
+            {!withdrawState.ok && withdrawState.error && (
+              <Alert tone="fail" role="alert">
+                {t(`errors.${withdrawState.error}`)}
+              </Alert>
+            )}
             <input type="hidden" name="run_id" value={runId} />
             <input type="hidden" name="protocol_id" value={protocol.id} />
             <label className="block space-y-1 text-xs font-medium text-ink">
@@ -426,19 +464,17 @@ export function ProtocolStatusPanel({
                 name="reason"
                 required
                 rows={3}
+                value={withdrawReason}
+                onChange={(e) => setWithdrawReason(e.target.value)}
                 aria-label={t("withdrawReason")}
                 placeholder={t("withdrawReason")}
                 className={TEXTAREA_CLASS}
               />
             </label>
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setWithdrawOpen(false)}
-                className="inline-flex cursor-pointer items-center justify-center rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sunken"
-              >
+              <Button type="button" variant="secondary" onClick={() => setWithdrawOpen(false)}>
                 {t("cancel")}
-              </button>
+              </Button>
               <SubmitButton variant="danger">{t("withdraw")}</SubmitButton>
             </div>
           </form>

@@ -50,9 +50,9 @@ test("collapsed links keep an accessible name: the label, plus the count when th
   const nav = renderSidebar(true);
 
   // The visible text is gone when collapsed: the name must come from aria-label.
-  const matrix = nav.getByRole("link", { name: "Matriks & triase (5 belum diputuskan)" });
+  const matrix = nav.getByRole("link", { name: "Matriks & Triase (5 belum diputuskan)" });
   expect(matrix.getAttribute("href")).toBe("/runs/r7");
-  expect(matrix.getAttribute("aria-label")).toBe("Matriks & triase (5 belum diputuskan)");
+  expect(matrix.getAttribute("aria-label")).toBe("Matriks & Triase (5 belum diputuskan)");
 
   const report = nav.getByRole("link", { name: "Laporan Kualifikasi" });
   expect(report.getAttribute("aria-label")).toBe("Laporan Kualifikasi");
@@ -121,7 +121,7 @@ test("collapsed sidebar shows fail dot for open deviations and includes statuses
   expect(roundsLink.getAttribute("href")).toBe("/runs/r7/rounds");
 
   const execLink = nav.getByRole("link", {
-    name: "Eksekusi & deviasi (Sedang berjalan, 1 deviasi terbuka)",
+    name: "Eksekusi & Deviasi (Sedang berjalan, 1 deviasi terbuka)",
   });
   const failDot = within(execLink).getByLabelText("1 deviasi terbuka");
   expect(failDot.className).toContain("bg-fail");
@@ -191,7 +191,7 @@ test("enables tooltips when autoCollapsedForDrawer is true even when collapsed i
   );
 
   const nav = within(screen.getByRole("navigation", { name: "Layar run" }));
-  const matrixLink = nav.getByRole("link", { name: /Matriks & triase/ });
+  const matrixLink = nav.getByRole("link", { name: /Matriks & Triase/ });
   // Radix TooltipTrigger attaches data-state="closed" when wrapped in <Tooltip>
   expect(matrixLink.getAttribute("data-state")).toBe("closed");
 });

@@ -20,7 +20,7 @@ export const RUN_ROUTE_CLIENT_NAMESPACES = {
   protocol: ["protocol", "decisions", "draft", "matrix", "signature"],
   execution: ["execution", "decisions", "draft", "matrix", "protocol", "signature"],
   rounds: ["rounds", "decisions", "draft", "protocol", "signature", "upload"],
-  report: ["report", "decisions", "execution", "protocol", "signature"],
+  report: ["report", "decisions", "execution", "matrix", "protocol", "signature"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** Union of all run workspace client namespaces (kept for global message completeness checks). */

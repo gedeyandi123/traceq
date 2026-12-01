@@ -27,6 +27,7 @@ import {
   DecisionStateBadge,
   type CoverageBadgeKey,
 } from "@/components/ui/StatusBadge";
+import { Button } from "@/components/ui/ui";
 import type { DecideActionState } from "@/decisions/actions";
 import { COVERAGE_CLASSES } from "@/decisions/vocabulary";
 
@@ -106,13 +107,9 @@ function MatrixDecisionForm({
   const acceptForm = canAccept ? (
     <form action={formAction} className="space-y-2">
       {hiddenInputs("accepted")}
-      <button
-        type="submit"
-        disabled={isPending}
-        className="inline-flex cursor-pointer items-center justify-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
-      >
+      <Button type="submit" variant="primary" disabled={isPending}>
         {td("accept")}
-      </button>
+      </Button>
     </form>
   ) : null;
 
@@ -146,13 +143,9 @@ function MatrixDecisionForm({
         placeholder={td("reason")}
         className={`w-full text-xs ${FIELD_BASE_CLASS}`}
       />
-      <button
-        type="submit"
-        disabled={isPending}
-        className="inline-flex cursor-pointer items-center justify-center rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-60"
-      >
+      <Button type="submit" variant="secondary" disabled={isPending}>
         {td("edit")}
-      </button>
+      </Button>
     </form>
   );
 
@@ -190,18 +183,18 @@ function MatrixDecisionForm({
 
       {replacing ? (
         <div className="space-y-2">
-          <button
+          <Button
             type="button"
+            variant="secondary"
             aria-expanded={redecideOpen}
             onClick={() => setRedecideOpen((o) => !o)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sunken"
           >
             <span>{td("redecide")}</span>
             <ChevronDown
               className={`h-3.5 w-3.5 transition-transform ${redecideOpen ? "rotate-180" : ""}`}
               aria-hidden="true"
             />
-          </button>
+          </Button>
           {redecideOpen && (
             <form action={formAction} className="space-y-2.5 rounded-lg border border-border bg-sunken p-3">
               {hiddenInputs(effectiveChoice)}
@@ -258,17 +251,13 @@ function MatrixDecisionForm({
                 placeholder={td("reason")}
                 className={`w-full text-xs ${FIELD_BASE_CLASS}`}
               />
-              <button
+              <Button
                 type="submit"
+                variant={effectiveChoice === "accepted" ? "primary" : "secondary"}
                 disabled={isPending}
-                className={`inline-flex cursor-pointer items-center justify-center rounded-md px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${
-                  effectiveChoice === "accepted"
-                    ? "bg-accent text-on-accent hover:bg-accent-hover"
-                    : "border border-border-strong bg-surface text-ink hover:bg-canvas"
-                }`}
               >
                 {effectiveChoice === "accepted" ? td("accept") : td("edit")}
-              </button>
+              </Button>
             </form>
           )}
         </div>
@@ -277,18 +266,18 @@ function MatrixDecisionForm({
           <div className="flex flex-wrap items-center gap-2">
             {acceptForm}
             {canAccept && (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 aria-expanded={editOpen}
                 onClick={() => setEditOpen((o) => !o)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sunken"
               >
                 <span>{td("edit")}…</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 transition-transform ${editOpen ? "rotate-180" : ""}`}
                   aria-hidden="true"
                 />
-              </button>
+              </Button>
             )}
           </div>
           {(editOpen || !canAccept) && (

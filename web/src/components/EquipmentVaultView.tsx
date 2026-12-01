@@ -194,10 +194,20 @@ function vaultChanged(prev: VaultView, next: VaultView): boolean {
   return false;
 }
 
+const ID_MB_FORMATTER = new Intl.NumberFormat("id-ID", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+const ID_USD_FORMATTER = new Intl.NumberFormat("id-ID", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${ID_MB_FORMATTER.format(bytes / (1024 * 1024))} MB`;
 }
 
 function JobStatusIcon({ status }: { status: UploadJobView["status"] }) {
@@ -1035,8 +1045,8 @@ export function EquipmentVaultView({
               ) : (
                 <span className="inline-flex items-center rounded-full border border-border bg-sunken px-2.5 py-0.5 text-xs font-medium text-ink-muted tabular-nums">
                   {t("cloudEstimateBadge", {
-                    est: vault.estimated_live_usd.toFixed(2),
-                    remaining: vault.live_remaining_usd.toFixed(2),
+                    est: ID_USD_FORMATTER.format(vault.estimated_live_usd),
+                    remaining: ID_USD_FORMATTER.format(vault.live_remaining_usd),
                   })}
                 </span>
               )}
