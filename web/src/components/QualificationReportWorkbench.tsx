@@ -139,10 +139,11 @@ export function QualificationReportWorkbench({
   const frozenRows = execution?.frozen_copy?.rows ?? [];
   const liveRows = execution?.rows ?? [];
   const testStepRows =
-    liveRows.length > 0
-      ? liveRows.filter((r) => r.kind === "test_step")
-      : frozenRows.filter((r) => r.kind === "test_step");
+    frozenRows.length > 0
+      ? frozenRows.filter((r) => r.kind === "test_step")
+      : liveRows.filter((r) => r.kind === "test_step");
   const deviations = execution?.frozen_copy?.deviations ?? execution?.deviations ?? [];
+  const deviationNumberById = new Map(deviations.map((d) => [d.id, d.deviation_number]));
   const witnessRows = testStepRows.filter((r) => r.test_step?.witness_required);
 
   return (
@@ -538,7 +539,12 @@ export function QualificationReportWorkbench({
                                 .map((a) =>
                                   t("retestLink", {
                                     attempt: a.attempt_number,
-                                    devId: a.retest_deviation_id ?? 0,
+                                    devId:
+                                      (a.retest_deviation_id != null
+                                        ? deviationNumberById.get(a.retest_deviation_id)
+                                        : undefined) ??
+                                      a.retest_deviation_id ??
+                                      0,
                                   }),
                                 )
                                 .join(" · ")}

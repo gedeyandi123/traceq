@@ -348,7 +348,7 @@ export function ExecutionViewPanel({
                   {openDeviationsCount > 0 && (
                     <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                   )}
-                  <span>{execution.deviations.length}</span>
+                  <span>{openDeviationsCount}</span>
                 </span>
               </TabsTrigger>
               <TabsTrigger value="history">

@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { api } from "@/api/client";
 import { bearerHeaders } from "@/auth/session";
 import { LeftOutView } from "@/components/LeftOutView";
-import { PageHeader } from "@/components/ui/ui";
+import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { RUN_ROUTE_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
 import { fetchRun } from "@/runs/fetchers";
@@ -19,21 +19,29 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function LeftOutPage({ params }: { params: Promise<{ runId: string }> }) {
   const { runId } = await params;
-  const t = await getTranslations("leftOut");
+  const [t, runsT] = await Promise.all([getTranslations("leftOut"), getTranslations("runs")]);
   const path = { params: { path: { run_id: runId } }, headers: await bearerHeaders() };
-  const [run, dropped, completeness] = await Promise.all([
+  const [runRes, dropped, completeness] = await Promise.all([
     fetchRun(runId),
-    api.GET("/runs/{run_id}/dropped", path),
-    api.GET("/runs/{run_id}/completeness", path),
+    api.GET("/runs/{run_id}/dropped", path).catch(() => undefined),
+    api.GET("/runs/{run_id}/completeness", path).catch(() => undefined),
   ]);
-  if (!run || !dropped.data) notFound();
+  if (runRes.kind === "not_found" || dropped?.response.status === 404) notFound();
+  if (runRes.kind !== "ok" || !dropped?.data) {
+    return (
+      <div className="space-y-4">
+        <PageHeader size="run" title={t("title")} lead={t("intro")} />
+        <EmptyState title={runsT("unavailableTitle")}>{runsT("unavailable")}</EmptyState>
+      </div>
+    );
+  }
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.leftOut}>
       <div className="space-y-4">
         <PageHeader size="run" title={t("title")} lead={t("intro")} />
         <LeftOutView
           dropped={dropped.data}
-          completeness={completeness.data ?? null}
+          completeness={completeness?.data ?? null}
           runId={runId}
         />
       </div>

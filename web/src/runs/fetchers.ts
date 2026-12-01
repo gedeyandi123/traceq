@@ -18,35 +18,69 @@ import {
 } from "@/api/client";
 import { bearerHeaders, currentSession } from "@/auth/session";
 
-/** Deduplicated per-request fetch for a single RunSummary (ADR 0014). */
-export const fetchRun = cache(async (runId: string): Promise<RunSummary | null> => {
+export type RunFetchResult =
+  | { kind: "ok"; data: RunSummary }
+  | { kind: "unauthorized" }
+  | { kind: "not_found" }
+  | { kind: "unavailable" };
+
+/** Deduplicated per-request fetch for a single RunSummary preserving 401 vs 404 vs unavailable (ADR 0014). */
+export const fetchRun = cache(async (runId: string): Promise<RunFetchResult> => {
+  const session = await currentSession();
+  if (session === null) return { kind: "unauthorized" };
   try {
-    const { data } = await api.GET("/runs/{run_id}", {
+    const res = await api.GET("/runs/{run_id}", {
       params: { path: { run_id: runId } },
       headers: await bearerHeaders(),
     });
-    return data ?? null;
+    if (res.data) return { kind: "ok", data: res.data };
+    if (res.response.status === 401) return { kind: "unauthorized" };
+    if (res.response.status === 404) return { kind: "not_found" };
+    return { kind: "unavailable" };
   } catch {
-    return null;
+    return { kind: "unavailable" };
+  }
+});
+
+export type RunsListFetchResult =
+  | { kind: "ok"; data: RunSummary[] }
+  | { kind: "unauthorized" }
+  | { kind: "unavailable" };
+
+/** Deduplicated per-request fetch for the Run history list (`GET /runs`). */
+export const fetchRunsList = cache(async (): Promise<RunsListFetchResult> => {
+  const session = await currentSession();
+  if (session === null) return { kind: "unauthorized" };
+  try {
+    const res = await api.GET("/runs", {
+      headers: await bearerHeaders(),
+    });
+    if (res.data) return { kind: "ok", data: res.data };
+    if (res.response.status === 401) return { kind: "unauthorized" };
+    return { kind: "unavailable" };
+  } catch {
+    return { kind: "unavailable" };
   }
 });
 
 export type DecisionCountsFetchResult =
   | { kind: "ok"; data: DecisionCounts }
+  | { kind: "unauthorized" }
   | { kind: "not_found" }
   | { kind: "unavailable" };
 
-/** Deduplicated per-request fetch for DecisionCounts preserving 404 vs unavailable (ADR 0014). */
+/** Deduplicated per-request fetch for DecisionCounts preserving 401 vs 404 vs unavailable (ADR 0014). */
 export const fetchDecisionCountsResult = cache(
   async (runId: string): Promise<DecisionCountsFetchResult> => {
     const session = await currentSession();
-    if (session === null) return { kind: "unavailable" };
+    if (session === null) return { kind: "unauthorized" };
     try {
       const res = await api.GET("/runs/{run_id}/decision-counts", {
         params: { path: { run_id: runId } },
         headers: await bearerHeaders(),
       });
       if (res.data) return { kind: "ok", data: res.data };
+      if (res.response.status === 401) return { kind: "unauthorized" };
       if (res.response.status === 404) return { kind: "not_found" };
       return { kind: "unavailable" };
     } catch {
@@ -63,19 +97,21 @@ export const fetchDecisionCounts = cache(async (runId: string): Promise<Decision
 
 export type ProtocolFetchResult =
   | { kind: "ok"; data: ProtocolView }
+  | { kind: "unauthorized" }
   | { kind: "not_found" }
   | { kind: "unavailable" };
 
 /** Deduplicated per-request fetch for the Assembled Protocol (ADR 0014). */
 export const fetchProtocol = cache(async (runId: string): Promise<ProtocolFetchResult> => {
   const session = await currentSession();
-  if (session === null) return { kind: "unavailable" };
+  if (session === null) return { kind: "unauthorized" };
   try {
     const res = await api.GET("/runs/{run_id}/protocol", {
       params: { path: { run_id: runId } },
       headers: await bearerHeaders(),
     });
     if (res.data) return { kind: "ok", data: res.data };
+    if (res.response.status === 401) return { kind: "unauthorized" };
     if (res.response.status === 404) return { kind: "not_found" };
     return { kind: "unavailable" };
   } catch {
@@ -85,19 +121,21 @@ export const fetchProtocol = cache(async (runId: string): Promise<ProtocolFetchR
 
 export type ExecutionFetchResult =
   | { kind: "ok"; data: ExecutionView }
+  | { kind: "unauthorized" }
   | { kind: "not_found" }
   | { kind: "unavailable" };
 
 /** Deduplicated per-request fetch for Protocol Execution (ADR 0013, ADR 0014). */
 export const fetchExecution = cache(async (runId: string): Promise<ExecutionFetchResult> => {
   const session = await currentSession();
-  if (session === null) return { kind: "unavailable" };
+  if (session === null) return { kind: "unauthorized" };
   try {
     const res = await api.GET("/runs/{run_id}/execution", {
       params: { path: { run_id: runId } },
       headers: await bearerHeaders(),
     });
     if (res.data) return { kind: "ok", data: res.data };
+    if (res.response.status === 401) return { kind: "unauthorized" };
     if (res.response.status === 404) return { kind: "not_found" };
     return { kind: "unavailable" };
   } catch {
@@ -107,19 +145,21 @@ export const fetchExecution = cache(async (runId: string): Promise<ExecutionFetc
 
 export type RoundsFetchResult =
   | { kind: "ok"; data: RunRoundsView }
+  | { kind: "unauthorized" }
   | { kind: "not_found" }
   | { kind: "unavailable" };
 
 /** Deduplicated per-request fetch for Review Rounds & Document Versions (Step 6). */
 export const fetchRounds = cache(async (runId: string): Promise<RoundsFetchResult> => {
   const session = await currentSession();
-  if (session === null) return { kind: "unavailable" };
+  if (session === null) return { kind: "unauthorized" };
   try {
     const res = await api.GET("/runs/{run_id}/rounds", {
       params: { path: { run_id: runId } },
       headers: await bearerHeaders(),
     });
     if (res.data) return { kind: "ok", data: res.data };
+    if (res.response.status === 401) return { kind: "unauthorized" };
     if (res.response.status === 404) return { kind: "not_found" };
     return { kind: "unavailable" };
   } catch {
@@ -129,6 +169,7 @@ export const fetchRounds = cache(async (runId: string): Promise<RoundsFetchResul
 
 export type QualificationReportFetchResult =
   | { kind: "ok"; data: QualificationReportView }
+  | { kind: "unauthorized" }
   | { kind: "not_found" }
   | { kind: "unavailable" };
 
@@ -136,13 +177,14 @@ export type QualificationReportFetchResult =
 export const fetchQualificationReport = cache(
   async (runId: string): Promise<QualificationReportFetchResult> => {
     const session = await currentSession();
-    if (session === null) return { kind: "unavailable" };
+    if (session === null) return { kind: "unauthorized" };
     try {
       const res = await api.GET("/runs/{run_id}/qualification-report", {
         params: { path: { run_id: runId } },
         headers: await bearerHeaders(),
       });
       if (res.data) return { kind: "ok", data: res.data };
+      if (res.response.status === 401) return { kind: "unauthorized" };
       if (res.response.status === 404) return { kind: "not_found" };
       return { kind: "unavailable" };
     } catch {

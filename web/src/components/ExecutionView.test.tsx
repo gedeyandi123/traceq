@@ -232,6 +232,10 @@ test("displays recorded attempt verdict, performer, UTC timestamp, and Deviation
   const ex = executionFixture();
   ex.rows[0] = {
     ...ex.rows[0]!,
+    test_step: {
+      ...ex.rows[0]!.test_step!,
+      witness_required: true,
+    },
     attempts: [
       {
         id: 1,
@@ -530,6 +534,10 @@ test("displays Witness status and restricts Konfirmasi sebagai Saksi by role and
   };
   ex.rows[0] = {
     ...ex.rows[0]!,
+    test_step: {
+      ...ex.rows[0]!.test_step!,
+      witness_required: true,
+    },
     attempts: [
       {
         id: 10,
@@ -641,6 +649,10 @@ test("displays Witness status and restricts Konfirmasi sebagai Saksi by role and
   };
   ex.rows[0] = {
     ...ex.rows[0]!,
+    test_step: {
+      ...ex.rows[0]!.test_step!,
+      witness_required: true,
+    },
     attempts: [
       {
         ...ex.rows[0]!.attempts[0]!,
@@ -1052,4 +1064,106 @@ test("completed Execution renders frozen copy once (no duplicate in history tab)
   );
   await user.click(screen.getByRole("tab", { name: /Riwayat & salinan/ }));
   expect(completedContainer.querySelectorAll("#execution-frozen-copy")).toHaveLength(1);
+});
+
+test("excludes witness_required: false rows from awaitingWitness filter and drawer missing-witness notice (DATA-02)", async () => {
+  const user = userEvent.setup();
+  const ex = executionFixture();
+  const version = {
+    id: 1,
+    at: "2026-11-24T10:05:00Z",
+    version: 1,
+    outcome_kind: "value" as const,
+    not_performable_reason: null,
+    value: { type: "number" as const, value: 40 },
+    observation: null,
+    instruments: [{ identifier: "TACH-07", calibration_due_date: "2027-05-01" }],
+    no_calibrated_instrument_reason: null,
+    evidence: [],
+    verdict: "pass" as const,
+    version_hash: "c".repeat(64),
+    reason_for_change: null,
+    subject: "demo-0001",
+    issuer: "http://127.0.0.1:9000",
+    name: "Ayu Kartika Sari",
+    witness_confirmations: [],
+  };
+  ex.rows[0] = {
+    ...ex.rows[0]!,
+    test_step: {
+      ...ex.rows[0]!.test_step!,
+      witness_required: false,
+    },
+    attempts: [
+      {
+        id: 10,
+        at: "2026-11-24T10:05:00Z",
+        attempt_number: 1,
+        requirement: "URS-TP201-002",
+        subject: "demo-0001",
+        issuer: "http://127.0.0.1:9000",
+        name: "Ayu Kartika Sari",
+        versions: [version],
+        latest: version,
+      },
+    ],
+  };
+
+  renderExecution(ex, approved, false);
+
+  const awaitingWitnessPill = screen.getByRole("button", { name: /Menunggu saksi/i });
+  expect(awaitingWitnessPill.textContent).toContain("0");
+
+  await user.click(
+    within(screen.getByTestId("exec-row-URS-TP201-002")).getByRole("button", {
+      name: "URS-TP201-002",
+    }),
+  );
+  const dialog = await screen.findByRole("dialog", { name: "URS-TP201-002" });
+  expect(within(dialog).queryByText("Belum dikonfirmasi Saksi.")).toBeNull();
+});
+
+test("Deviasi tab crimson badge shows only openDeviationsCount, excluding closed deviations (DATA-04)", () => {
+  const ex = executionFixture();
+  ex.deviations = [
+    {
+      id: 10,
+      at: "2026-11-24T10:15:00Z",
+      deviation_number: 1,
+      requirement: "URS-TP201-002",
+      attempt_id: 1,
+      cause: "failed",
+      status: "open",
+      deviation_class: "minor",
+      description: "Masih terbuka.",
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu Kartika Sari",
+      events: [],
+      investigations: [],
+      closure_note: null,
+    },
+    {
+      id: 11,
+      at: "2026-11-24T10:20:00Z",
+      deviation_number: 2,
+      requirement: "URS-TP201-002",
+      attempt_id: 2,
+      cause: "failed",
+      status: "closed",
+      deviation_class: "minor",
+      description: "Sudah ditutup.",
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu Kartika Sari",
+      events: [],
+      investigations: [],
+      closure_note: "Selesai.",
+    },
+  ];
+
+  renderExecution(ex, approved, false);
+  const devTab = screen.getByRole("tab", { name: /Deviasi/ });
+  expect(devTab.textContent).toContain("1");
+  expect(devTab.textContent).not.toContain("2");
 });
