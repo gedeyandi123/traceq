@@ -28,6 +28,7 @@ import {
 import { useRunShell } from "./RunShellContext";
 import { Alert } from "./ui/Alert";
 import { DeviationStatusBadge } from "./ui/StatusBadge";
+import { DataTable } from "./ui/ui";
 import { SubmitButton } from "./ui/SubmitButton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/Tabs";
 import { Button, EmptyState } from "./ui/ui";
@@ -65,56 +66,42 @@ function DeviationsSection({
           {t("deviationsEmpty")}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-          <table className="w-full border-collapse text-left text-xs leading-5">
-            <thead className="border-b border-border bg-sunken text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-              <tr>
-                <th scope="col" className="px-3 py-2">
-                  {t("deviationColNumber")}
+        <DataTable density="dense" className="leading-5">
+          <thead>
+            <tr>
+              <th scope="col">{t("deviationColNumber")}</th>
+              <th scope="col">{t("deviationColStatus")}</th>
+              <th scope="col">{t("deviationColClass")}</th>
+              <th scope="col">{t("deviationColStep")}</th>
+              <th scope="col">{t("deviationColDescription")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {deviations.map((d) => (
+              <tr key={d.id}>
+                <th scope="row" className="text-left font-mono font-semibold text-ink tabular-nums">
+                  <button
+                    type="button"
+                    onClick={() => onSelectDeviation(d.id)}
+                    className="cursor-pointer font-mono text-xs font-semibold text-accent tabular-nums underline decoration-accent/40 underline-offset-2 hover:text-accent-hover hover:decoration-accent"
+                  >
+                    #{d.deviation_number}
+                  </button>
                 </th>
-                <th scope="col" className="px-3 py-2">
-                  {t("deviationColStatus")}
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  {t("deviationColClass")}
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  {t("deviationColStep")}
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  {t("deviationColDescription")}
-                </th>
+                <td>
+                  <DeviationStatusBadge status={d.status} />
+                </td>
+                <td className="text-ink-muted">
+                  {d.deviation_class
+                    ? t(`deviationClasses.${d.deviation_class}`)
+                    : t("deviationClassUnset")}
+                </td>
+                <td className="font-mono text-ink tabular-nums">{d.requirement ?? "—"}</td>
+                <td className="text-ink">{d.description}</td>
               </tr>
-            </thead>
-            <tbody>
-              {deviations.map((d) => (
-                <tr key={d.id} className="border-b border-border last:border-b-0 hover:bg-sunken/40">
-                  <th scope="row" className="px-3 py-2.5 text-left font-mono font-semibold text-ink tabular-nums">
-                    <button
-                      type="button"
-                      onClick={() => onSelectDeviation(d.id)}
-                      className="cursor-pointer font-mono text-xs font-semibold text-accent tabular-nums underline decoration-accent/40 underline-offset-2 hover:text-accent-hover hover:decoration-accent"
-                    >
-                      #{d.deviation_number}
-                    </button>
-                  </th>
-                  <td className="px-3 py-2.5">
-                    <DeviationStatusBadge status={d.status} />
-                  </td>
-                  <td className="px-3 py-2.5 text-ink-muted">
-                    {d.deviation_class
-                      ? t(`deviationClasses.${d.deviation_class}`)
-                      : t("deviationClassUnset")}
-                  </td>
-                  <td className="px-3 py-2.5 font-mono text-ink tabular-nums">
-                    {d.requirement ?? "—"}
-                  </td>
-                  <td className="px-3 py-2.5 text-ink">{d.description}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </DataTable>
       )}
     </section>
   );

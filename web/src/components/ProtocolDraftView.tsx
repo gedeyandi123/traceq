@@ -27,6 +27,7 @@ import { useRunShell } from "@/components/RunShellContext";
 import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
 import { FilterBar } from "@/components/ui/FilterBar";
 import { DecisionStateBadge } from "@/components/ui/StatusBadge";
+import { DataTable } from "@/components/ui/ui";
 import { useTriageKeyboardNav } from "@/lib/keyboard";
 
 export { formatPrinted };
@@ -338,28 +339,17 @@ export function ProtocolDraftView({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                  <th scope="col" className="px-3 py-2">
-                    {t("step")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("ac")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("urs")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("comparators")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("findings")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+          <DataTable density="dense" hover={false}>
+            <thead>
+              <tr>
+                <th scope="col">{t("step")}</th>
+                <th scope="col">{t("ac")}</th>
+                <th scope="col">{t("urs")}</th>
+                <th scope="col">{t("comparators")}</th>
+                <th scope="col">{t("findings")}</th>
+              </tr>
+            </thead>
+            <tbody>
                 {filteredSteps.map((st) => {
                   const stepFindings = findingsByStep.get(st.id) ?? [];
                   const isSelected = selectedStepId === st.id;
@@ -482,9 +472,8 @@ export function ProtocolDraftView({
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+            </tbody>
+          </DataTable>
         )}
       </section>
 
@@ -507,19 +496,14 @@ export function ProtocolDraftView({
             {t("noDocumentFinding")}
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                  <th scope="col" className="px-3 py-2">
-                    {t("requirement")}
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    {t("findings")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+          <DataTable density="dense">
+            <thead>
+              <tr>
+                <th scope="col">{t("requirement")}</th>
+                <th scope="col">{t("findings")}</th>
+              </tr>
+            </thead>
+            <tbody>
                 {whole.map((f, i) => (
                   <tr key={`${f.finding.requirement}/${i}`}>
                     <th
@@ -561,9 +545,8 @@ export function ProtocolDraftView({
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
+            </tbody>
+          </DataTable>
         )}
       </section>
 

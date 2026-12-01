@@ -10,7 +10,7 @@ import { FilterBar, type FilterPillOption } from "./ui/FilterBar";
 import { FIELD_BASE_CLASS } from "./ui/FormControls";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { StageBadge, VerdictBadge } from "./ui/StatusBadge";
-import { Button } from "./ui/ui";
+import { Button, DataTable } from "./ui/ui";
 import { WitnessBadge } from "./ui/WitnessBadge";
 
 export type ExecutionFilter =
@@ -167,28 +167,17 @@ export function ExecutionRowsTable({
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-          <table className="w-full border-collapse text-left text-xs leading-5">
-            <thead className="border-b border-border bg-sunken text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-              <tr>
-                <th scope="col" className="px-3 py-2">
-                  {t("colRequirement")}
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  {t("colKind")}
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  {t("colDetail")}
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  {t("colAcceptance")}
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  {t("colResult")}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
+        <DataTable density="dense" hover={false} className="leading-5">
+          <thead>
+            <tr>
+              <th scope="col">{t("colRequirement")}</th>
+              <th scope="col">{t("colKind")}</th>
+              <th scope="col">{t("colDetail")}</th>
+              <th scope="col">{t("colAcceptance")}</th>
+              <th scope="col">{t("colResult")}</th>
+            </tr>
+          </thead>
+          <tbody>
               {filtered.map((row) => {
                 const isSelected = selectedRequirement === row.requirement;
                 const step = row.test_step;
@@ -313,9 +302,8 @@ export function ExecutionRowsTable({
                   </tr>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
+          </tbody>
+        </DataTable>
       )}
     </section>
   );

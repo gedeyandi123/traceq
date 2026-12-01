@@ -9,7 +9,7 @@ import type { DemoPresetsView, DraftUploads, UploadJobView } from "@/api/client"
 import { Alert } from "@/components/ui/Alert";
 import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
 import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
-import { Button, buttonClasses, EmptyState } from "@/components/ui/ui";
+import { Button, DataTable, buttonClasses, EmptyState } from "@/components/ui/ui";
 import { DEFAULT_POLL_DEADLINE_MS, useJobPolling } from "@/hooks/useJobPolling";
 
 const TONES: Record<UploadJobView["status"], string> = {
@@ -290,69 +290,59 @@ export function DraftUploadView({
       {jobs.length === 0 ? (
         <EmptyState title={t("emptyTitle")}>{t("empty")}</EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colRev")}
+        <DataTable>
+          <thead>
+            <tr>
+              <th scope="col">{t("colRev")}</th>
+              <th scope="col">{t("colFile")}</th>
+              <th scope="col">{t("colStatus")}</th>
+              <th scope="col">{t("colResult")}</th>
+            </tr>
+          </thead>
+          <tbody aria-live="polite">
+            {jobs.map((j) => (
+              <tr key={j.id}>
+                <th scope="row" className="font-bold text-ink tabular-nums">
+                  {t("revLabel", { rev: j.rev })}
                 </th>
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colFile")}
-                </th>
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colStatus")}
-                </th>
-                <th scope="col" className="px-4 py-2.5">
-                  {t("colResult")}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border" aria-live="polite">
-              {jobs.map((j) => (
-                <tr key={j.id}>
-                  <th scope="row" className="px-4 py-3 font-bold text-ink tabular-nums">
-                    {t("revLabel", { rev: j.rev })}
-                  </th>
-                  <td className="px-4 py-3 text-xs text-ink-muted">
-                    <span className="font-mono">{j.sha256.slice(0, 12)}</span>
-                    <span className="ml-2 tabular-nums">{t("pages", { count: j.pages })}</span>
-                    {j.reserved_usd === 0 && (
-                      <span className="ml-2">{t("replayNote")}</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${TONES[j.status]}`}
-                    >
-                      <JobStatusIcon status={j.status} />
-                      <span>{t(`status.${j.status}`)}</span>
+                <td className="text-xs text-ink-muted">
+                  <span className="font-mono">{j.sha256.slice(0, 12)}</span>
+                  <span className="ml-2 tabular-nums">{t("pages", { count: j.pages })}</span>
+                  {j.reserved_usd === 0 && (
+                    <span className="ml-2">{t("replayNote")}</span>
+                  )}
+                </td>
+                <td className="text-xs">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${TONES[j.status]}`}
+                  >
+                    <JobStatusIcon status={j.status} />
+                    <span>{t(`status.${j.status}`)}</span>
+                  </span>
+                </td>
+                <td className="text-xs">
+                  {j.status === "succeeded" && j.run_id !== null && (
+                    <span className="flex flex-wrap gap-3">
+                      <Link
+                        href={`/runs/${encodeURIComponent(j.run_id)}/draft`}
+                        className="font-semibold text-accent underline underline-offset-2 hover:text-accent-hover"
+                      >
+                        {t("openDraft")}
+                      </Link>
+                      <Link
+                        href={`/runs/${encodeURIComponent(j.run_id)}/rounds`}
+                        className="font-semibold text-accent underline underline-offset-2 hover:text-accent-hover"
+                      >
+                        {t("openRounds")}
+                      </Link>
                     </span>
-                  </td>
-                  <td className="px-4 py-3 text-xs">
-                    {j.status === "succeeded" && j.run_id !== null && (
-                      <span className="flex flex-wrap gap-3">
-                        <Link
-                          href={`/runs/${encodeURIComponent(j.run_id)}/draft`}
-                          className="font-semibold text-accent underline underline-offset-2 hover:text-accent-hover"
-                        >
-                          {t("openDraft")}
-                        </Link>
-                        <Link
-                          href={`/runs/${encodeURIComponent(j.run_id)}/rounds`}
-                          className="font-semibold text-accent underline underline-offset-2 hover:text-accent-hover"
-                        >
-                          {t("openRounds")}
-                        </Link>
-                      </span>
-                    )}
-                    {j.status === "failed" && <span className="text-fail">{t("jobFailed")}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  )}
+                  {j.status === "failed" && <span className="text-fail">{t("jobFailed")}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </DataTable>
       )}
 
       {pollProblem !== null && (

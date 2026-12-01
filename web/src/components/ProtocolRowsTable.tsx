@@ -10,6 +10,7 @@ import { localizeAcceptanceFlag } from "./localizeReasons";
 import { formatValue } from "./MatrixTable";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { CoverageStatusBadge, DecisionStateBadge, StageBadge } from "./ui/StatusBadge";
+import { DataTable } from "./ui/ui";
 import { WitnessBadge } from "./ui/WitnessBadge";
 
 /** Opsi A compact 4-column table for Assembled Protocol rows in Draft status. */
@@ -29,25 +30,16 @@ export function ProtocolRowsTable({
   const ui = useTranslations("ui");
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-      <table className="w-full border-collapse text-left text-xs">
-        <thead>
-          <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-            <th scope="col" className="px-3 py-2">
-              {t("requirement")}
-            </th>
-            <th scope="col" className="px-3 py-2">
-              {t("coverage")}
-            </th>
-            <th scope="col" className="px-3 py-2">
-              {t("content")}
-            </th>
-            <th scope="col" className="px-3 py-2">
-              {t("drafts")}
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
+    <DataTable density="dense" hover={false}>
+      <thead>
+        <tr>
+          <th scope="col">{t("requirement")}</th>
+          <th scope="col">{t("coverage")}</th>
+          <th scope="col">{t("content")}</th>
+          <th scope="col">{t("drafts")}</th>
+        </tr>
+      </thead>
+      <tbody>
           {rows.map((r) => {
             const isSelected = selectedRequirement === r.requirement;
             const isBlocking = r.blockers.length > 0;
@@ -192,8 +184,7 @@ export function ProtocolRowsTable({
               </tr>
             );
           })}
-        </tbody>
-      </table>
-    </div>
+      </tbody>
+    </DataTable>
   );
 }
