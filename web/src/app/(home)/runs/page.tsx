@@ -3,11 +3,11 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 
-import { api } from "@/api/client";
-import { bearerHeaders, currentSession } from "@/auth/session";
+import { isOidcMode } from "@/auth/oidc";
 import { formatWhen } from "@/components/formatWhen";
-import { signedOutPrompt } from "@/components/signedOutPrompt";
+import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
 import { EmptyState, ModeBadge, PageHeader } from "@/components/ui/ui";
+import { fetchRunsList } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
 
@@ -18,26 +18,33 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RunsPage() {
-  const t = await getTranslations("runs");
-  const when = await getTranslations("decisions");
-  const session = await currentSession();
-  // The run routes need a token: a signed-out viewer is asked to sign in, not told the API is down.
-  const { data } =
-    session === null
-      ? { data: undefined }
-      : await api.GET("/runs", { headers: await bearerHeaders() }).catch(() => ({ data: undefined }));
+  const [t, when, signin, res] = await Promise.all([
+    getTranslations("runs"),
+    getTranslations("decisions"),
+    getTranslations("signin"),
+    fetchRunsList(),
+  ]);
+  const oidcMode = isOidcMode();
 
   return (
     <div className="space-y-5">
       <PageHeader title={t("title")} lead={t("lead")} size="home" />
 
-      {session === null && (await signedOutPrompt("/runs"))}
-      {session !== null && data === undefined && (
+      {res.kind === "unauthorized" && (
+        <SignedOutAlert
+          message={t("signedOutBody")}
+          signInHref="/signin?next=/runs"
+          signInLabel={oidcMode ? signin("linkOidc") : signin("link")}
+        />
+      )}
+      {res.kind === "unavailable" && (
         <EmptyState title={t("unavailableTitle")}>{t("unavailable")}</EmptyState>
       )}
-      {data?.length === 0 && <EmptyState title={t("emptyTitle")}>{t("empty")}</EmptyState>}
+      {res.kind === "ok" && res.data.length === 0 && (
+        <EmptyState title={t("emptyTitle")}>{t("empty")}</EmptyState>
+      )}
 
-      {data !== undefined && data.length > 0 && (
+      {res.kind === "ok" && res.data.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
@@ -60,7 +67,7 @@ export default async function RunsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {data.map((r) => (
+              {res.data.map((r) => (
                 <tr key={r.run_id} className="group transition-colors hover:bg-sunken/40">
                   <th scope="row" className="px-4 py-3 font-semibold text-ink">
                     <div className="flex flex-wrap items-center gap-2">

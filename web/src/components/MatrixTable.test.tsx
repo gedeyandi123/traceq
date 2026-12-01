@@ -319,3 +319,138 @@ test("J/K shortcuts do nothing while a modal dialog is open (#349)", () => {
   expect(openDialogCount()).toBe(1);
   expect(document.activeElement).toBe(button);
 });
+
+test("renders site_only and transport_sensitive GMP flags in MatrixTable and MatrixDrawer (DATA-05) and avoids opacity-55 on 0-count chips (UX-12)", async () => {
+  const baseMatrix = fixture as Matrix;
+  const flaggedMatrix: Matrix = {
+    ...baseMatrix,
+    requirements: baseMatrix.requirements.map((row, idx) =>
+      idx === 0 ? { ...row, site_only: true, transport_sensitive: true } : row,
+    ),
+  };
+
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <RunShellProvider>
+        <MatrixTable
+          matrix={flaggedMatrix}
+          runId={RUN_ID}
+          decisions={{ access: { mode: "readOnly", why: "signedOut" } }}
+        />
+      </RunShellProvider>
+    </NextIntlClientProvider>,
+  );
+
+  // UX-12: 0-count summary chip must not use opacity-55
+  const summaryList = screen.getByRole("list", { name: messages.matrix.summaryTitle });
+  const summaryButtons = within(summaryList).getAllByRole("button");
+  const zeroButtons = summaryButtons.filter((b) => b.textContent?.startsWith("0"));
+  expect(zeroButtons.length).toBeGreaterThan(0);
+  for (const btn of zeroButtons) {
+    expect(btn.className).not.toContain("opacity-55");
+    expect(btn.className).toContain("bg-sunken");
+  }
+
+  // DATA-05: compact tags in table row
+  const firstRowId = flaggedMatrix.requirements[0]!.id;
+  const rowEl = screen.getByTestId(firstRowId);
+  expect(within(rowEl).getByText("Khusus Lokasi")).toBeDefined();
+  expect(within(rowEl).getByText("Sensitif Transportasi")).toBeDefined();
+
+  // DATA-05: full GMP flags + explanation in MatrixDrawer
+  fireEvent.click(within(rowEl).getByRole("button", { name: firstRowId }));
+  const dialog = await screen.findByRole("dialog", { name: firstRowId });
+  expect(within(dialog).getByText("Khusus di Lokasi")).toBeDefined();
+  expect(within(dialog).getByText("Sensitif Transportasi")).toBeDefined();
+  expect(within(dialog).getAllByText(/bukti FAT vendor saja tidak cukup/i)).toHaveLength(2);
+});
+
+test("Matrix shows visible Status keputusan label, client-side search, fail > ambiguous > pass priority, and dirty-form guard on filter change (UX-05, UX-08, DATA-08)", async () => {
+  const baseMatrix = fixture as Matrix;
+  const multiEvidenceMatrix: Matrix = {
+    ...baseMatrix,
+    requirements: [
+      {
+        ...baseMatrix.requirements[0]!,
+        id: "URS-TP201-002",
+        evidence: [
+          {
+            doc: "FAT-1",
+            rev: 0,
+            stage: "FAT",
+            step: "1.1",
+            test: "Uji 1",
+            acceptance: "20-70 rpm",
+            observed: "Pass step",
+            observed_value: { type: "number", value: 45, unit: "rpm" },
+            result: "pass",
+            failure: null,
+            citation: { doc: "FAT-1", rev: 0, page: 1, quote: "45 rpm" },
+          },
+          {
+            doc: "FAT-1",
+            rev: 0,
+            stage: "FAT",
+            step: "1.2",
+            test: "Uji 2",
+            acceptance: "20-70 rpm",
+            observed: "Fail step",
+            observed_value: { type: "number", value: 99, unit: "rpm" },
+            result: "fail",
+            failure: "Out of range",
+            citation: { doc: "FAT-1", rev: 0, page: 2, quote: "99 rpm" },
+          },
+        ],
+      },
+      ...baseMatrix.requirements.slice(1),
+    ],
+  };
+
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <RunShellProvider>
+        <MatrixTable
+          matrix={multiEvidenceMatrix}
+          runId={RUN_ID}
+          decisions={{ proposals, counts, access: { mode: "decide", action } }}
+        />
+      </RunShellProvider>
+    </NextIntlClientProvider>,
+  );
+
+  // Visible "Status keputusan:" label on select
+  expect(screen.getByText("Status keputusan:")).toBeDefined();
+  expect(screen.getByRole("combobox", { name: "Status keputusan" })).toBeDefined();
+
+  // Client-side search filters rows
+  const searchInput = screen.getByRole("searchbox");
+  fireEvent.change(searchInput, { target: { value: "026" } });
+  expect(screen.queryByTestId("URS-TP201-002")).toBeNull();
+  expect(screen.getByTestId("URS-TP201-026")).toBeDefined();
+  fireEvent.change(searchInput, { target: { value: "" } });
+
+  // fail > ambiguous > pass priority in RequiredObservedUnit (drawer summary)
+  fireEvent.click(screen.getByRole("button", { name: "URS-TP201-002" }));
+  const dialog = await screen.findByRole("dialog", { name: "URS-TP201-002" });
+  expect(within(dialog).getByText(/FAT 1\.2 · 99 rpm/)).toBeDefined();
+
+  // Dirty-form guard blocks filter change when active row has unsaved edits
+  fireEvent.click(within(dialog).getByRole("button", { name: "Berikutnya" }));
+  const dialog026 = await screen.findByRole("dialog", { name: "URS-TP201-026" });
+  fireEvent.click(within(dialog026).getByRole("button", { name: "Ubah kelas…" }));
+  const textarea = within(dialog026).getByRole("textbox", { name: "Alasan perubahan" });
+  fireEvent.change(textarea, { target: { value: "Perubahan belum disimpan" } });
+
+  // Clicking a coverage filter that excludes URS-TP201-026 must trigger the dirty guard
+  const summaryList = screen.getByRole("list", {
+    name: messages.matrix.summaryTitle,
+    hidden: true,
+  });
+  const coveredBtn = within(summaryList).getByRole("button", {
+    name: /Dicakup vendor/i,
+    hidden: true,
+  });
+  fireEvent.click(coveredBtn);
+  const dirtyAlert = await within(dialog026).findByRole("alertdialog");
+  expect(within(dirtyAlert).getByText(/Alasan perubahan yang diketik belum disimpan/)).toBeDefined();
+});

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { currentSession, signingAuthState } from "@/auth/session";
@@ -20,10 +19,12 @@ import {
   removeTestStep,
   removeTestStepInline,
   returnProtocol,
+  returnProtocolInline,
   startProtocol,
   submitProtocol,
   updateRowAttributesInline,
   withdrawProtocol,
+  withdrawProtocolInline,
   writeTestStep,
   writeTestStepInline,
 } from "@/protocol/actions";
@@ -33,6 +34,12 @@ export const dynamic = "force-dynamic";
 
 const PROTOCOL_ERRORS: readonly ProtocolError[] = [
   "conflict",
+  "conflict_open_protocol",
+  "conflict_not_draft",
+  "conflict_blocked",
+  "conflict_stale_copy",
+  "conflict_sod",
+  "conflict_existing_step",
   "refused",
   "invalid",
   "forbidden",
@@ -68,8 +75,7 @@ export default async function ProtocolPage({
   const { runId } = await params;
   const query = await searchParams;
   const t = await getTranslations("protocol");
-  const signin = await getTranslations("signin");
-  const [run, decisions, session, signingAuth, protocolRes] = await Promise.all([
+  const [runRes, decisions, session, signingAuth, protocolRes] = await Promise.all([
     fetchRun(runId),
     loadDecisionSummary(runId),
     currentSession(),
@@ -77,42 +83,35 @@ export default async function ProtocolPage({
     fetchProtocol(runId),
   ]);
   decisions.error = decisionError(query.error);
-  if (!run) notFound();
+  if (runRes.kind === "not_found") notFound();
   const selected = typeof query.selected === "string" && query.selected.trim() !== "" ? query.selected : null;
   const reauthTarget =
     typeof query.reauth_target === "string" && query.reauth_target.trim() !== ""
       ? query.reauth_target
       : null;
-  const signInHref = `/signin?next=${encodeURIComponent(`/runs/${encodeURIComponent(runId)}/protocol`)}`;
   const heading = <PageHeader size="run" title={t("title")} lead={t("intro")} />;
+  if (runRes.kind !== "ok") {
+    return (
+      <div className="space-y-4">
+        {heading}
+        <EmptyState title={t("unavailable")}>{t("unavailableBody")}</EmptyState>
+      </div>
+    );
+  }
+  const run = runRes.data;
   const access = decisions.access;
   if (access.mode === "readOnly" && access.why !== "noRole") {
-    const why =
-      access.why === "signedOut"
-        ? "signedOut"
-        : access.why === "notImported"
-          ? "notImported"
-          : "unavailable";
+    const why = access.why === "notImported" ? "notImported" : "unavailable";
     return (
       <div className="space-y-4">
         {heading}
         <EmptyState title={t(why)}>
           <p className="m-0">{t(`${why}Body`)}</p>
-          {access.why === "signedOut" && (
-            <div className="mt-3">
-              <Link
-                href={signInHref}
-                className="inline-flex items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
-              >
-                {signin("link")}
-              </Link>
-            </div>
-          )}
         </EmptyState>
       </div>
     );
   }
-  if (protocolRes.kind === "unavailable") {
+  if (protocolRes.kind === "unavailable" || protocolRes.kind === "unauthorized") {
     return (
       <div className="space-y-4">
         {heading}
@@ -133,6 +132,7 @@ export default async function ProtocolPage({
               ? {
                   start: startProtocol,
                   withdraw: withdrawProtocol,
+                  withdrawInline: withdrawProtocolInline,
                   write: writeTestStep,
                   remove: removeTestStep,
                   edit: editDraftedTestStep,
@@ -148,7 +148,15 @@ export default async function ProtocolPage({
                 }
               : null
           }
-          approval={session?.mayApprove ? { approve: approveProtocol, return: returnProtocol } : null}
+          approval={
+            session?.mayApprove
+              ? {
+                  approve: approveProtocol,
+                  return: returnProtocol,
+                  returnInline: returnProtocolInline,
+                }
+              : null
+          }
           signingAuth={signingAuth}
           initialReauthTarget={reauthTarget}
           error={PROTOCOL_ERRORS.find((e) => e === query.protocolError)}

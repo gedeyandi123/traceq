@@ -61,6 +61,7 @@ export function SessionMenu({
         <DropdownMenuTrigger asChild>
           <button
             type="button"
+            aria-label={ui("sessionMenuLabel", { name: session.name, role: roleLabel })}
             className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:bg-sunken"
           >
             <span
@@ -77,7 +78,7 @@ export function SessionMenu({
             </span>
             <span
               title={roleLabel}
-              className="hidden max-w-[180px] truncate rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted xl:inline-block"
+              className="hidden whitespace-nowrap rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted xl:inline-block"
             >
               {roleLabel}
             </span>

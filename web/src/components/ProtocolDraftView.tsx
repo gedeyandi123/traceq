@@ -155,6 +155,7 @@ export function ProtocolDraftView({
   }, [selectedStepId]);
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [pendingStepId, setPendingStepId] = useState<string | null | undefined>(undefined);
+  const [pendingFilter, setPendingFilter] = useState<DraftFilter | undefined>(undefined);
 
   useEffect(() => {
     setDrawerOpen(selectedStepId !== null);
@@ -169,14 +170,20 @@ export function ProtocolDraftView({
     }
   }, [selectedStepId]);
 
-  const filteredSteps = useMemo(() => {
-    return draft.test_steps.filter((st) => {
-      if (activeFilter === "withFindings") return (findingsByStep.get(st.id)?.length ?? 0) > 0;
-      if (activeFilter === "notCompared") return st.acceptance !== null && !st.compared;
-      if (activeFilter === "notRead") return st.acceptance === null;
+  const matchesDraftFilter = useCallback(
+    (st: { id: string; acceptance: unknown; compared: boolean }, f: DraftFilter) => {
+      if (f === "withFindings") return (findingsByStep.get(st.id)?.length ?? 0) > 0;
+      if (f === "notCompared") return st.acceptance !== null && !st.compared;
+      if (f === "notRead") return st.acceptance === null;
       return true;
-    });
-  }, [draft.test_steps, activeFilter, findingsByStep]);
+    },
+    [findingsByStep],
+  );
+
+  const filteredSteps = useMemo(
+    () => draft.test_steps.filter((st) => matchesDraftFilter(st, activeFilter)),
+    [draft.test_steps, activeFilter, matchesDraftFilter],
+  );
 
   const selectedIndex = useMemo(
     () => (selectedStepId ? filteredSteps.findIndex((st) => st.id === selectedStepId) : -1),
@@ -217,6 +224,27 @@ export function ProtocolDraftView({
       applySelection(nextId);
     },
     [selectedStepId, isFormDirty, applySelection],
+  );
+
+  const requestFilter = useCallback(
+    (nextFilter: DraftFilter) => {
+      if (nextFilter === activeFilter) return;
+      if (selectedStepId !== null) {
+        const current = draft.test_steps.find((st) => st.id === selectedStepId);
+        const staysVisible = current !== undefined && matchesDraftFilter(current, nextFilter);
+        if (!staysVisible && isFormDirty) {
+          setPendingFilter(nextFilter);
+          return;
+        }
+        if (!staysVisible) {
+          setActiveFilter(nextFilter);
+          applySelection(null);
+          return;
+        }
+      }
+      setActiveFilter(nextFilter);
+    },
+    [activeFilter, selectedStepId, draft.test_steps, matchesDraftFilter, isFormDirty, applySelection],
   );
 
   const filteredStepIds = useMemo(() => filteredSteps.map((st) => st.id), [filteredSteps]);
@@ -265,7 +293,7 @@ export function ProtocolDraftView({
         ariaLabel={t("steps")}
         options={filterOptions}
         activeId={activeFilter}
-        onSelect={setActiveFilter}
+        onSelect={requestFilter}
         trailing={
           whole.length > 0 ? (
             <a
@@ -550,7 +578,7 @@ export function ProtocolDraftView({
         open={selectedStep !== null}
         stepIndex={selectedIndex}
         totalSteps={filteredSteps.length}
-        dirtyPrompt={pendingStepId !== undefined}
+        dirtyPrompt={pendingStepId !== undefined || pendingFilter !== undefined}
         onClose={() => requestSelection(null)}
         onCloseAutoFocus={(event) => {
           const targetId = lastSelectedIdRef.current;
@@ -575,9 +603,18 @@ export function ProtocolDraftView({
         }}
         onDirtyChange={setIsFormDirty}
         onDiscardAndProceed={() => {
-          if (pendingStepId !== undefined) applySelection(pendingStepId);
+          if (pendingStepId !== undefined) {
+            applySelection(pendingStepId);
+          } else if (pendingFilter !== undefined) {
+            setActiveFilter(pendingFilter);
+            setPendingFilter(undefined);
+            applySelection(null);
+          }
         }}
-        onCancelProceed={() => setPendingStepId(undefined)}
+        onCancelProceed={() => {
+          setPendingStepId(undefined);
+          setPendingFilter(undefined);
+        }}
       />
     </div>
   );

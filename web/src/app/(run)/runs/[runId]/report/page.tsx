@@ -32,38 +32,17 @@ export default async function QualificationReportPage({
       ? query.reauth_target
       : null;
   const t = await getTranslations("report");
-  const signin = await getTranslations("signin");
 
-  const [run, session, signingAuth, reportRes, executionRes] = await Promise.all([
+  const [runRes, session, signingAuth, reportRes, executionRes] = await Promise.all([
     fetchRun(runId),
     currentSession(),
     signingAuthState(),
     fetchQualificationReport(runId),
     fetchExecution(runId),
   ]);
-  if (!run) notFound();
+  if (runRes.kind === "not_found") notFound();
 
   const heading = <PageHeader size="run" title={t("title")} lead={t("intro")} />;
-
-  const signInHref = `/signin?next=${encodeURIComponent(`/runs/${encodeURIComponent(runId)}/report`)}`;
-  if (session === null) {
-    return (
-      <div className="space-y-4">
-        {heading}
-        <EmptyState title={t("signedOut")}>
-          <p className="m-0">{t("signedOutBody")}</p>
-          <div className="mt-3">
-            <Link
-              href={signInHref}
-              className="inline-flex items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
-            >
-              {signin("link")}
-            </Link>
-          </div>
-        </EmptyState>
-      </div>
-    );
-  }
 
   if (reportRes.kind === "not_found") {
     return (
@@ -82,7 +61,7 @@ export default async function QualificationReportPage({
     );
   }
 
-  if (reportRes.kind === "unavailable") {
+  if (runRes.kind !== "ok" || session === null || reportRes.kind !== "ok") {
     return (
       <div className="space-y-4">
         {heading}

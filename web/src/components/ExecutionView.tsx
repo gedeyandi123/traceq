@@ -1,9 +1,9 @@
 "use client";
 
-import { AlertCircle, AlertTriangle, ArrowRight, PlayCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRight, PlayCircle, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   AttemptView,
@@ -13,6 +13,7 @@ import type {
 } from "@/api/client";
 import type { SigningAuthState } from "@/auth/session";
 import type { ExecutionActionState } from "@/execution/actions";
+import { useTriageKeyboardNav } from "@/lib/keyboard";
 import { DeviationDetailDrawer } from "./DeviationDetailDrawer";
 import { ExecutionResultDrawer, type ResultDrawerMode } from "./ExecutionResultDrawer";
 import { ExecutionRowDrawer } from "./ExecutionRowDrawer";
@@ -137,6 +138,7 @@ export function ExecutionViewPanel({
   completeAction = null,
   signingAuth = { oidcMode: false, reauthAuthTime: null, signer: null },
   initialReauthTarget = null,
+  initialSelected = null,
 }: {
   execution: ExecutionView | null;
   protocol: ProtocolView | null;
@@ -144,6 +146,7 @@ export function ExecutionViewPanel({
   currentUser?: { subject: string; issuer: string } | null;
   signingAuth?: SigningAuthState;
   initialReauthTarget?: string | null;
+  initialSelected?: string | null;
   startAction:
     | ((prevState: ExecutionActionState, formData: FormData) => Promise<ExecutionActionState>)
     | null;
@@ -180,6 +183,7 @@ export function ExecutionViewPanel({
 }) {
   const t = useTranslations("execution");
   const when = useTranslations("decisions");
+  const ui = useTranslations("ui");
   const { setDrawerOpen } = useRunShell();
 
   const [state, formAction] = useActionState(
@@ -200,17 +204,78 @@ export function ExecutionViewPanel({
   const [activeTab, setActiveTab] = useState<"rows" | "deviations" | "history">(() =>
     initialDevId !== null ? "deviations" : "rows",
   );
-  const [selectedReq, setSelectedReq] = useState<string | null>(initialWitnessReq);
-  const lastSelectedReqRef = useRef<string | null>(initialWitnessReq);
+  const [selectedReq, setSelectedReq] = useState<string | null>(
+    initialWitnessReq ?? initialSelected,
+  );
+  const lastSelectedReqRef = useRef<string | null>(initialWitnessReq ?? initialSelected);
   useEffect(() => {
     if (selectedReq !== null) lastSelectedReqRef.current = selectedReq;
   }, [selectedReq]);
   const [drawerTarget, setDrawerTarget] = useState<{
     requirement: string;
     mode: ResultDrawerMode;
+    returnToRow?: boolean;
   } | null>(null);
   const [manualDevOpen, setManualDevOpen] = useState(false);
   const [activeDeviationId, setActiveDeviationId] = useState<number | null>(initialDevId);
+
+  const visibleRowIdsRef = useRef<readonly string[]>([]);
+  const fallbackRowIds = useMemo(
+    () => (execution ? execution.rows.map((r) => r.requirement) : []),
+    [execution],
+  );
+  const [visibleRowIds, setVisibleRowIds] = useState<readonly string[]>(fallbackRowIds);
+  const handleVisibleIdsChange = useCallback((ids: readonly string[]) => {
+    const prev = visibleRowIdsRef.current;
+    if (prev.length === ids.length && prev.every((id, i) => id === ids[i])) return;
+    visibleRowIdsRef.current = ids;
+    setVisibleRowIds(ids);
+  }, []);
+
+  const syncSelectedUrl = useCallback(
+    (nextReq: string | null) => {
+      if (typeof window === "undefined") return;
+      const base = `/runs/${encodeURIComponent(runId)}/execution`;
+      const qs = new URLSearchParams(window.location.search);
+      if (nextReq) qs.set("selected", nextReq);
+      else qs.delete("selected");
+      const q = qs.toString();
+      window.history.pushState(null, "", q ? `${base}?${q}` : base);
+    },
+    [runId],
+  );
+
+  const selectRow = useCallback(
+    (nextReq: string | null) => {
+      setSelectedReq(nextReq);
+      syncSelectedUrl(nextReq);
+    },
+    [syncSelectedUrl],
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPopState = () => {
+      const qs = new URLSearchParams(window.location.search);
+      const sel = qs.get("selected");
+      setSelectedReq(sel && sel.trim() !== "" ? sel : null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const navItems = visibleRowIds.length > 0 ? visibleRowIds : fallbackRowIds;
+  useTriageKeyboardNav({
+    items: navItems,
+    selectedId: selectedReq,
+    onSelect: selectRow,
+    enabled:
+      execution !== null &&
+      activeTab === "rows" &&
+      drawerTarget === null &&
+      !manualDevOpen &&
+      activeDeviationId === null,
+  });
 
   const anyDrawerOpen =
     selectedReq !== null ||
@@ -249,7 +314,9 @@ export function ExecutionViewPanel({
     completeAction === null;
 
   const openDeviationsCount =
-    execution?.deviations.filter((d) => d.status !== "closed").length ?? 0;
+    execution?.deviations.filter((d) => d.status === "open").length ?? 0;
+  const submittedDeviationsCount =
+    execution?.deviations.filter((d) => d.status === "submitted").length ?? 0;
 
   return (
     <div className="space-y-4">
@@ -338,18 +405,31 @@ export function ExecutionViewPanel({
               </TabsTrigger>
               <TabsTrigger value="deviations">
                 <span>{t("tabs.deviations")}</span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                    openDeviationsCount > 0
-                      ? "border border-fail-edge bg-fail-soft text-fail"
-                      : "bg-sunken text-ink-muted"
-                  }`}
-                >
-                  {openDeviationsCount > 0 && (
+                {openDeviationsCount > 0 && (
+                  <span
+                    title={ui("openDeviationsCount", { count: openDeviationsCount })}
+                    aria-label={ui("openDeviationsCount", { count: openDeviationsCount })}
+                    className="inline-flex items-center gap-1 rounded-full border border-fail-edge bg-fail-soft px-1.5 py-0.5 text-[11px] font-semibold text-fail tabular-nums"
+                  >
                     <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  )}
-                  <span>{execution.deviations.length}</span>
-                </span>
+                    <span>{openDeviationsCount}</span>
+                  </span>
+                )}
+                {submittedDeviationsCount > 0 && (
+                  <span
+                    title={ui("submittedDeviationsCount", { count: submittedDeviationsCount })}
+                    aria-label={ui("submittedDeviationsCount", { count: submittedDeviationsCount })}
+                    className="inline-flex items-center gap-1 rounded-full border border-info-edge bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info tabular-nums"
+                  >
+                    <Send className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{submittedDeviationsCount}</span>
+                  </span>
+                )}
+                {openDeviationsCount === 0 && submittedDeviationsCount === 0 && (
+                  <span className="inline-flex items-center rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted tabular-nums">
+                    0
+                  </span>
+                )}
               </TabsTrigger>
               <TabsTrigger value="history">
                 <span>{t("tabs.history")}</span>
@@ -361,16 +441,18 @@ export function ExecutionViewPanel({
                 rows={execution.rows}
                 runId={runId}
                 selectedRequirement={selectedReq}
-                onSelectRow={(req) => setSelectedReq(req)}
+                onSelectRow={(req) => selectRow(req)}
+                onVisibleIdsChange={handleVisibleIdsChange}
                 canRecordRow={(r) =>
                   execution.status === "in_progress" &&
                   r.kind === "test_step" &&
                   r.attempts.length === 0 &&
                   recordAction !== null
                 }
-                onRecordRow={(r) =>
-                  setDrawerTarget({ requirement: r.requirement, mode: { kind: "record" } })
-                }
+                onRecordRow={(r) => {
+                  selectRow(null);
+                  setDrawerTarget({ requirement: r.requirement, mode: { kind: "record" } });
+                }}
               />
             </TabsContent>
 
@@ -410,7 +492,7 @@ export function ExecutionViewPanel({
             initialReauthTarget={initialReauthTarget}
             open={selectedRow !== null}
             onOpenChange={(open) => {
-              if (!open) setSelectedReq(null);
+              if (!open) selectRow(null);
             }}
             onCloseAutoFocus={(event) => {
               const targetReq = lastSelectedReqRef.current;
@@ -424,22 +506,30 @@ export function ExecutionViewPanel({
             }}
             onRecord={() => {
               if (selectedRow) {
-                setDrawerTarget({ requirement: selectedRow.requirement, mode: { kind: "record" } });
+                const req = selectedRow.requirement;
+                selectRow(null);
+                setDrawerTarget({ requirement: req, mode: { kind: "record" }, returnToRow: true });
               }
             }}
             onCorrect={(attempt: AttemptView) => {
               if (selectedRow) {
+                const req = selectedRow.requirement;
+                selectRow(null);
                 setDrawerTarget({
-                  requirement: selectedRow.requirement,
+                  requirement: req,
                   mode: { kind: "correct", attempt },
+                  returnToRow: true,
                 });
               }
             }}
             onRetest={(openDeviations: DeviationView[]) => {
               if (selectedRow) {
+                const req = selectedRow.requirement;
+                selectRow(null);
                 setDrawerTarget({
-                  requirement: selectedRow.requirement,
+                  requirement: req,
                   mode: { kind: "retest", openDeviations },
+                  returnToRow: true,
                 });
               }
             }}
@@ -467,7 +557,11 @@ export function ExecutionViewPanel({
                   mode={drawerTarget.mode}
                   open={true}
                   onOpenChange={(open) => {
-                    if (!open) setDrawerTarget(null);
+                    if (!open) {
+                      const backTo = drawerTarget.returnToRow ? drawerTarget.requirement : null;
+                      setDrawerTarget(null);
+                      if (backTo) selectRow(backTo);
+                    }
                   }}
                   recordAction={action}
                 />

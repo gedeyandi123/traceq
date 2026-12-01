@@ -215,7 +215,7 @@ test("renders conclusion, stage counts, ADR 0007 notice, retest lineage, exports
   expect(screen.getByText(/dirancang untuk 21 CFR Part 11, CPOB Annex 7/)).toBeDefined();
   expect(screen.getByText("1 lulus · 0 gagal")).toBeDefined();
   expect(screen.getByText("2 lulus · 0 gagal")).toBeDefined();
-  expect(screen.getByText("Percobaan #1 (Deviasi #4)")).toBeDefined();
+  expect(screen.getByText("Percobaan #1 (Deviasi #1)")).toBeDefined();
   expect(screen.getByText("#1")).toBeDefined();
   expect(screen.getByText("Rev 1")).toBeDefined();
 
@@ -472,4 +472,175 @@ test("renders localized Indonesian error even when action returns English detail
     expect(screen.queryByText("Fresh authentication required within 60 seconds")).toBeNull();
     expect(screen.getAllByText(/Autentikasi ulang diperlukan/i).length).toBeGreaterThanOrEqual(1);
   });
+});
+
+test("maps retest_deviation_id to deviation_number and prefers frozen_copy.rows over live execution.rows (DATA-03)", () => {
+  const ex = executionFixture();
+  const baseRow = ex.rows[0]!;
+  const performer = {
+    subject: "demo-0001",
+    issuer: "http://127.0.0.1:9000",
+    name: "Ayu",
+  };
+  const frozenVersion = {
+    id: 1,
+    version: 1,
+    outcome_kind: "value" as const,
+    not_performable_reason: null,
+    value: { type: "number" as const, value: 45 },
+    observation: null,
+    instruments: [],
+    no_calibrated_instrument_reason: null,
+    evidence_references: [],
+    verdict: "pass" as const,
+    version_hash: "e".repeat(64),
+    performer,
+    recorded_at: "2026-11-25T08:00:00Z",
+    reason_for_change: null,
+    witness_confirmations: [],
+  };
+  ex.rows = [
+    {
+      ...baseRow,
+      requirement: "URS-LIVE-999",
+      text: "Baris live yang harus dikalahkan frozen_copy",
+    },
+  ];
+  ex.frozen_copy = {
+    execution_id: ex.id,
+    protocol_id: ex.protocol_id,
+    equipment: ex.equipment,
+    run_id: ex.run_id,
+    submission_event_id: ex.submission_event_id,
+    submission_hash: ex.submission_hash,
+    completed_event_id: 2,
+    completed_at: "2026-11-25T10:00:00Z",
+    completer: performer,
+    rows: [
+      {
+        requirement: "URS-FROZEN-001",
+        text: "Baris salinan beku",
+        source: baseRow.source,
+        kind: "test_step",
+        evidence: [],
+        test_step: baseRow.test_step,
+        attempts: [
+          {
+            id: 1,
+            attempt_number: 1,
+            performer,
+            recorded_at: "2026-11-25T08:00:00Z",
+            versions: [frozenVersion],
+          },
+          {
+            id: 2,
+            attempt_number: 2,
+            performer,
+            recorded_at: "2026-11-25T08:30:00Z",
+            versions: [frozenVersion],
+            retest_deviation_id: 47,
+          },
+        ],
+      },
+    ],
+    deviations: [
+      {
+        id: 47,
+        deviation_number: 1,
+        requirement: "URS-FROZEN-001",
+        attempt_id: 1,
+        cause: "failed",
+        status: "closed",
+        deviation_class: "minor",
+        description: "Deviasi nomor 1 dengan PK 47",
+        opener: performer,
+        opened_at: "2026-11-25T08:10:00Z",
+        events: [],
+        investigations: [],
+      },
+    ],
+  };
+
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <QualificationReportWorkbench
+        runId="r7 TP/201"
+        report={reportFixture()}
+        execution={ex}
+        session={readerSession}
+        approveAction={vi.fn(async () => ({ ok: true }))}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  // frozen_copy.rows takes precedence over live execution.rows
+  expect(screen.getAllByText("URS-FROZEN-001").length).toBeGreaterThanOrEqual(1);
+  expect(screen.queryByText("URS-LIVE-999")).toBeNull();
+
+  // retest link shows deviation_number (#1), not raw DB primary key (#47)
+  expect(screen.getByText(/Percobaan #2 \(Deviasi #1\)/)).toBeDefined();
+  expect(screen.queryByText(/Deviasi #47/)).toBeNull();
+});
+
+test("hybrid approver preview renders inline AC, final observed value, expandable instruments/investigation/CAPA, and moves totalSummary out of vendorRef card (DATA-06)", async () => {
+  const ex = executionFixture();
+  const stepAttempt = ex.rows[0]!.attempts[0]!;
+  stepAttempt.latest!.instruments = [
+    { identifier: "TACH-07", calibration_due_date: "2027-06-30" },
+  ];
+  stepAttempt.latest!.observation = "Turret stabil di 45 rpm tanpa getaran.";
+  ex.deviations[0]!.investigations = [
+    {
+      id: 11,
+      at: "2026-11-25T08:15:00Z",
+      version: 1,
+      deviation_class: "minor",
+      investigation: "Sensor takometer sempat kendor saat pemindahan unit.",
+      capa: "Tambahkan cek kekencangan sensor pada checklist pra-eksekusi.",
+      reason_for_change: null,
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu",
+    },
+  ];
+
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <QualificationReportWorkbench
+        runId="r7 TP/201"
+        report={reportFixture()}
+        execution={ex}
+        session={approverSession}
+        approveAction={vi.fn(async () => ({ ok: true }))}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  // totalSummary is in top summary header bar, NOT inside Referensi Vendor KPI card
+  const vendorCard = screen.getByText("Referensi Vendor").closest("div")?.parentElement;
+  expect(vendorCard?.textContent).not.toContain("4 total baris");
+  expect(screen.getByText("4 total baris · 1 deviasi")).toBeDefined();
+
+  // Test Steps table shows Acceptance Criteria and final Observed Value inline
+  const stepsTable = screen.getByRole("table", { name: "Langkah Uji & Silsilah Uji Ulang" });
+  expect(within(stepsTable).getByText("Kriteria penerimaan")).toBeDefined();
+  expect(within(stepsTable).getByText("Nilai Teramati Akhir")).toBeDefined();
+  expect(within(stepsTable).getByText("20–70 rpm")).toBeDefined();
+  expect(within(stepsTable).getByText("45 rpm")).toBeDefined();
+
+  // Instruments, observation, investigation, and CAPA are revealed when expanding the step detail
+  expect(within(stepsTable).queryByText(/TACH-07/)).toBeNull();
+  const user = userEvent.setup();
+  const expandBtn = within(stepsTable).getByRole("button", { name: /Detail/i });
+  await user.click(expandBtn);
+
+  expect(within(stepsTable).getByText(/TACH-07/)).toBeDefined();
+  expect(within(stepsTable).getByText(/2027-06-30/)).toBeDefined();
+  expect(within(stepsTable).getByText(/Turret stabil di 45 rpm tanpa getaran/)).toBeDefined();
+  expect(
+    within(stepsTable).getByText(/Sensor takometer sempat kendor saat pemindahan unit/),
+  ).toBeDefined();
+  expect(
+    within(stepsTable).getByText(/Tambahkan cek kekencangan sensor pada checklist pra-eksekusi/),
+  ).toBeDefined();
 });

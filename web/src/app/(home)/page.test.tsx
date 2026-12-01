@@ -51,6 +51,6 @@ test("signed-out /runs page renders only one sign-in prompt without duplicate ba
   );
 
   expect(screen.queryByText(messages.runs.signedOutBanner)).toBeNull();
-  expect(screen.getByText(messages.runs.signedOutTitle)).toBeDefined();
+  expect(screen.getByText(messages.runs.signedOutBody)).toBeDefined();
   expect(screen.getAllByRole("link", { name: messages.signin.link })).toHaveLength(1);
 });

@@ -2,18 +2,21 @@
 
 import {
   Award,
+  ChevronDown,
+  ChevronRight,
   Download,
   FileCheck2,
   GitBranch,
   Lock,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useState } from "react";
+import { Fragment, useActionState, useEffect, useState } from "react";
 
 import type { ExecutionView, QualificationReportView } from "@/api/client";
 import type { Session, SigningAuthState } from "@/auth/session";
 import { ElectronicSignatureDialog } from "@/components/ElectronicSignatureDialog";
 import { formatWhen } from "@/components/formatWhen";
+import { formatValue } from "@/components/RequiredObservedUnit";
 import { SignatureBadge } from "@/components/SignatureBadge";
 import { Alert } from "@/components/ui/Alert";
 import { CopyHashButton } from "@/components/ui/CopyHashButton";
@@ -24,9 +27,44 @@ import {
   TechnicalConclusionBadge,
   VerdictBadge,
 } from "@/components/ui/StatusBadge";
-import { EmptyState, SectionHeading, Button } from "@/components/ui/ui";
+import { Button, EmptyState, SectionHeading } from "@/components/ui/ui";
 import { WitnessBadge } from "@/components/ui/WitnessBadge";
+import { formatExactNumber } from "@/lib/formatNumber";
 import type { ApproveReportActionState, ReportError } from "@/report/actions";
+
+type ReportStepRow = NonNullable<ExecutionView["frozen_copy"]>["rows"][number] | ExecutionView["rows"][number];
+type ReportAttemptVersion =
+  | NonNullable<ExecutionView["frozen_copy"]>["rows"][number]["attempts"][number]["versions"][number]
+  | NonNullable<ExecutionView["rows"][number]["attempts"][number]["latest"]>;
+
+function formatObservedValue(
+  execT: ReturnType<typeof useTranslations<"execution">>,
+  row: ReportStepRow,
+  latest: ReportAttemptVersion | undefined,
+): string {
+  if (!latest) return "—";
+  if (latest.outcome_kind === "not_performable") {
+    return execT("notPerformableDisplay", { reason: latest.not_performable_reason ?? "" });
+  }
+  const v = latest.value;
+  if (!v) return "—";
+  if (v.type === "number") {
+    const ac = row.test_step?.acceptance;
+    const unit =
+      ac &&
+      (ac.type === "number" ||
+        ac.type === "range" ||
+        ac.type === "exclusive_range" ||
+        ac.type === "tolerance")
+        ? ` ${ac.unit}`
+        : "";
+    return `${formatExactNumber(v.value)}${unit}`;
+  }
+  if (v.type === "one_of") {
+    return v.not_one_of ? `${execT("oneOfNotListed")}: ${v.value}` : v.value;
+  }
+  return v.value ? execT("presentTrue") : execT("presentFalse");
+}
 
 export type ApproveReportAction = (
   prevState: ApproveReportActionState,
@@ -63,6 +101,7 @@ export function QualificationReportWorkbench({
   const t = useTranslations("report");
   const sigT = useTranslations("signature");
   const execT = useTranslations("execution");
+  const matrixT = useTranslations("matrix");
   const when = useTranslations("decisions");
   const ui = useTranslations("ui");
 
@@ -71,9 +110,19 @@ export function QualificationReportWorkbench({
 
   const [conclusionNote, setConclusionNote] = useState("");
   const [nextDate, setNextDate] = useState("");
+  const [expandedSteps, setExpandedSteps] = useState<ReadonlySet<string>>(() => new Set());
   const [signDialogOpen, setSignDialogOpen] = useState(
     () => canApprove && initialReauthTarget === "qualification_report",
   );
+
+  const toggleStepDetail = (requirement: string) => {
+    setExpandedSteps((prev) => {
+      const next = new Set(prev);
+      if (next.has(requirement)) next.delete(requirement);
+      else next.add(requirement);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -139,10 +188,11 @@ export function QualificationReportWorkbench({
   const frozenRows = execution?.frozen_copy?.rows ?? [];
   const liveRows = execution?.rows ?? [];
   const testStepRows =
-    liveRows.length > 0
-      ? liveRows.filter((r) => r.kind === "test_step")
-      : frozenRows.filter((r) => r.kind === "test_step");
+    frozenRows.length > 0
+      ? frozenRows.filter((r) => r.kind === "test_step")
+      : liveRows.filter((r) => r.kind === "test_step");
   const deviations = execution?.frozen_copy?.deviations ?? execution?.deviations ?? [];
+  const deviationNumberById = new Map(deviations.map((d) => [d.id, d.deviation_number]));
   const witnessRows = testStepRows.filter((r) => r.test_step?.witness_required);
 
   return (
@@ -162,6 +212,13 @@ export function QualificationReportWorkbench({
                 protocolId: report.protocol_id,
                 when: formatWhen(when, report.completed_at),
               })}
+              {" · "}
+              <span className="font-medium text-ink">
+                {t("totalSummary", {
+                  rows: counts.total_rows,
+                  deviations: counts.total_deviations,
+                })}
+              </span>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-sunken px-2.5 py-1.5 text-xs">
@@ -222,12 +279,7 @@ export function QualificationReportWorkbench({
             <div className="mt-1 text-lg font-bold text-ink tabular-nums">
               {counts.vendor_reference_count}
             </div>
-            <div className="mt-0.5 text-[11px] text-ink-muted tabular-nums">
-              {t("totalSummary", {
-                rows: counts.total_rows,
-                deviations: counts.total_deviations,
-              })}
-            </div>
+            <div className="mt-0.5 text-[11px] text-ink-muted">{t("vendorRefHint")}</div>
           </div>
         </div>
       </section>
@@ -482,7 +534,10 @@ export function QualificationReportWorkbench({
             count={testStepRows.length}
           />
           <div className="max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-xs">
-            <table className="w-full border-collapse text-left text-xs">
+            <table
+              aria-labelledby="report-steps-heading"
+              className="w-full border-collapse text-left text-xs"
+            >
               <thead>
                 <tr className="border-b border-border bg-sunken/70 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
                   <th scope="col" className="px-3 py-2">
@@ -492,10 +547,19 @@ export function QualificationReportWorkbench({
                     {t("colStageWitness")}
                   </th>
                   <th scope="col" className="px-3 py-2">
+                    {execT("colAcceptance")}
+                  </th>
+                  <th scope="col" className="px-3 py-2">
+                    {t("colObservedValue")}
+                  </th>
+                  <th scope="col" className="px-3 py-2">
                     {t("colAttempts")}
                   </th>
                   <th scope="col" className="px-3 py-2">
                     {execT("colResult")}
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right">
+                    <span className="sr-only">{t("colDetail")}</span>
                   </th>
                 </tr>
               </thead>
@@ -511,50 +575,189 @@ export function QualificationReportWorkbench({
                     (w) => !w.voided,
                   );
                   const retests = row.attempts.filter((a) => a.retest_deviation_id != null);
+                  const rowDeviations = deviations.filter(
+                    (d) => d.requirement === row.requirement,
+                  );
+                  const isExpanded = expandedSteps.has(row.requirement);
+                  const instruments = latest?.instruments ?? [];
 
                   return (
-                    <tr key={row.requirement} className="hover:bg-sunken/40">
-                      <th scope="row" className="px-3 py-2.5 font-mono font-semibold text-ink tabular-nums">
-                        <div>{row.requirement}</div>
-                        <div className="mt-0.5 line-clamp-1 font-sans text-[11px] font-normal text-ink-muted">
-                          {row.text}
-                        </div>
-                      </th>
-                      <td className="px-3 py-2.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <StageBadge stage={row.test_step?.stage} />
-                          {row.test_step?.witness_required && (
-                            <WitnessBadge kind="required" label={t("witnessRequiredBadge")} />
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5 text-ink tabular-nums">
-                        <div>{t("attemptCount", { count: row.attempts.length })}</div>
-                        {retests.length > 0 && (
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-warn">
-                            <GitBranch className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>
-                              {retests
-                                .map((a) =>
-                                  t("retestLink", {
-                                    attempt: a.attempt_number,
-                                    devId: a.retest_deviation_id ?? 0,
-                                  }),
-                                )
-                                .join(" · ")}
-                            </span>
+                    <Fragment key={row.requirement}>
+                      <tr className="hover:bg-sunken/40">
+                        <th scope="row" className="px-3 py-2.5 font-mono font-semibold text-ink tabular-nums">
+                          <div>{row.requirement}</div>
+                          <div className="mt-0.5 line-clamp-1 font-sans text-[11px] font-normal text-ink-muted">
+                            {row.text}
                           </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {latest ? <VerdictBadge verdict={latest.verdict} /> : <span>—</span>}
-                          {activeWitnesses.length > 0 && (
-                            <WitnessBadge kind="confirmed" label={execT("witnessConfirmedBadge")} />
+                        </th>
+                        <td className="px-3 py-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StageBadge stage={row.test_step?.stage} />
+                            {row.test_step?.witness_required && (
+                              <WitnessBadge kind="required" label={t("witnessRequiredBadge")} />
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-ink tabular-nums">
+                          {row.test_step?.acceptance
+                            ? formatValue(matrixT, row.test_step.acceptance)
+                            : "—"}
+                        </td>
+                        <td className="px-3 py-2.5 font-medium text-ink tabular-nums">
+                          {formatObservedValue(execT, row, latest)}
+                        </td>
+                        <td className="px-3 py-2.5 text-ink tabular-nums">
+                          <div>{t("attemptCount", { count: row.attempts.length })}</div>
+                          {retests.length > 0 && (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-warn">
+                              <GitBranch className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>
+                                {retests
+                                  .map((a) =>
+                                    t("retestLink", {
+                                      attempt: a.attempt_number,
+                                      devId:
+                                        (a.retest_deviation_id != null
+                                          ? deviationNumberById.get(a.retest_deviation_id)
+                                          : undefined) ??
+                                        a.retest_deviation_id ??
+                                        0,
+                                    }),
+                                  )
+                                  .join(" · ")}
+                              </span>
+                            </div>
                           )}
-                        </div>
-                      </td>
-                    </tr>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {latest ? <VerdictBadge verdict={latest.verdict} /> : <span>—</span>}
+                            {activeWitnesses.length > 0 && (
+                              <WitnessBadge kind="confirmed" label={execT("witnessConfirmedBadge")} />
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          <Button
+                            type="button"
+                            variant="quiet"
+                            size="sm"
+                            aria-expanded={isExpanded}
+                            onClick={() => toggleStepDetail(row.requirement)}
+                            className="min-h-6 px-2 text-[11px]"
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            <span>{isExpanded ? t("collapseDetail") : t("expandDetail")}</span>
+                          </Button>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="bg-sunken/35">
+                          <td colSpan={7} className="px-4 py-3">
+                            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                              <div className="space-y-2 rounded-md border border-border bg-surface p-3">
+                                <div className="text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
+                                  {t("detailInstruments")}
+                                </div>
+                                {instruments.length > 0 ? (
+                                  <ul className="m-0 list-none space-y-1 p-0 text-xs">
+                                    {instruments.map((inst, idx) => (
+                                      <li
+                                        key={`${inst.identifier}-${idx}`}
+                                        className="flex flex-wrap items-center justify-between gap-2 text-ink tabular-nums"
+                                      >
+                                        <span className="font-mono font-semibold">
+                                          {inst.identifier}
+                                        </span>
+                                        <span className="text-[11px] text-ink-muted">
+                                          {t("detailCalibrationDue", {
+                                            date: inst.calibration_due_date,
+                                          })}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : latest?.no_calibrated_instrument_reason ? (
+                                  <p className="m-0 text-xs text-ink-muted">
+                                    {latest.no_calibrated_instrument_reason}
+                                  </p>
+                                ) : (
+                                  <p className="m-0 text-xs text-ink-muted">
+                                    {t("detailNoInstruments")}
+                                  </p>
+                                )}
+
+                                {latest?.observation && (
+                                  <div className="border-t border-border pt-2">
+                                    <div className="text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
+                                      {t("detailObservation")}
+                                    </div>
+                                    <p className="mt-0.5 mb-0 text-xs text-ink">
+                                      {latest.observation}
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="space-y-2 rounded-md border border-border bg-surface p-3">
+                                <div className="text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
+                                  {t("detailLinkedDeviations")}
+                                </div>
+                                {rowDeviations.length === 0 ? (
+                                  <p className="m-0 text-xs text-ink-muted">
+                                    {t("detailNoDeviations")}
+                                  </p>
+                                ) : (
+                                  <ul className="m-0 list-none space-y-2 p-0 text-xs">
+                                    {rowDeviations.map((d) => {
+                                      const latestInv = d.investigations.at(-1);
+                                      return (
+                                        <li
+                                          key={d.id}
+                                          className="space-y-1 rounded border border-border bg-sunken/50 p-2.5"
+                                        >
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <span className="font-mono font-semibold text-ink tabular-nums">
+                                              #{d.deviation_number}
+                                            </span>
+                                            <DeviationStatusBadge status={d.status} />
+                                          </div>
+                                          <p className="m-0 text-ink">{d.description}</p>
+                                          {latestInv && (
+                                            <dl className="m-0 space-y-1 border-t border-border pt-1.5 text-[11px]">
+                                              <div>
+                                                <dt className="font-semibold text-ink-muted">
+                                                  {t("detailInvestigation")}
+                                                </dt>
+                                                <dd className="m-0 text-ink">
+                                                  {latestInv.investigation}
+                                                </dd>
+                                              </div>
+                                              <div>
+                                                <dt className="font-semibold text-ink-muted">
+                                                  {t("detailCapa")}
+                                                </dt>
+                                                <dd className="m-0 text-ink">
+                                                  {latestInv.capa ?? t("detailNoCapa")}
+                                                </dd>
+                                              </div>
+                                            </dl>
+                                          )}
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -575,27 +778,51 @@ export function QualificationReportWorkbench({
             <p className="m-0 text-xs text-ink-muted">{execT("deviationsEmpty")}</p>
           ) : (
             <ul className="m-0 list-none space-y-2 p-0 text-xs">
-              {deviations.map((d) => (
-                <li
-                  key={d.id}
-                  className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-border bg-sunken/50 px-3 py-2"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-semibold text-ink tabular-nums">
-                        #{d.deviation_number}
-                      </span>
-                      <DeviationStatusBadge status={d.status} />
-                      {d.requirement && (
-                        <span className="font-mono text-[11px] text-ink-muted">
-                          {d.requirement}
+              {deviations.map((d) => {
+                const latestInv = d.investigations.at(-1);
+                return (
+                  <li
+                    key={d.id}
+                    className="space-y-1.5 rounded-md border border-border bg-sunken/50 px-3 py-2"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-semibold text-ink tabular-nums">
+                          #{d.deviation_number}
                         </span>
-                      )}
+                        <DeviationStatusBadge status={d.status} />
+                        {d.requirement && (
+                          <span className="font-mono text-[11px] text-ink-muted">
+                            {d.requirement}
+                          </span>
+                        )}
+                      </div>
+                      <p className="m-0 text-ink">{d.description}</p>
                     </div>
-                    <p className="m-0 text-ink">{d.description}</p>
-                  </div>
-                </li>
-              ))}
+                    {latestInv && (
+                      <details className="border-t border-border pt-1.5 text-[11px]">
+                        <summary className="cursor-pointer font-semibold text-accent">
+                          {t("detailInvestigation")} &amp; {t("detailCapa")}
+                        </summary>
+                        <dl className="mt-1.5 mb-0 space-y-1">
+                          <div>
+                            <dt className="font-semibold text-ink-muted">
+                              {t("detailInvestigation")}
+                            </dt>
+                            <dd className="m-0 text-ink">{latestInv.investigation}</dd>
+                          </div>
+                          <div>
+                            <dt className="font-semibold text-ink-muted">{t("detailCapa")}</dt>
+                            <dd className="m-0 text-ink">
+                              {latestInv.capa ?? t("detailNoCapa")}
+                            </dd>
+                          </div>
+                        </dl>
+                      </details>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

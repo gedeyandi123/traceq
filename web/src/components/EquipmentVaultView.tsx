@@ -194,10 +194,20 @@ function vaultChanged(prev: VaultView, next: VaultView): boolean {
   return false;
 }
 
+const ID_MB_FORMATTER = new Intl.NumberFormat("id-ID", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+const ID_USD_FORMATTER = new Intl.NumberFormat("id-ID", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${ID_MB_FORMATTER.format(bytes / (1024 * 1024))} MB`;
 }
 
 function JobStatusIcon({ status }: { status: UploadJobView["status"] }) {
@@ -219,11 +229,15 @@ export function EquipmentVaultView({
   mayDecide,
   demoPreset = null,
   currentUserName = null,
+  runCount = 0,
+  latestRunId = null,
 }: {
   initial: VaultView;
   mayDecide: boolean;
   demoPreset?: DemoPresetsView | null;
   currentUserName?: string | null;
+  runCount?: number;
+  latestRunId?: string | null;
 }) {
   const t = useTranslations("vault");
   const when = useTranslations("decisions");
@@ -660,6 +674,25 @@ export function EquipmentVaultView({
         </Alert>
       )}
 
+      {vault.documents.length === 0 && runCount > 0 && (
+        <Alert tone="info" title={t("corpusProvenanceTitle")}>
+          <div className="space-y-2">
+            <p className="m-0">{t("corpusProvenanceBody", { count: runCount })}</p>
+            {latestRunId && (
+              <div>
+                <Link
+                  href={`/runs/${encodeURIComponent(latestRunId)}/rounds?tab=documents`}
+                  className={buttonClasses("secondary", "sm", "no-underline")}
+                >
+                  <span>{t("corpusProvenanceCta")}</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+            )}
+          </div>
+        </Alert>
+      )}
+
       {/* Demo Preset Helper (shown ONLY when GET /demo/presets reports enabled: true) */}
       {showDemoHelper && demoPreset && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-info-edge bg-info-soft px-4 py-3 text-xs">
@@ -1012,8 +1045,8 @@ export function EquipmentVaultView({
               ) : (
                 <span className="inline-flex items-center rounded-full border border-border bg-sunken px-2.5 py-0.5 text-xs font-medium text-ink-muted tabular-nums">
                   {t("cloudEstimateBadge", {
-                    est: vault.estimated_live_usd.toFixed(2),
-                    remaining: vault.live_remaining_usd.toFixed(2),
+                    est: ID_USD_FORMATTER.format(vault.estimated_live_usd),
+                    remaining: ID_USD_FORMATTER.format(vault.live_remaining_usd),
                   })}
                 </span>
               )}

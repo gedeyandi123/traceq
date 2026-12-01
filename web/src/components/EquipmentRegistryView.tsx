@@ -40,10 +40,12 @@ function errorKeyFromStatus(status: number): FormErrorKey {
 export function EquipmentRegistryView({
   items,
   mayDecide = false,
+  canUploadDraft = true,
   demoPreset = null,
 }: {
   items: EquipmentSummary[];
   mayDecide?: boolean;
+  canUploadDraft?: boolean;
   demoPreset?: DemoPresetsView | null;
 }) {
   const t = useTranslations("equipment");
@@ -319,7 +321,7 @@ export function EquipmentRegistryView({
                               {eq.run_count === 0 ? t("manageDocsAndAnalyze") : t("documentsLink")}
                             </span>
                           </Link>
-                          {mayDecide && (
+                          {mayDecide && canUploadDraft && (
                             <Link
                               href={`/equipment/${encodeURIComponent(eq.equipment)}/upload`}
                               className="text-[11px] font-semibold text-accent no-underline hover:underline"
@@ -436,7 +438,8 @@ export function EquipmentRegistryView({
               placeholder={t("fieldTagPlaceholder")}
               aria-describedby="reg-tag-help"
               required
-              pattern="[A-Za-z0-9][A-Za-z0-9_-]{1,31}"
+              maxLength={64}
+              pattern="[0-9A-Za-z][0-9A-Za-z_-]{0,63}"
             />
             <span id="reg-tag-help" className="text-[11px] text-ink-muted">
               {t("fieldTagHint")}

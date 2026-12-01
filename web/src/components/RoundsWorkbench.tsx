@@ -109,12 +109,14 @@ export function RoundsWorkbench({
   session,
   closeRoundAction,
   exportReportAction,
+  initialTab = "rounds",
 }: {
   runId: string;
   data: RunRoundsView;
   session: Session | null;
   closeRoundAction: CloseRoundAction;
   exportReportAction: ExportReportAction;
+  initialTab?: "rounds" | "documents" | "exports";
 }) {
   const t = useTranslations("rounds");
   const ui = useTranslations("ui");
@@ -207,7 +209,7 @@ export function RoundsWorkbench({
         </div>
       )}
 
-      <Tabs defaultValue="rounds" className="w-full">
+      <Tabs defaultValue={initialTab} className="w-full">
         <TabsList aria-label={t("title")}>
           <TabsTrigger value="rounds">
             <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
@@ -327,9 +329,26 @@ export function RoundsWorkbench({
                         className="inline-flex items-center gap-1 text-xs font-semibold text-accent no-underline hover:underline"
                       >
                         <span>
-                          {!doc.doc_type || doc.doc_type.toLowerCase() === "risk_assessment"
-                            ? t("documents.previewDocument")
-                            : t("documents.previewLink")}
+                          {(() => {
+                            const meta = doc as typeof doc & {
+                              mime_type?: string | null;
+                              filename?: string | null;
+                            };
+                            const mime = meta.mime_type?.toLowerCase();
+                            if (mime) {
+                              return mime === "application/pdf"
+                                ? t("documents.previewLink")
+                                : t("documents.previewDocument");
+                            }
+                            const name = (meta.filename ?? doc.doc_id).toLowerCase();
+                            if (name.endsWith(".pdf")) return t("documents.previewLink");
+                            if (/\.(xlsx?|csv|docx?)$/.test(name)) {
+                              return t("documents.previewDocument");
+                            }
+                            return !doc.doc_type || doc.doc_type.toLowerCase() === "risk_assessment"
+                              ? t("documents.previewDocument")
+                              : t("documents.previewLink");
+                          })()}
                         </span>
                         <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                       </a>
@@ -419,7 +438,7 @@ export function RoundsWorkbench({
                 ? t("reviewRounds.diffHeading", {
                     prevNumber: data.diff.previous_round_number,
                   })
-                : t("reviewRounds.diffHeading", { prevNumber: 0 })}
+                : t("reviewRounds.diffHeadingNeutral")}
             </h2>
 
             {!data.diff ? (

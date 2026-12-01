@@ -37,6 +37,7 @@ function renderPage(
   protocol: ProtocolView | null,
   decisions: DecisionView = reader,
   error?: ProtocolError,
+  hasDraft = false,
 ) {
   return render(
     <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
@@ -48,6 +49,7 @@ function renderPage(
           controls={decisions.access.mode === "decide" ? controls : null}
           signingAuth={SIGNING_AUTH}
           error={error}
+          hasDraft={hasDraft}
         />
       </RunShellProvider>
     </NextIntlClientProvider>,
@@ -292,7 +294,7 @@ test("a withdrawn Protocol shows its reason and lets the deciding role start a n
 test("a submitted Protocol shows its frozen copy and hash, no live rows, and cannot be withdrawn", () => {
   renderPage(submitted, decider);
   expect(screen.getByText("Diajukan")).toBeDefined();
-  expect(screen.getByText("Baris hanya dihitung selama protokol berstatus Draft.")).toBeDefined();
+  expect(screen.getByText("Baris hanya dihitung selama protokol berstatus Sedang Disusun.")).toBeDefined();
   expect(screen.queryByRole("button", { name: /Tarik|Ajukan|Setujui|Kembalikan/ })).toBeNull();
   expect(screen.queryByRole("region", { name: "Baris protokol" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Yang memblokir pengajuan" })).toBeNull();
@@ -371,7 +373,7 @@ test("the known limits are always shown without falsely claiming approval on una
   expect(limits.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
     "Satu langkah uji per persyaratan.",
     "IQ dan OQ digabung dalam satu protokol.",
-    "Protokol berstatus Draft atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
+    "Protokol berstatus Sedang Disusun atau Diajukan tidak dapat dicetak; ekspor PDF hanya tersedia setelah Protokol Disetujui.",
     "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007).",
   ]);
   expect(screen.queryByText(/Protokol ini telah disetujui/)).toBeNull();
@@ -469,7 +471,7 @@ test("a run without a completeness check says so and has nothing to answer", asy
 });
 
 test("a refused start is reported", () => {
-  renderPage(null, decider, "conflict");
+  renderPage(null, decider, "conflict_open_protocol");
   expect(screen.getByRole("alert").textContent).toMatch(/protokol lain untuk peralatan ini masih terbuka/);
 });
 
@@ -507,11 +509,11 @@ test("the approving role approves the submission shown, bound to its event id an
   expect((form.elements.namedItem("hash") as HTMLInputElement).value).toBe("a".repeat(64));
   await user.click(approveModal.getByRole("button", { name: "Batal" }));
 
-  await user.click(screen.getByRole("button", { name: "Kembalikan ke Draft" }));
-  const modal = within(await screen.findByRole("dialog", { name: "Kembalikan protokol ke Draft?" }));
+  await user.click(screen.getByRole("button", { name: "Kembalikan ke Sedang Disusun" }));
+  const modal = within(await screen.findByRole("dialog", { name: "Kembalikan protokol ke Sedang Disusun?" }));
   const reason = modal.getByRole("textbox", { name: "Alasan pengembalian" }) as HTMLTextAreaElement;
   expect(reason.required).toBe(true);
-  expect(modal.getByRole("button", { name: "Kembalikan ke Draft" })).toBeDefined();
+  expect(modal.getByRole("button", { name: "Kembalikan ke Sedang Disusun" })).toBeDefined();
 });
 
 test("the deciding role and a reader get no approve or return control", () => {
@@ -519,7 +521,7 @@ test("the deciding role and a reader get no approve or return control", () => {
   expect(screen.queryByRole("button", { name: "Setujui protokol" })).toBeNull();
   unmount();
   renderPage(submitted, reader);
-  expect(screen.queryByRole("button", { name: "Kembalikan ke Draft" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Kembalikan ke Sedang Disusun" })).toBeNull();
 });
 
 test("an approved Protocol shows the neutral approval note and no controls", async () => {
@@ -566,7 +568,7 @@ test("a returned Protocol reads live again and lists its earlier copy with the r
   const earlier = within(await screen.findByTestId("earlier-12"));
   expect(earlier.getByText("a".repeat(64))).toBeDefined();
   expect(
-    earlier.getByText("Dikembalikan ke Draft oleh Dewi Anggraini Lestari, 19/11/2026 18.00 WIB"),
+    earlier.getByText("Dikembalikan ke Sedang Disusun oleh Dewi Anggraini Lestari, 19/11/2026 18.00 WIB"),
   ).toBeDefined();
   expect(earlier.getByText("Takometer belum dikalibrasi.")).toBeDefined();
 });
@@ -713,11 +715,11 @@ test("a stale-draft conflict closes the submit dialog and moves focus to the pag
   await user.click(screen.getByRole("button", { name: "Ajukan protokol" }));
   await screen.findByRole("dialog", { name: "Ajukan protokol untuk persetujuan?" });
 
-  rerender(pageFor(protocol, { decisions: decider, error: "conflict" }));
+  rerender(pageFor(protocol, { decisions: decider, error: "conflict_stale_copy" }));
 
   expect(screen.queryByRole("dialog")).toBeNull();
   const alert = screen.getByRole("alert");
-  expect(alert.textContent).toContain("muat ulang dan periksa lagi");
+  expect(alert.textContent).toContain("Muat ulang halaman dan periksa kembali");
   await waitFor(() => expect(document.activeElement).toBe(alert));
 });
 
@@ -727,10 +729,10 @@ test("reopening the dialog while the conflict is unresolved shows it inside the 
   const { rerender } = render(pageFor(protocol, { decisions: decider }));
   await user.click(screen.getByRole("button", { name: "Ajukan protokol" }));
   await screen.findByRole("dialog");
-  rerender(pageFor(protocol, { decisions: decider, error: "conflict" }));
+  rerender(pageFor(protocol, { decisions: decider, error: "conflict_stale_copy" }));
   await user.click(screen.getByRole("button", { name: "Ajukan protokol" }));
   const dialog = within(await screen.findByRole("dialog"));
-  expect(dialog.getByRole("alert").textContent).toContain("muat ulang dan periksa lagi");
+  expect(dialog.getByRole("alert").textContent).toContain("Muat ulang halaman dan periksa kembali");
 });
 
 test("a failed approval closes the approve dialog and shows the alert", async () => {
@@ -852,4 +854,77 @@ test("stale_reference_run error renders dedicated Indonesian alert and StartForm
   renderPage(null, decider);
   const link = screen.getByRole("link", { name: /Unggah di Pra-Tinjauan Draf/i });
   expect(link.getAttribute("href")).toBe(`/runs/${encodeURIComponent(RUN_ID)}/draft`);
+});
+
+test("empty-state StartForm uses <h2> headings (no H1->H3 skip) and removes duplicated hybrid paragraph (UX-06, DATA-07)", () => {
+  renderPage(null, decider, undefined, true);
+
+  const hybridHeading = screen.getByRole("heading", {
+    level: 2,
+    name: messages.protocol.startPaths.hybridTitle,
+  });
+  const matrixHeading = screen.getByRole("heading", {
+    level: 2,
+    name: messages.protocol.startPaths.matrixTitle,
+  });
+  expect(hybridHeading).toBeDefined();
+  expect(matrixHeading).toBeDefined();
+  expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+
+  // Duplicated draftFlow.startNote paragraph is removed from StartForm
+  expect(screen.getByText(messages.protocol.startPaths.hybridDesc)).toBeDefined();
+  expect(screen.queryByText(messages.protocol.draftFlow.startNote)).toBeNull();
+});
+
+test("Return and Withdraw forms preserve Reason for Change on 409/422 error via useActionState (UX-05)", async () => {
+  const user = userEvent.setup();
+  const withdrawInline = vi.fn(async () => ({ ok: false, error: "refused" as const }));
+  const returnInline = vi.fn(async () => ({ ok: false, error: "conflict_not_draft" as const }));
+
+  const { unmount } = render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <RunShellProvider>
+        <AssembledProtocolView
+          protocol={protocolView({ status: "draft" })}
+          runId={RUN_ID}
+          decisions={decider}
+          controls={{ ...controls, withdrawInline }}
+          approval={null}
+        />
+      </RunShellProvider>
+    </NextIntlClientProvider>,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Tarik protokol" }));
+  const withdrawDialog = await screen.findByRole("dialog");
+  const withdrawTextarea = within(withdrawDialog).getByRole("textbox") as HTMLTextAreaElement;
+  await user.type(withdrawTextarea, "Alasan penarikan yang harus tetap ada");
+  await user.click(within(withdrawDialog).getByRole("button", { name: "Tarik protokol" }));
+
+  await within(withdrawDialog).findByRole("alert");
+  expect(withdrawTextarea.value).toBe("Alasan penarikan yang harus tetap ada");
+  unmount();
+
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <RunShellProvider>
+        <AssembledProtocolView
+          protocol={submitted}
+          runId={RUN_ID}
+          decisions={reader}
+          controls={null}
+          approval={{ approve: vi.fn(), return: vi.fn(), returnInline }}
+        />
+      </RunShellProvider>
+    </NextIntlClientProvider>,
+  );
+
+  await user.click(screen.getByRole("button", { name: messages.protocol.approval.return }));
+  const returnDialog = await screen.findByRole("dialog");
+  const returnTextarea = within(returnDialog).getByRole("textbox") as HTMLTextAreaElement;
+  await user.type(returnTextarea, "Alasan pengembalian yang harus tetap ada");
+  await user.click(within(returnDialog).getByRole("button", { name: messages.protocol.approval.return }));
+
+  await within(returnDialog).findByRole("alert");
+  expect(returnTextarea.value).toBe("Alasan pengembalian yang harus tetap ada");
 });

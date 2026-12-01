@@ -100,6 +100,8 @@ test("a data table is a table with its accessible name, density, and rows", () =
   const table = screen.getByRole("table", { name: "Run analisis" });
   expect(within(table).getAllByRole("row")).toHaveLength(2);
   expect(table.className).toContain("text-sm");
+  expect(table.className).toContain("[&_tbody_tr:hover_td]:bg-sunken/40");
+  expect(table.className).toContain("[&_tbody_tr:hover_th]:bg-sunken/40");
 
   rerender(
     <DataTable aria-label="Run analisis" density="dense">

@@ -33,56 +33,48 @@ export default async function DraftPage({
 }) {
   const { runId } = await params;
   const query = await searchParams;
-  const [t, uploadT, signin] = await Promise.all([
+  const [t, uploadT] = await Promise.all([
     getTranslations("draft"),
     getTranslations("upload"),
-    getTranslations("signin"),
   ]);
   const path = { params: { path: { run_id: runId } } };
   const headers = await bearerHeaders();
   const runPromise = fetchRun(runId);
-  const uploadsPromise = runPromise.then((r) => (r ? fetchDraftUploads(r.equipment) : null));
-  const [run, decisions, draft, demoPresets, uploadsRes] = await Promise.all([
+  const uploadsPromise = runPromise.then((r) =>
+    r.kind === "ok" ? fetchDraftUploads(r.data.equipment) : null,
+  );
+  const draftPromise = runPromise.then((r) =>
+    r.kind === "ok" && r.data.review_package && headers.authorization
+      ? api.GET("/runs/{run_id}/protocol-draft", { ...path, headers }).catch(() => undefined)
+      : undefined,
+  );
+  const [runRes, decisions, draft, demoPresets, uploadsRes] = await Promise.all([
     runPromise,
     loadDecisions(runId),
-    headers.authorization
-      ? api.GET("/runs/{run_id}/protocol-draft", { ...path, headers }).catch(() => undefined)
-      : Promise.resolve(undefined),
+    draftPromise,
     fetchDemoPresets(),
     uploadsPromise,
   ]);
   decisions.error = decisionError(query.error);
-  if (!run) notFound();
+  if (runRes.kind === "not_found") notFound();
   const selected = typeof query.selected === "string" && query.selected.trim() !== "" ? query.selected : null;
-  const signInHref = `/signin?next=${encodeURIComponent(`/runs/${encodeURIComponent(runId)}/draft`)}`;
   const heading = (
     <PageHeader
       size="run"
-      title={
-        <span className="inline-flex flex-wrap items-center gap-2">
-          <span>{t("title")}</span>
-          <EvidenceLabelPill kind="devOnly">{t("devOnly")}</EvidenceLabelPill>
-        </span>
-      }
+      title={t("title")}
       lead={t("intro")}
+      trailing={<EvidenceLabelPill kind="devOnly">{t("devOnly")}</EvidenceLabelPill>}
     />
   );
-  if (decisions.access.mode === "readOnly" && decisions.access.why === "signedOut") {
+  if (runRes.kind !== "ok") {
     return (
       <div className="space-y-3">
         {heading}
-        <EmptyState title={t("signedOut")}>
-          <p className="m-0 mb-3">{t("signedOutBody")}</p>
-          <Link
-            href={signInHref}
-            className="inline-flex items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
-          >
-            {signin("link")}
-          </Link>
-        </EmptyState>
+        <EmptyState title={t("unavailable")}>{t("unavailableBody")}</EmptyState>
       </div>
     );
   }
+  const run = runRes.data;
 
   if (!run.review_package) {
     return (

@@ -86,7 +86,7 @@ test("renders unnumbered workflow & audit links, including Dokumen Acuan and opt
     "/audit",
   ]);
   expect(links[1]?.getAttribute("aria-current")).toBe("page");
-  expect(within(nav).getByRole("link", { name: /Matriks & triase/i }).textContent).toContain("5");
+  expect(within(nav).getByRole("link", { name: /Matriks & Triase/i }).textContent).toContain("5");
   const draftLink = within(nav).getByRole("link", { name: /Pra-Tinjauan Draf/i });
   expect(within(draftLink).getByText("Opsional").getAttribute("title")).toBe(
     "Pra-Tinjauan Draf (Opsional — belum diunggah)",
@@ -137,9 +137,7 @@ test("shows toReport CTA on execution segment when executionStatus is completed 
   mockSegment = "execution";
   renderShell({ badges: { executionStatus: "completed" } });
 
-  expect(screen.getByRole("link", { name: "Daftar Equipment" }).getAttribute("href")).toBe(
-    "/equipment",
-  );
+  expect(screen.getByRole("link", { name: "Daftar Equipment" }).getAttribute("href")).toBe("/");
   const reportLink = screen.getByRole("link", { name: "Ke Laporan" });
   expect(reportLink.getAttribute("href")).toBe("/runs/r7%20TP%2F201/report");
   expect(reportLink.className).toContain("bg-accent");
@@ -173,6 +171,7 @@ test("nextAction uses soft variant while blockers remain and primary variant onc
 });
 
 test("nextAction transitions across findings, draft, rounds, and protocol segments with ready state", () => {
+  // Non-draft /findings without roundBadge routes directly to /protocol (UX-10)
   mockSegment = "findings";
   const r1 = render(
     <NextIntlClientProvider locale="id" messages={messages}>
@@ -186,11 +185,57 @@ test("nextAction transitions across findings, draft, rounds, and protocol segmen
       </RunShell>
     </NextIntlClientProvider>,
   );
+  const findingsToProtocol = screen.getByRole("link", { name: "Ke Protokol" });
+  expect(findingsToProtocol.getAttribute("href")).toBe("/runs/r7%20TP%2F201/protocol");
+  expect(findingsToProtocol.className).toContain("bg-accent");
+  expect(findingsToProtocol.className).not.toContain("bg-accent-soft");
+  r1.unmount();
+
+  // Non-draft /findings WITH roundBadge routes to /rounds
+  const r1b = render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <RunShell
+        run={run}
+        badges={{ findings: 0, roundBadge: { roundNumber: 1, status: "open" } }}
+        session={session}
+        signOutAction={async () => {}}
+      >
+        <div>Isi</div>
+      </RunShell>
+    </NextIntlClientProvider>,
+  );
   const findingsToRounds = screen.getByRole("link", { name: "Ke Ronde" });
   expect(findingsToRounds.getAttribute("href")).toBe("/runs/r7%20TP%2F201/rounds");
   expect(findingsToRounds.className).toContain("bg-accent");
   expect(findingsToRounds.className).not.toContain("bg-accent-soft");
-  r1.unmount();
+  r1b.unmount();
+
+  // Guard: when badges is undefined, nextAction is never primary teal (UX-11)
+  mockSegment = null;
+  const rGuard = render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <RunShell run={run} session={session} signOutAction={async () => {}}>
+        <div>Isi</div>
+      </RunShell>
+    </NextIntlClientProvider>,
+  );
+  const guardedMatrix = screen.getByRole("link", { name: "Ke Temuan" });
+  expect(guardedMatrix.className).toContain("bg-accent-soft");
+  rGuard.unmount();
+
+  // Breadcrumb links Daftar Equipment -> / without inverted /runs prefix (UX-10)
+  const rCrumb = render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <RunShell run={run} session={session} signOutAction={async () => {}}>
+        <div>Isi</div>
+      </RunShell>
+    </NextIntlClientProvider>,
+  );
+  const crumbNav = screen.getByRole("navigation", { name: messages.runHeader.breadcrumb });
+  const eqCrumb = within(crumbNav).getByRole("link", { name: messages.runHeader.equipmentRegistry });
+  expect(eqCrumb.getAttribute("href")).toBe("/");
+  expect(within(crumbNav).queryByRole("link", { name: messages.runHeader.back })).toBeNull();
+  rCrumb.unmount();
 
   mockSegment = "draft";
   const r2 = render(
@@ -259,7 +304,7 @@ test("mobile navigation dialog opens on button click and closes on Escape", asyn
   fireEvent.click(openBtn);
 
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByRole("link", { name: /Temuan pra-tinjauan/ })).toBeDefined();
+  expect(within(dialog).getByRole("link", { name: /Temuan Pra-Tinjauan/ })).toBeDefined();
 
   fireEvent.keyDown(dialog, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -288,14 +333,14 @@ test("auto-collapses desktop sidebar to icon-rail (hiding section labels & brand
 
   const aside = screen.getByText("TraceQ").closest("aside");
   expect(aside?.className).toContain("w-64");
-  expect(screen.getByText("Alur kualifikasi").className).not.toContain("hidden");
+  expect(screen.getByText("Alur Kualifikasi").className).not.toContain("hidden");
 
   fireEvent.click(screen.getByRole("button", { name: "Buka drawer" }));
 
   expect(aside?.className).toContain("lg:w-14");
   expect(aside?.className).toContain("2xl:w-64");
-  expect(screen.getByText("Alur kualifikasi").className).toContain("hidden");
-  expect(screen.getByText("Alur kualifikasi").className).toContain("2xl:block");
+  expect(screen.getByText("Alur Kualifikasi").className).toContain("hidden");
+  expect(screen.getByText("Alur Kualifikasi").className).toContain("2xl:block");
   expect(screen.getByText("TraceQ").closest("a")?.className).toContain("hidden");
   expect(screen.getByText("TraceQ").closest("a")?.className).toContain("2xl:inline-flex");
   expect(screen.getByText("Dokumen Acuan").className).toContain("sr-only");

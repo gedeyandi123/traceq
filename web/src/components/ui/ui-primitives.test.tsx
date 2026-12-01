@@ -88,6 +88,20 @@ describe("shared UI primitives", () => {
     expect((screen.getByRole("button", { name: "Berikutnya" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Sebelumnya" }));
     expect(onPrev).toHaveBeenCalledTimes(1);
+
+    // UX-05: index === -1 (filtered out) must never display "0 / N"
+    rerender(
+      <DrawerNavHeader
+        index={-1}
+        total={3}
+        prevLabel="Sebelumnya"
+        nextLabel="Berikutnya"
+        onPrev={onPrev}
+        onNext={onNext}
+      />,
+    );
+    expect(screen.queryByText("0 / 3")).toBeNull();
+    expect(screen.getByText("— / 3")).toBeDefined();
   });
 
   it("renders WitnessBadge for required, confirmed, and voided at 11px minimum", () => {

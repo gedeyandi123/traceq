@@ -111,9 +111,25 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
   expect(screen.getByText("16/11/2026 16.30 WIB")).toBeDefined();
   expect(screen.getByText("Ayu Kartika Sari")).toBeDefined();
   expect(screen.getByText("demo-0001")).toBeDefined();
-  expect(screen.getByText("decision recorded")).toBeDefined();
+  // Humanized Indonesian GMP labels with raw technical codes preserved in title
+  const table = screen.getByRole("table");
+  const actionBadge = within(table).getByText("Keputusan dicatat");
+  expect(actionBadge.getAttribute("title")).toBe("decision recorded");
+  const recordTypeCell = within(table).getByText("Usulan");
+  expect(recordTypeCell.getAttribute("title")).toBe("proposal");
   expect(screen.getByText("p-101")).toBeDefined();
   expect(screen.getByText("nilai di luar batas spesifikasi")).toBeDefined();
+
+  // Curated FieldSelect dropdowns for Aksi & Jenis rekaman
+  const actionSelect = screen.getByLabelText("Aksi") as HTMLSelectElement;
+  expect(actionSelect.tagName).toBe("SELECT");
+  const recordTypeSelect = screen.getByLabelText("Jenis rekaman") as HTMLSelectElement;
+  expect(recordTypeSelect.tagName).toBe("SELECT");
+  expect(recordTypeSelect.value).toBe("proposal");
+
+  // Explicit header cell for Detail JSON column
+  const headers = screen.getAllByRole("columnheader");
+  expect(headers.some((th) => th.textContent?.includes("Detail"))).toBe(true);
 
   // Keyset pagination link preserves filters + before_id
   const olderLink = screen.getByRole("link", { name: "Muat lebih lama" });
@@ -127,6 +143,7 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("Detail Entri Audit #42")).toBeDefined();
   expect(within(dialog).getByText("http://127.0.0.1:9000")).toBeDefined();
+  expect(within(dialog).getByText("decision recorded")).toBeDefined();
   expect(within(dialog).getByText(/"class": "covered"/)).toBeDefined();
   expect(within(dialog).getByText(/"class": "gap"/)).toBeDefined();
 });

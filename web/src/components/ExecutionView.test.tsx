@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 
@@ -232,6 +232,10 @@ test("displays recorded attempt verdict, performer, UTC timestamp, and Deviation
   const ex = executionFixture();
   ex.rows[0] = {
     ...ex.rows[0]!,
+    test_step: {
+      ...ex.rows[0]!.test_step!,
+      witness_required: true,
+    },
     attempts: [
       {
         id: 1,
@@ -530,6 +534,10 @@ test("displays Witness status and restricts Konfirmasi sebagai Saksi by role and
   };
   ex.rows[0] = {
     ...ex.rows[0]!,
+    test_step: {
+      ...ex.rows[0]!.test_step!,
+      witness_required: true,
+    },
     attempts: [
       {
         id: 10,
@@ -641,6 +649,10 @@ test("displays Witness status and restricts Konfirmasi sebagai Saksi by role and
   };
   ex.rows[0] = {
     ...ex.rows[0]!,
+    test_step: {
+      ...ex.rows[0]!.test_step!,
+      witness_required: true,
+    },
     attempts: [
       {
         ...ex.rows[0]!.attempts[0]!,
@@ -921,8 +933,9 @@ test("shows all attempts and versions in order, Koreksi only for attempt Perform
   expect(screen.getByLabelText("Alasan perubahan")).toBeDefined();
   await user.keyboard("{Escape}");
 
-  // Opening Uji ulang drawer shows Open Deviation select & reason field
-  await user.click(within(rowDialog).getByRole("button", { name: "Uji ulang" }));
+  // Opening Uji ulang drawer shows Open Deviation select & reason field (row drawer reopened cleanly)
+  const reopenedRowDialog = await screen.findByRole("dialog", { name: "URS-TP201-002" });
+  await user.click(within(reopenedRowDialog).getByRole("button", { name: "Uji ulang" }));
   expect(screen.getByLabelText("Deviasi terbuka terkait")).toBeDefined();
   expect(screen.getByLabelText("Alasan uji ulang")).toBeDefined();
   unmount();
@@ -1052,4 +1065,184 @@ test("completed Execution renders frozen copy once (no duplicate in history tab)
   );
   await user.click(screen.getByRole("tab", { name: /Riwayat & salinan/ }));
   expect(completedContainer.querySelectorAll("#execution-frozen-copy")).toHaveLength(1);
+});
+
+test("excludes witness_required: false rows from awaitingWitness filter and drawer missing-witness notice (DATA-02)", async () => {
+  const user = userEvent.setup();
+  const ex = executionFixture();
+  const version = {
+    id: 1,
+    at: "2026-11-24T10:05:00Z",
+    version: 1,
+    outcome_kind: "value" as const,
+    not_performable_reason: null,
+    value: { type: "number" as const, value: 40 },
+    observation: null,
+    instruments: [{ identifier: "TACH-07", calibration_due_date: "2027-05-01" }],
+    no_calibrated_instrument_reason: null,
+    evidence: [],
+    verdict: "pass" as const,
+    version_hash: "c".repeat(64),
+    reason_for_change: null,
+    subject: "demo-0001",
+    issuer: "http://127.0.0.1:9000",
+    name: "Ayu Kartika Sari",
+    witness_confirmations: [],
+  };
+  ex.rows[0] = {
+    ...ex.rows[0]!,
+    test_step: {
+      ...ex.rows[0]!.test_step!,
+      witness_required: false,
+    },
+    attempts: [
+      {
+        id: 10,
+        at: "2026-11-24T10:05:00Z",
+        attempt_number: 1,
+        requirement: "URS-TP201-002",
+        subject: "demo-0001",
+        issuer: "http://127.0.0.1:9000",
+        name: "Ayu Kartika Sari",
+        versions: [version],
+        latest: version,
+      },
+    ],
+  };
+
+  renderExecution(ex, approved, false);
+
+  const awaitingWitnessPill = screen.getByRole("button", { name: /Menunggu saksi/i });
+  expect(awaitingWitnessPill.textContent).toContain("0");
+
+  await user.click(
+    within(screen.getByTestId("exec-row-URS-TP201-002")).getByRole("button", {
+      name: "URS-TP201-002",
+    }),
+  );
+  const dialog = await screen.findByRole("dialog", { name: "URS-TP201-002" });
+  expect(within(dialog).queryByText("Belum dikonfirmasi Saksi.")).toBeNull();
+});
+
+test("Deviasi tab distinguishes open (fail crimson) vs submitted (info sky) counts and excludes closed (DATA-04)", () => {
+  const ex = executionFixture();
+  ex.deviations = [
+    {
+      id: 10,
+      at: "2026-11-24T10:15:00Z",
+      deviation_number: 1,
+      requirement: "URS-TP201-002",
+      attempt_id: 1,
+      cause: "failed",
+      status: "open",
+      deviation_class: "minor",
+      description: "Masih terbuka.",
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu Kartika Sari",
+      events: [],
+      investigations: [],
+      closure_note: null,
+    },
+    {
+      id: 11,
+      at: "2026-11-24T10:20:00Z",
+      deviation_number: 2,
+      requirement: "URS-TP201-002",
+      attempt_id: 2,
+      cause: "failed",
+      status: "closed",
+      deviation_class: "minor",
+      description: "Sudah ditutup.",
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu Kartika Sari",
+      events: [],
+      investigations: [],
+      closure_note: "Selesai.",
+    },
+    {
+      id: 12,
+      at: "2026-11-24T10:25:00Z",
+      deviation_number: 3,
+      requirement: "URS-TP201-002",
+      attempt_id: 3,
+      cause: "failed",
+      status: "submitted",
+      deviation_class: "major",
+      description: "Menunggu penutupan Approver.",
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu Kartika Sari",
+      events: [],
+      investigations: [],
+      closure_note: null,
+    },
+    {
+      id: 13,
+      at: "2026-11-24T10:26:00Z",
+      deviation_number: 4,
+      requirement: "URS-TP201-002",
+      attempt_id: 4,
+      cause: "failed",
+      status: "submitted",
+      deviation_class: "minor",
+      description: "Menunggu penutupan Approver kedua.",
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu Kartika Sari",
+      events: [],
+      investigations: [],
+      closure_note: null,
+    },
+  ];
+
+  renderExecution(ex, approved, false);
+  const devTab = screen.getByRole("tab", { name: /Deviasi/ });
+  const openBadge = within(devTab).getByLabelText("1 deviasi terbuka");
+  expect(openBadge.className).toContain("bg-fail-soft");
+  expect(openBadge.className).toContain("text-fail");
+
+  const submittedBadge = within(devTab).getByLabelText("2 deviasi diajukan");
+  expect(submittedBadge.className).toContain("bg-info-soft");
+  expect(submittedBadge.className).toContain("text-info");
+});
+
+test("ExecutionView closes ExecutionRowDrawer before opening ExecutionResultDrawer, supports J/K + ?selected= pushState, and client-side search (UX-05, UX-08)", async () => {
+  const pushSpy = vi.spyOn(window.history, "pushState");
+  const ex = executionFixture();
+  const noop = async () => ({ ok: true });
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <ExecutionViewPanel
+        execution={ex}
+        protocol={approved}
+        runId={RUN_ID}
+        startAction={noop}
+        recordAction={noop}
+        correctAction={noop}
+        retestAction={noop}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  // Client-side search filters rows
+  const searchInput = screen.getByRole("searchbox");
+  fireEvent.change(searchInput, { target: { value: "002" } });
+  expect(screen.getByTestId("exec-row-URS-TP201-002")).toBeDefined();
+  expect(screen.queryByTestId("exec-row-URS-TP201-010")).toBeNull();
+  fireEvent.change(searchInput, { target: { value: "" } });
+
+  // J opens first row (URS-TP201-002) and updates ?selected= via pushState
+  fireEvent.keyDown(window, { key: "j" });
+  const rowDialog = await screen.findByRole("dialog", { name: "URS-TP201-002" });
+  expect(pushSpy).toHaveBeenCalled();
+
+  // Clicking "Catat hasil" from ExecutionRowDrawer closes row drawer before opening result drawer (only 1 dialog open)
+  const recordBtn = within(rowDialog).getByRole("button", { name: /Catat hasil/i });
+  fireEvent.click(recordBtn);
+  await waitFor(() => {
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+  pushSpy.mockRestore();
 });

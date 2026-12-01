@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { currentSession, signingAuthState } from "@/auth/session";
@@ -36,7 +35,7 @@ export default async function ExecutionPage({
   searchParams,
 }: {
   params: Promise<{ runId: string }>;
-  searchParams: Promise<{ reauth_target?: string | string[] }>;
+  searchParams: Promise<{ reauth_target?: string | string[]; selected?: string | string[] }>;
 }) {
   const { runId } = await params;
   const query = await searchParams;
@@ -44,40 +43,30 @@ export default async function ExecutionPage({
     typeof query.reauth_target === "string" && query.reauth_target.trim() !== ""
       ? query.reauth_target
       : null;
+  const selected =
+    typeof query.selected === "string" && query.selected.trim() !== ""
+      ? query.selected
+      : null;
   const t = await getTranslations("execution");
-  const signin = await getTranslations("signin");
-  const [run, session, signingAuth, protocolRes, executionRes] = await Promise.all([
+  const [runRes, session, signingAuth, protocolRes, executionRes] = await Promise.all([
     fetchRun(runId),
     currentSession(),
     signingAuthState(),
     fetchProtocol(runId),
     fetchExecution(runId),
   ]);
-  if (!run) notFound();
+  if (runRes.kind === "not_found") notFound();
 
   const heading = <PageHeader size="run" title={t("title")} lead={t("intro")} />;
 
-  const signInHref = `/signin?next=${encodeURIComponent(`/runs/${encodeURIComponent(runId)}/execution`)}`;
-  if (session === null) {
-    return (
-      <div className="space-y-4">
-        {heading}
-        <EmptyState title={t("signedOut")}>
-          <p className="m-0">{t("signedOutBody")}</p>
-          <div className="mt-3">
-            <Link
-              href={signInHref}
-              className="inline-flex items-center rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent no-underline hover:bg-accent-hover"
-            >
-              {signin("link")}
-            </Link>
-          </div>
-        </EmptyState>
-      </div>
-    );
-  }
-
-  if (protocolRes.kind === "unavailable" || executionRes.kind === "unavailable") {
+  if (
+    runRes.kind !== "ok" ||
+    session === null ||
+    protocolRes.kind === "unavailable" ||
+    protocolRes.kind === "unauthorized" ||
+    executionRes.kind === "unavailable" ||
+    executionRes.kind === "unauthorized"
+  ) {
     return (
       <div className="space-y-4">
         {heading}
@@ -94,6 +83,7 @@ export default async function ExecutionPage({
           execution={executionRes.kind === "ok" ? executionRes.data : null}
           protocol={protocolRes.kind === "ok" ? protocolRes.data : null}
           runId={runId}
+          initialSelected={selected}
           currentUser={{ subject: session.subject, issuer: session.issuer }}
           startAction={session.mayExecute ? startExecution : null}
           recordAction={session.mayExecute ? recordAttempt : null}
