@@ -26,7 +26,7 @@ function isSameOrLoopbackOrigin(origin: string, expectedOrigin: string): boolean
   );
 }
 
-function checkSameOrigin(request: Request): Response | null {
+export function checkSameOrigin(request: Request): Response | null {
   const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
   if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
     return NextResponse.json({ detail: "Cross-site request refused" }, { status: 403 });

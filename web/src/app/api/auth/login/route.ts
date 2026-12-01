@@ -21,7 +21,12 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const returnTo = strictReturnTo(url.searchParams.get("next") ?? url.searchParams.get("returnTo"));
-  const discovery = await discoverOidc();
+  let discovery: Awaited<ReturnType<typeof discoverOidc>>;
+  try {
+    discovery = await discoverOidc();
+  } catch {
+    return NextResponse.redirect(`${origin}/signin?error=oidc_unavailable`);
+  }
   const { codeVerifier, codeChallenge } = pkcePair();
   const state = randomToken();
   const nonce = randomToken();

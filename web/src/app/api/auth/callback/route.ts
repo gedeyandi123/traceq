@@ -68,7 +68,12 @@ export async function GET(request: Request): Promise<Response> {
     return clearTxRedirect(`${origin}/signin?error=oidc_failed`);
   }
 
-  const discovery = await discoverOidc();
+  let discovery: Awaited<ReturnType<typeof discoverOidc>>;
+  try {
+    discovery = await discoverOidc();
+  } catch {
+    return clearTxRedirect(`${origin}/signin?error=oidc_unavailable`);
+  }
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     client_id: oidcClientId(),
@@ -116,7 +121,8 @@ export async function GET(request: Request): Promise<Response> {
 
   if (tx.mode === "reauth") {
     if (idPayload.sub !== tx.expectedSub || idPayload.iss !== tx.expectedIss) {
-      return clearTxRedirect(`${origin}${returnTo}`);
+      const sep = returnTo.includes("?") ? "&" : "?";
+      return clearTxRedirect(`${origin}${returnTo}${sep}reauth_error=mismatch`);
     }
     const res = clearTxRedirect(`${origin}${returnTo}`);
     res.cookies.set(REAUTH_TOKEN_COOKIE, tokenData.access_token, cookieOptions({ maxAge: 120 }));

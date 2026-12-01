@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { DroppedClaim } from "@/api/client";
 import messages from "../../messages/id.json";
 import { LeftOutView } from "./LeftOutView";
-import { localizeAcceptanceFlag } from "./localizeReasons";
+import { localizeAcceptanceFlag, localizeNotComparedReason } from "./localizeReasons";
 
 const dropped: DroppedClaim[] = [
   { claim: "ai_finding", id: "AI-001", reason: "quote not on page" },
@@ -66,5 +66,31 @@ describe("LeftOutView & reason localization", () => {
     );
     expect(localizeAcceptanceFlag(uiT, null)).toBe("");
     expect(localizeAcceptanceFlag(uiT, "")).toBe("");
+  });
+
+  it("localizes English not_compared reasons including unit mismatch", () => {
+    const uiMessages = messages.ui as Record<string, unknown>;
+    const notComparedReasons = (uiMessages.notComparedReasons ?? {}) as Record<string, string>;
+    const uiT = (key: string, values?: Record<string, string>) => {
+      const sub = key.startsWith("notComparedReasons.")
+        ? key.slice("notComparedReasons.".length)
+        : key;
+      let text = notComparedReasons[sub] ?? key;
+      if (values) {
+        for (const [k, v] of Object.entries(values)) {
+          text = text.replace(`{${k}}`, v);
+        }
+      }
+      return text;
+    };
+
+    expect(localizeNotComparedReason(uiT, "no number")).toBe("tidak ada angka");
+    expect(
+      localizeNotComparedReason(uiT, "the URS states a two-sided range"),
+    ).toBe("URS menyatakan rentang dua sisi");
+    expect(
+      localizeNotComparedReason(uiT, "units do not compare (bar and rpm)"),
+    ).toBe("satuan tidak dapat dibandingkan (bar dan rpm)");
+    expect(localizeNotComparedReason(uiT, "alasan khusus")).toBe("alasan khusus");
   });
 });

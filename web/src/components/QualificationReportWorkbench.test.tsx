@@ -210,11 +210,9 @@ test("renders conclusion, stage counts, ADR 0007 notice, retest lineage, exports
   );
 
   expect(screen.getAllByText("Memenuhi Syarat dengan Deviasi").length).toBeGreaterThan(0);
-  // After an export the notice shows the backend label of the latest export, not the pre-export hedge.
+  // Without an electronic_signature on latest_export, the pre-export ADR 0007 notice is shown.
   expect(screen.getByText("Tanda tangan (ADR 0007)")).toBeDefined();
-  expect(screen.getAllByText("Label dari backend: ekspor 1").length).toBeGreaterThanOrEqual(1);
-  expect(screen.queryByText(/dirancang untuk 21 CFR Part 11/)).toBeNull();
-  expect(screen.queryByText(/Catatan Status Tercatat/)).toBeNull();
+  expect(screen.getByText(/dirancang untuk 21 CFR Part 11, CPOB Annex 7/)).toBeDefined();
   expect(screen.getByText("1 lulus · 0 gagal")).toBeDefined();
   expect(screen.getByText("2 lulus · 0 gagal")).toBeDefined();
   expect(screen.getByText("Percobaan #1 (Deviasi #4)")).toBeDefined();
@@ -439,4 +437,39 @@ test("export history colIssuer avoids duplicating signer name when electronic_si
   const row = screen.getByRole("row", { name: /Rev 1/ });
   expect(within(row).getAllByText("Dewi Lestari")).toHaveLength(1);
   expect(within(row).getByText("Hash cocok")).toBeDefined();
+  expect(
+    screen.getAllByText(/Tanda tangan demo — identitas demo tanpa autentikasi ulang/i).length,
+  ).toBeGreaterThanOrEqual(1);
+});
+
+test("renders localized Indonesian error even when action returns English detail", async () => {
+  const approveAction = vi.fn(async () => ({
+    ok: false,
+    error: "reauth_required" as const,
+    detail: "Fresh authentication required within 60 seconds",
+  }));
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <QualificationReportWorkbench
+        runId="r7 TP/201"
+        report={reportFixture()}
+        execution={null}
+        session={approverSession}
+        approveAction={approveAction}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText(/Catatan kesimpulan/i), "Catatan QA");
+  await user.click(screen.getByRole("button", { name: "Terbitkan Laporan Kualifikasi (PDF)" }));
+  const dialog = screen.getByRole("dialog");
+  await user.click(
+    within(dialog).getByRole("button", { name: "Terbitkan Laporan Kualifikasi (PDF)" }),
+  );
+
+  await waitFor(() => {
+    expect(screen.queryByText("Fresh authentication required within 60 seconds")).toBeNull();
+    expect(screen.getAllByText(/Autentikasi ulang diperlukan/i).length).toBeGreaterThanOrEqual(1);
+  });
 });

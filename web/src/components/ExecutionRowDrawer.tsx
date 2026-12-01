@@ -105,7 +105,7 @@ function WitnessConfirmForm({
           className="flex items-start gap-1.5 rounded border border-fail-edge bg-fail-soft px-2 py-1 text-[11px] text-fail"
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{state.detail ?? t(`errors.${state.error}`)}</span>
+          <span>{t(`errors.${state.error}`)}</span>
         </div>
       )}
       <ElectronicSignatureDialog
@@ -120,7 +120,7 @@ function WitnessConfirmForm({
         reauthNextUrl={`/runs/${encodeURIComponent(runId)}/execution?reauth_target=${encodeURIComponent(targetKey)}`}
         action={formAction}
         confirmLabel={t("witnessConfirmButton")}
-        error={!state.ok && state.error ? (state.detail ?? t(`errors.${state.error}`)) : null}
+        error={!state.ok && state.error ? t(`errors.${state.error}`) : null}
         isReauthError={!state.ok && state.error === "reauth_required"}
       >
         <input type="hidden" name="execution_id" value={executionId} />

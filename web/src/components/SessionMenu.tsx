@@ -96,7 +96,7 @@ export function SessionMenu({
             }}
           >
             <UserRoundCog className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{ui("switchPersona")}</span>
+            <span>{oidcMode ? ui("switchAccount") : ui("switchPersona")}</span>
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {

@@ -38,9 +38,8 @@ function errorMessage(
   err?: ReportError,
   detail?: string,
 ): string {
-  if (detail) return detail;
-  if (!err) return "";
-  return t(`errors.${err}`);
+  if (err) return t(`errors.${err}`);
+  return detail ?? "";
 }
 
 /** Qualification Report Workbench (`/runs/[runId]/report`, Step 7). */
@@ -62,6 +61,7 @@ export function QualificationReportWorkbench({
   approveAction: ApproveReportAction;
 }) {
   const t = useTranslations("report");
+  const sigT = useTranslations("signature");
   const execT = useTranslations("execution");
   const when = useTranslations("decisions");
   const ui = useTranslations("ui");
@@ -234,7 +234,15 @@ export function QualificationReportWorkbench({
 
       {/* ADR 0007 explicit notice */}
       <Alert tone="info" title={t("adrNoticeTitle")}>
-        <p className="m-0">{report.exports.length > 0 ? report.approval_note : t("adrNoticeBody")}</p>
+        <p className="m-0">
+          {report.latest_export?.electronic_signature
+            ? sigT(
+                report.latest_export.electronic_signature.is_demo
+                  ? "demoHonestNote"
+                  : "oidcHonestNote",
+              )
+            : t("adrNoticeBody")}
+        </p>
       </Alert>
 
       {/* Approver issue form */}

@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { Cite, DraftFindingView, DraftTestStep, ProtocolDraftView as Draft } from "@/api/client";
 import type { DecisionView } from "@/components/Decisions";
 import { FindingDecisionPanel } from "@/components/FindingDecisionPanel";
+import { localizeNotComparedReason } from "@/components/localizeReasons";
 import { formatStepLabel } from "@/components/RequiredObservedUnit";
 import { DirtyGuardBanner } from "@/components/ui/DirtyGuardBanner";
 import { Drawer } from "@/components/ui/Drawer";
@@ -205,6 +206,7 @@ export function DraftStepDrawer({
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   const t = useTranslations("draft");
+  const ui = useTranslations("ui");
 
   if (!step) {
     return (
@@ -278,7 +280,9 @@ export function DraftStepDrawer({
             </h3>
             {step.traced.length === 0 && step.not_compared && (
               <p className="m-0 text-xs text-warn">
-                {t("notComparedBecause", { reason: step.not_compared })}
+                {t("notComparedBecause", {
+                  reason: localizeNotComparedReason(ui, step.not_compared),
+                })}
               </p>
             )}
             <ul className="m-0 list-none space-y-2.5 p-0">
@@ -309,7 +313,9 @@ export function DraftStepDrawer({
                     ) : (
                       tr.not_compared && (
                         <span className="rounded-full border border-warn-edge bg-warn-soft px-2 py-0.5 text-[11px] font-medium text-warn">
-                          {t("notComparedBecause", { reason: tr.not_compared })}
+                          {t("notComparedBecause", {
+                            reason: localizeNotComparedReason(ui, tr.not_compared),
+                          })}
                         </span>
                       )
                     )}

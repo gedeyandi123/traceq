@@ -106,3 +106,18 @@ test("renders all active role chips and non-conflated role descriptions for mult
   expect(raniCard.textContent).toContain(messages.signin.roleDesc.canDecide);
   expect(raniCard.textContent).not.toContain("eksekusi");
 });
+
+test("shows localized OIDC error alert when oidcError is passed", () => {
+  render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <SignInView
+        personas={[]}
+        action={() => {}}
+        oidcMode
+        oidcError="oidc_unavailable"
+      />
+    </NextIntlClientProvider>,
+  );
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain(messages.signin.oidcErrors.oidc_unavailable);
+});

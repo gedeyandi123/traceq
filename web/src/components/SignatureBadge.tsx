@@ -118,7 +118,9 @@ export function SignatureBadge({
         />
       </div>
 
-      <p className="m-0 text-xs leading-relaxed text-ink-muted">{signature.label}</p>
+      <p className="m-0 text-xs leading-relaxed text-ink-muted">
+        {signature.is_demo ? t("demoHonestNote") : t("oidcHonestNote")}
+      </p>
     </div>
   );
 }

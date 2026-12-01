@@ -113,7 +113,7 @@ test("renders 4-column Opsi A table with button triggers, Required vs Observed, 
 
   // matrix.not_read panel preserved
   expect(screen.getByRole("heading", { name: "Dokumen vendor yang tidak terbaca" })).toBeDefined();
-  expect(screen.getByText("SAT-TP201 rev 0 (scan)")).toBeDefined();
+  expect(screen.getByText("SAT-TP201 rev 0 (PDF pindaian (OCR))")).toBeDefined();
 
   // Clicking primary ID button opens Drawer and wires RunShellContext + URL
   expect(screen.getByTestId("drawer-open-state").textContent).toBe("false");

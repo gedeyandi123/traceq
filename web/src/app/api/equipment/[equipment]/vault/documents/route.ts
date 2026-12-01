@@ -24,10 +24,14 @@ export async function POST(
   const url = new URL(request.url);
   const query = url.searchParams.toString();
   const suffix = query ? `?${query}` : "";
-  return proxyApi(`/equipment/${encodeURIComponent(equipment)}/vault/documents${suffix}`, {
-    method: "POST",
-    headers: { "content-type": rawContentType },
-    body: request.body,
-    duplex: "half",
-  });
+  return proxyApi(
+    `/equipment/${encodeURIComponent(equipment)}/vault/documents${suffix}`,
+    {
+      method: "POST",
+      headers: { "content-type": rawContentType },
+      body: request.body,
+      duplex: "half",
+    },
+    request,
+  );
 }

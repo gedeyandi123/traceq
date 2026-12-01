@@ -52,7 +52,7 @@ describe("SignatureBadge", () => {
     expect(screen.getByText("Dewi Lestari")).toBeTruthy();
     expect(screen.getByText(/Disetujui \(approved\)/i)).toBeTruthy();
     expect(screen.getByText(/Hash cocok/i)).toBeTruthy();
-    expect(screen.getByText(/Demo signature/i)).toBeTruthy();
+    expect(screen.getByText(/Tanda tangan demo — identitas demo tanpa autentikasi ulang/i)).toBeTruthy();
     const hashEl = screen.getByTitle("a".repeat(64));
     expect(hashEl.textContent).toBe("aaaaaaaaaaaa…");
     expect(screen.getByRole("button", { name: /Salin hash/i })).toBeTruthy();
@@ -71,7 +71,7 @@ describe("SignatureBadge", () => {
     expect(screen.getByText(/Disaksikan \(witnessed\)/i)).toBeTruthy();
     expect(screen.getByText("Dibatalkan")).toBeTruthy();
     expect(
-      screen.getByText(/designed for 21 CFR Part 11, CPOB Annex 7/i),
+      screen.getByText(/dirancang untuk 21 CFR Part 11, CPOB Annex 7/i),
     ).toBeTruthy();
   });
 

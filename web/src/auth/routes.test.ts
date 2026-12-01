@@ -370,4 +370,17 @@ describe("OIDC auth routes, session, and signature bearer headers", () => {
     expect(redirectCalls[0]).toBe("/signin?next=%2Fruns%2Fr1");
     expect(deletedCookies).toEqual([]);
   });
+
+  it("login redirects to /signin?error=oidc_unavailable when discovery fails", async () => {
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error("ECONNREFUSED");
+    }) as typeof fetch;
+
+    const { GET: loginGet } = await import("@/app/api/auth/login/route");
+    const resp = (await loginGet(
+      new Request("http://127.0.0.1:3000/api/auth/login?next=/runs/r1"),
+    )) as NextResponse;
+    expect(resp.status).toBe(307);
+    expect(resp.headers.get("location")).toBe("http://127.0.0.1:3000/signin?error=oidc_unavailable");
+  });
 });
