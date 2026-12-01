@@ -1,0 +1,16 @@
+{
+  "traceq-guards": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file|edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/traceq-guard.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
