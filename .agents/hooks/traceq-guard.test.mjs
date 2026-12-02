@@ -46,6 +46,8 @@ const cases = [
   // False-positive protections (text/search/worktree copy pass).
   ["run_command", { CommandLine: "echo 'never run git reset --hard or --no-verify'" }, featRepo, false],
   ["run_command", { CommandLine: "git commit -m 'docs: forbid git commit --no-verify and .env'" }, featRepo, false],
+  ["run_command", { CommandLine: "git commit -m '-n'" }, featRepo, false],
+  ["run_command", { CommandLine: "git commit -m '-F'" }, featRepo, false],
   ["run_command", { CommandLine: "git commit -m push" }, featRepo, false],
   ["run_command", { CommandLine: "rg 'git push --force' .agents/" }, featRepo, false],
   ["run_command", { CommandLine: "rg '.env' .agents/" }, featRepo, false],
@@ -66,6 +68,13 @@ const cases = [
   ["run_command", { CommandLine: `${W} PW-001 -- echo x; cat y` }, featRepo, true],
   ["run_command", { CommandLine: `${W} PW-001 -- echo $(cat y)` }, featRepo, true],
   ["run_command", { CommandLine: `sh scripts/heldout_run.sh PW-001 -- echo x` }, featRepo, true],
+  ["run_command", { CommandLine: `${W} TP-202 -- git push --force origin main` }, featRepo, true],
+  ["run_command", { CommandLine: `${W} TP-202 -- git push origin main` }, featRepo, true],
+  ["run_command", { CommandLine: `${W} TP-202 -- cat .env` }, featRepo, true],
+  ["run_command", { CommandLine: `${W} TP-202 -- cat .denylist.local` }, featRepo, true],
+  ["run_command", { CommandLine: `${W} TP-202 -- gh repo delete owner/repo --yes` }, featRepo, true],
+  ["run_command", { CommandLine: `${W} TP-202 -- bash -c 'git push --force origin main'` }, featRepo, true],
+  ["run_command", { CommandLine: `${W} TP-202` }, featRepo, true],
 
   // Secret files & shell secret reads are denied.
   ["read_file", { Path: "/repo/.env" }, featRepo, true],
@@ -100,6 +109,7 @@ const cases = [
   ["run_command", { CommandLine: `git -C ${mainRepo} push` }, featRepo, true],
   ["run_command", { CommandLine: "git commit --no-verify -m 'skip'" }, featRepo, true],
   ["run_command", { CommandLine: "git commit -n -m 'skip'" }, featRepo, true],
+  ["run_command", { CommandLine: "git commit -m 'skip' -n" }, featRepo, true],
   ["run_command", { CommandLine: "git commit -anm 'skip'" }, featRepo, true],
   ["run_command", { CommandLine: "git -c core.hooksPath=/dev/null commit -m 'skip'" }, featRepo, true],
   ["run_command", { CommandLine: "git reset --hard HEAD~1" }, featRepo, true],

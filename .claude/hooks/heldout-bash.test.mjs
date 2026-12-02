@@ -46,6 +46,12 @@ const cases = [
   [`sh scripts/heldout_run.sh PW-001 -- echo x`, true],
   [`bash scripts/other.sh PW-001 -- echo x`, true],
   [`bash -c "${W} PW-001 -- echo x"`, true],
+  // Wrapper must not smuggle .denylist.local reads, git/gh commands, or nested shells after `--`.
+  [`${W} TP-202 -- cat .denylist.local`, true],
+  [`${W} TP-202 -- git push --force origin main`, true],
+  [`${W} TP-202 -- gh repo delete owner/repo --yes`, true],
+  [`${W} TP-202 -- bash -c 'cat .denylist.local'`, true],
+  [`${W} TP-202`, true],
   // .denylist.local shell guard: deny reads, allow worktree copy & search pattern
   ["cat .denylist.local", true],
   ["grep foo .denylist.local", true],

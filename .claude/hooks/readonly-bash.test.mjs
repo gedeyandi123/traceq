@@ -1,4 +1,6 @@
 // Tests for readonly-bash.mjs. Usage: node .claude/hooks/readonly-bash.test.mjs
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { check } from "./readonly-bash.mjs";
 
 const cases = [
@@ -12,6 +14,14 @@ const cases = [
   ["gh issue view 12 --json title,body,comments", false],
   ["gh api repos/o/r/issues/5", false],
   ["uv run pytest -q tests/test_eval.py", false],
+  ["uv run --no-sync pytest -p no:cacheprovider -q --tb=short tests/test_boundaries.py", false],
+  ["uv run --no-sync --offline --cache-dir .uv-cache pytest -q tests/test_boundaries.py", false],
+  [".venv\\Scripts\\pytest.exe -p no:cacheprovider -q --tb=short tests/test_boundaries.py", false],
+  [".venv/bin/pytest -q tests/test_boundaries.py", false],
+  ["git.exe status --short", false],
+  ["uv.exe run --no-sync pyright", false],
+  ["/tmp/evil/pytest tests/test_boundaries.py", true],
+  ["uv run --no-sync python scripts/x.py", true],
   ["uv run pyright", false],
   ["uv run lint-imports --no-cache", false],
   ["uv run ruff check src", false],
@@ -46,11 +56,21 @@ const cases = [
 ];
 
 let fail = 0;
+let total = 0;
 for (const [cmd, expectDeny] of cases) {
   const r = check(cmd);
   const ok = Boolean(r) === expectDeny;
+  total++;
   if (!ok) fail++;
   console.log(`${ok ? "ok  " : "FAIL"} ${expectDeny ? "deny" : "pass"}  ${cmd}${r ? `  -> ${r}` : ""}`);
 }
-console.log(`\n${cases.length - fail}/${cases.length} passed`);
+{
+  const out = spawnSync(process.execPath, [fileURLToPath(new URL("./readonly-bash.mjs", import.meta.url))],
+    { input: "not-valid-json", encoding: "utf8" }).stdout;
+  const ok = Boolean(out && JSON.parse(out).hookSpecificOutput?.permissionDecision === "deny");
+  total++;
+  if (!ok) fail++;
+  console.log(`${ok ? "ok  " : "FAIL"} deny  malformed-json (fail-closed)`);
+}
+console.log(`\n${total - fail}/${total} passed`);
 process.exit(fail ? 1 : 0);

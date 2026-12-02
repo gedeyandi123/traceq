@@ -23,6 +23,7 @@ const DENYLIST_LOCAL_RE = /(?:^|[\s'"`=:\/\\<>|;&(){}\[\],])\.denylist\.local(?=
 const CRED_RE = /(?:^|[\s'"`=:\/\\<>|;&(){}\[\],])(?:\.(?:ssh|aws|azure|railway)(?=$|[\/\\\s'"`|;&)<>}\],*?])|\.codex[\/\\]auth\.json|\.npmrc|\.docker[\/\\]config\.json|\.credentials\.json|(?:GitHub CLI|gh)[\/\\]hosts\.yml)/i;
 const PROVIDER_PATH_RE = /\$\{\w+:/;
 const PROTECTED = /^(refs\/heads\/)?(main|master)$/;
+const NESTED_SHELLS = new Set(["bash", "sh", "zsh", "dash", "pwsh", "powershell", "cmd"]);
 
 const GIT_GLOBAL_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"]);
 const GIT_PUSH_VALUE = new Set(["--repo", "-o", "--push-option", "--receive-pack", "--exec", "--recurse-submodules"]);
@@ -80,6 +81,7 @@ function stripLeading(seg) {
 function positionals(args, valueFlags) {
   const pos = [];
   const flags = [];
+  const values = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--") {
@@ -87,13 +89,22 @@ function positionals(args, valueFlags) {
       break;
     }
     if (a.startsWith("-") && a !== "-") {
-      flags.push(a);
-      if (valueFlags.has(a) && i + 1 < args.length) flags.push(args[++i]);
+      const eq = a.indexOf("=");
+      if (eq > 0 && valueFlags.has(a.slice(0, eq))) {
+        const flag = a.slice(0, eq);
+        flags.push(flag);
+        values.push({ flag, value: a.slice(eq + 1) });
+      } else {
+        flags.push(a);
+        if (valueFlags.has(a) && i + 1 < args.length) {
+          values.push({ flag: a, value: args[++i] });
+        }
+      }
     } else {
       pos.push(a);
     }
   }
-  return { pos, flags };
+  return { pos, flags, values };
 }
 
 function parseGitCommand(args) {
@@ -184,18 +195,18 @@ function ghExec(args, dir) {
 
 function checkMerge(args, ctx) {
   if (ctx.compound) return "gh guard: run `gh pr merge` as a single plain command.";
-  const { pos, flags } = positionals(args, GH_MERGE_VALUE);
+  const { pos, values } = positionals(args, GH_MERGE_VALUE);
   const ref = pos[0];
   if (!ref) return "gh guard: pass the PR number explicitly.";
-  const ri = flags.findIndex((f) => f === "-R" || f === "--repo");
-  const repo = ri >= 0 ? ["--repo", flags[ri + 1]] : [];
+  const repoVal = values.find((v) => v.flag === "-R" || v.flag === "--repo")?.value;
+  const repo = repoVal ? ["--repo", repoVal] : [];
   let head, base, def;
   try {
     [head, base] = ghExec(
       ["pr", "view", ref, ...repo, "--json", "headRefName,baseRefName", "-q", '.headRefName + " " + .baseRefName'],
       ctx.cwd,
     ).split(" ");
-    const repoArg = ri >= 0 ? [flags[ri + 1]] : [];
+    const repoArg = repoVal ? [repoVal] : [];
     def = ghExec(["repo", "view", ...repoArg, "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name"], ctx.cwd);
   } catch {
     return "gh guard: could not verify PR via gh (run with BypassSandbox: true or ask owner to merge).";
@@ -208,19 +219,19 @@ function checkMerge(args, ctx) {
 const API_SENSITIVE = /(^|\/)(protection|rulesets?|collaborators|keys|hooks|secrets|variables|environments|merge|transfer|invitations|pages|actions\/permissions|rename|topics|vulnerability-alerts|automated-security-fixes)(\/|$)/;
 
 function checkApi(args) {
-  const { pos, flags } = positionals(
+  const { pos, flags, values } = positionals(
     args,
     new Set([
       "-X", "--method", "-H", "--header", "-f", "--raw-field", "-F", "--field",
       "--input", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview",
     ]),
   );
-  const mi = flags.findIndex((f) => f === "-X" || f === "--method");
+  const methodVal = values.find((v) => v.flag === "-X" || v.flag === "--method")?.value;
   const hasBody = flags.some((f) => ["-f", "--raw-field", "-F", "--field", "--input"].includes(f));
-  const method = (mi >= 0 ? flags[mi + 1] : hasBody ? "POST" : "GET").toUpperCase();
+  const method = (methodVal || (hasBody ? "POST" : "GET")).toUpperCase();
   const endpoint = (pos[0] ?? "").replace(/^\//, "");
   if (endpoint === "graphql") {
-    const body = flags.join(" ");
+    const body = values.map((v) => v.value).join(" ");
     return /\bmutation\b/.test(body) ? "gh guard: GraphQL mutations through `gh api` are forbidden." : null;
   }
   if (method === "GET") return null;
@@ -336,18 +347,28 @@ export function checkToolCall(toolName, args = {}, cwd = process.cwd()) {
     const cmd = String(args.CommandLine ?? args.command ?? "");
     if (!cmd) return null;
 
+    let wrappedInner = null;
     if (HELDOUT.test(cmd)) {
       const tokens = wrapperTokens(cmd);
       if (tokens) {
         const words = normalizeBin(tokens[0]) === "rtk" ? tokens.slice(tokens[1] === "proxy" ? 2 : 1) : tokens;
-        if (normalizeBin(words[0]) === "bash" && WRAPPER.test(words[1] ?? "")) return null;
+        if (normalizeBin(words[0]) === "bash" && WRAPPER.test(words[1] ?? "") && words[3] === "--" && words.length >= 5) {
+          wrappedInner = stripLeading(words.slice(4));
+        }
       }
-      return "held-out alarm: the command names a held-out item (TP-202 or PW-001). "
-        + "Run it as a single call of `bash scripts/heldout_run.sh <TP-202|PW-001> -- <command...>`.";
+      if (!wrappedInner || wrappedInner.length === 0) {
+        return "held-out alarm: the command names a held-out item (TP-202 or PW-001). "
+          + "Run it as a single call of `bash scripts/heldout_run.sh <TP-202|PW-001> -- <command...>`.";
+      }
+      if (NESTED_SHELLS.has(normalizeBin(wrappedInner[0]))) {
+        return `held-out alarm: nested shell '${wrappedInner[0]}' inside heldout_run.sh is forbidden; pass the command directly after --.`;
+      }
     }
 
-    const rawSegs = cmd.split(/&&|\|\||[;|\n]|\$\(|`|\(|\)/).map((x) => x.trim()).filter(Boolean);
-    const segs = segments(cmd).map(stripLeading).filter((s) => s.length);
+    const rawSegs = wrappedInner
+      ? [wrappedInner.join(" ")]
+      : cmd.split(/&&|\|\||[;|\n]|\$\(|`|\(|\)/).map((x) => x.trim()).filter(Boolean);
+    const segs = wrappedInner ? [wrappedInner] : segments(cmd).map(stripLeading).filter((s) => s.length);
     const ctx = { cwd, changedDir: false, compound: segs.length > 1 || /\$\(|`/.test(cmd) };
 
     for (let idx = 0; idx < segs.length; idx++) {
