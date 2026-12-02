@@ -5,7 +5,8 @@ param(
     [string]$Scope = "all",
     [string[]]$TestPath = @(),
     [string[]]$DbPath = @(),
-    [switch]$Build
+    [switch]$Build,
+    [switch]$VerboseOutput
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,16 +15,51 @@ $UvCacheDir = Join-Path $env:TEMP "traceq-uv-cache"
 $RuffCacheDir = Join-Path $env:TEMP "traceq-ruff-cache"
 $VenvScripts = Join-Path $RepoRoot ".venv\Scripts"
 
+function Format-CompactSummary {
+    param([string[]]$Lines)
+    $clean = @($Lines | Where-Object { $_ -and $_.Trim() -ne "" })
+    if ($clean.Count -eq 0) { return "ok" }
+    $summary = @(
+        $clean | Where-Object {
+            $_ -match '(\d+\s+passed|\d+\s+errors?,|\bPASS\b|Contracts:|\d+/\d+\s+passed|Test Files|Tests\s+\d+|All checks passed|files already formatted|Compiled successfully|Route \(app\))'
+        }
+    )
+    if ($summary.Count -gt 0) {
+        return ($summary | Select-Object -Last 3) -join " | "
+    }
+    return ($clean | Select-Object -Last 1).Trim()
+}
+
 function Invoke-Step {
     param(
         [string]$Title,
         [scriptblock]$Action
     )
-    Write-Host "==> $Title" -ForegroundColor Cyan
-    & $Action
-    if ($LASTEXITCODE -ne 0) {
-        throw "Step failed ($LASTEXITCODE): $Title"
+    if ($VerboseOutput) {
+        Write-Host "==> $Title" -ForegroundColor Cyan
+        & $Action
+        if ($LASTEXITCODE -ne 0) {
+            throw "Step failed ($LASTEXITCODE): $Title"
+        }
+        return
     }
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $global:LASTEXITCODE = 0
+    try {
+        $captured = & $Action 2>&1 | ForEach-Object { $_.ToString() }
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
+    if ($exitCode -ne 0) {
+        Write-Host "FAIL: $Title (exit $exitCode)" -ForegroundColor Red
+        if ($captured) { $captured | ForEach-Object { Write-Host $_ } }
+        throw "Step failed ($exitCode): $Title"
+    }
+    $note = Format-CompactSummary $captured
+    Write-Host "PASS: $Title -- $note" -ForegroundColor Green
 }
 
 function Invoke-PythonTool {
@@ -66,13 +102,24 @@ try {
         if ($Mode -eq "fast") {
             Invoke-Step "Ruff lint & format (local .venv)" {
                 Invoke-PythonTool "ruff" @("check", "--cache-dir", $RuffCacheDir, ".")
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                if ($LASTEXITCODE -ne 0) { return }
                 Invoke-PythonTool "ruff" @("format", "--check", "--cache-dir", $RuffCacheDir, ".")
             }
         }
         else {
             Invoke-Step "All pre-commit hooks" {
                 pre-commit run --all-files
+            }
+        }
+
+        Invoke-Step "Agent hook tests (node)" {
+            foreach ($hookTest in @(
+                ".claude/hooks/readonly-bash.test.mjs",
+                ".claude/hooks/heldout-bash.test.mjs",
+                ".agents/hooks/traceq-guard.test.mjs"
+            )) {
+                node $hookTest
+                if ($LASTEXITCODE -ne 0) { return }
             }
         }
 
@@ -107,6 +154,7 @@ try {
                 $err = $proc.StandardError.ReadToEnd().Trim()
                 throw "Local loopback socketpair() preflight failed ($($proc.ExitCode)): $err. Re-run scripts/verify.ps1 -Scope python with BypassSandbox: true."
             }
+            $global:LASTEXITCODE = 0
         }
 
         if ($Mode -eq "fast") {
@@ -132,15 +180,46 @@ try {
     }
 
     if ($Scope -in @("all", "web")) {
+        Invoke-Step "Web generated client drift check" {
+            Push-Location web
+            try {
+                $sha = [System.Security.Cryptography.SHA256]::Create()
+                $schemaTargets = @("src/api/schema.ts", "src/api/eval-schema.ts")
+                $before = @{}
+                foreach ($f in $schemaTargets) {
+                    $full = Join-Path (Get-Location).Path $f
+                    $before[$f] = [System.BitConverter]::ToString($sha.ComputeHash([System.IO.File]::ReadAllBytes($full)))
+                }
+                npm run generate
+                if ($LASTEXITCODE -ne 0) { return }
+                $drifted = @()
+                foreach ($f in $schemaTargets) {
+                    $full = Join-Path (Get-Location).Path $f
+                    $after = [System.BitConverter]::ToString($sha.ComputeHash([System.IO.File]::ReadAllBytes($full)))
+                    if ($after -ne $before[$f]) {
+                        $drifted += $f
+                    }
+                }
+                $sha.Dispose()
+                if ($drifted.Count -gt 0) {
+                    Write-Output ("Generated TypeScript client drifted: " + ($drifted -join ", ") + ". Re-run `npm --prefix web run generate` and stage updated files.")
+                    $global:LASTEXITCODE = 1
+                }
+            }
+            finally {
+                Pop-Location
+            }
+        }
+
         Invoke-Step "Web typegen, typecheck, lint, & unit tests" {
             Push-Location web
             try {
                 npx next typegen
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                if ($LASTEXITCODE -ne 0) { return }
                 npm run typecheck
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                if ($LASTEXITCODE -ne 0) { return }
                 npm run lint
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                if ($LASTEXITCODE -ne 0) { return }
                 npm test
             }
             finally {

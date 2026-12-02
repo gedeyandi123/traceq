@@ -2,6 +2,14 @@
 
 Single source of truth for the visual system, information architecture, and regulated data-presentation rules of `web/` under [ADR 0014](adr/0014-web-ui-architecture-tailwind-v4-radix-and-design-system.md).
 
+## Quick Reference (Read First, Jump to Section as Needed)
+- **Theme & CSP:** Light-only *Precision Clinical Slate-Teal*; 100% self-hosted/offline (`@fontsource-variable/inter`), zero external CDNs.
+- **Tokens & Guards:** `@theme` + `--color-*: initial` in `web/src/app/globals.css`; enforced by `web/src/colour-literals.test.ts` and `web/src/boundaries.test.ts`.
+- **Typography & Data:** Min `11px` (`text-[10px]` forbidden); `tabular-nums` on IDs/values/counts/timestamps; UI timestamps in WIB (`formatWhen.ts`), DB/calibration inputs UTC; match backend `Decimal` precision; never swallow `401`/`5xx` into `404`.
+- **Status & Evidence:** Never colour-only (pair icon/shape + Indonesian label); `fail` always overrides `ambiguous`; signature `"Hash cocok"` stays neutral (never green); never use raw `"Draft"` (use `Sedang Disusun`).
+- **Primitives & A11y:** Always reuse `components/ui/` (`Button`, `DataTable`, `FormControls`, `Drawer`, `Alert`, `EmptyState`, `ElectronicSignatureDialog`); real `<button>`/`<Link>` row triggers; Radix native `Esc`; `J`/`K` shortcuts via `useTriageKeyboardNav`.
+- **Section Index:** §1 Philosophy (`#1`) · §2 Tokens & Typography (`#2`) · §3 IA, Sidebar & Primitives (`#3`) · §4 Screen Anatomy (`#4`) · §4a Evidence Labels (`#4a`) · §5 Data & Mutations (`#5`) · §6 A11y & Verification (`#6`).
+
 ---
 
 ## 1. Design Philosophy & Non-Negotiables

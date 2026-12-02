@@ -11,10 +11,11 @@ The universal protocol already lives in `AGENTS.md`, and `CLAUDE.md` imports `@A
 | pre-commit hooks (ruff, gitleaks, denylist) | Partly | Git runs them for any agent, unless the agent commits with `--no-verify` |
 | Design doc, ADRs, GLOSSARY, scorer, `docs/agents/*` | Yes | Plain files |
 | `AGENTS.md` / `CLAUDE.md` | Yes | Universal rules live in `AGENTS.md`; `CLAUDE.md` only adds Claude Code model/hook notes |
-| mattpocock-skills | Check per tool | Plain `SKILL.md` files; support and invocation differ by harness |
-| `.claude/agents/`, `.claude/hooks/readonly-bash.mjs` | No | Claude Code formats |
-| The owner's local guards (push/merge/admin `gh` guard, `.env` block, permission deny rules) | No | Live in the owner's Claude Code settings |
-| The agent's memory | No | Stored by Claude Code outside the repo |
+| Project-scoped skills (`.claude/skills/` + `.agents/skills.json`) | Yes | Instructions-only Markdown vendored once in `.claude/skills/`; Antigravity loads them via `.agents/skills.json` (zero symlinks) |
+| `.agents/hooks.json` + `.agents/hooks/traceq-guard.mjs` | Antigravity | Native `PreToolUse` guard (fail-closed) covering held-out isolation, `.env`/`.denylist.local` (file + shell), credential stores, git safety, and destructive `gh` mutations |
+| `.claude/agents/`, `.claude/hooks/readonly-bash.mjs`, `.claude/hooks/heldout-bash.mjs` | Claude Code | Claude Code subagent & hook formats (`.claude/settings.json` + `heldout-bash.mjs` enforce held-out and `.denylist.local` guards) |
+| The owner's machine-local guards (`~/.claude/hooks/*`, `~/.gemini/config/hooks.json`) | Per-harness | Live in each harness's user config directory |
+| The agent's memory | No | Stored per harness outside the repo |
 
 ## Checklist on the day of the switch
 
