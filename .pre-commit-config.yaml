@@ -26,8 +26,8 @@ repos:
         language: python
         types: [text]
       - id: hook-tests
-        name: Claude Code hook tests (node)
-        entry: node -e "const {execFileSync}=require('node:child_process'); for (const f of ['.claude/hooks/readonly-bash.test.mjs','.claude/hooks/heldout-bash.test.mjs']) execFileSync(process.execPath,[f],{stdio:'inherit'})"
+        name: Agent hook tests (node)
+        entry: node -e "const {execFileSync}=require('node:child_process'); for (const f of ['.claude/hooks/readonly-bash.test.mjs','.claude/hooks/heldout-bash.test.mjs','.agents/hooks/traceq-guard.test.mjs']) execFileSync(process.execPath,[f],{stdio:'inherit'})"
         language: system
-        files: ^\.claude/hooks/
+        files: ^(\.claude|\.agents)/hooks/
         pass_filenames: false
