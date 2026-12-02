@@ -20,7 +20,9 @@
       "Read(**/*PW001*)",
       "Read(**/*TP202*)",
       "Edit(**/*PW001*)",
-      "Edit(**/*TP202*)"
+      "Edit(**/*TP202*)",
+      "Read(**/.denylist.local)",
+      "Edit(**/.denylist.local)"
     ]
   },
   "hooks": {

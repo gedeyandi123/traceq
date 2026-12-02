@@ -59,20 +59,19 @@ def scan(paths: list[str], terms: list[tuple[re.Pattern[str], str]]) -> int:
         path = Path(name)
         if path.as_posix() in SKIP or not path.is_file():
             continue
+        # Always scan the file name first, even for binary files.
+        for pattern, label in terms:
+            if pattern.search(path.as_posix()):
+                print(f"{path.as_posix()} (file name): {label}")
+                hits += 1
         try:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue  # binary file
-        candidates = [path.as_posix(), *text.splitlines()]
-        for lineno, line in enumerate(candidates):
+        for lineno, line in enumerate(text.splitlines(), start=1):
             for pattern, label in terms:
                 if pattern.search(line):
-                    where = (
-                        f"{path.as_posix()}:{lineno}"
-                        if lineno
-                        else f"{path.as_posix()} (file name)"
-                    )
-                    print(f"{where}: {label}")
+                    print(f"{path.as_posix()}:{lineno}: {label}")
                     hits += 1
     return hits
 

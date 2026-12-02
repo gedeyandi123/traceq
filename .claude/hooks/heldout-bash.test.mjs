@@ -46,6 +46,13 @@ const cases = [
   [`sh scripts/heldout_run.sh PW-001 -- echo x`, true],
   [`bash scripts/other.sh PW-001 -- echo x`, true],
   [`bash -c "${W} PW-001 -- echo x"`, true],
+  // .denylist.local shell guard: deny reads, allow worktree copy & search pattern
+  ["cat .denylist.local", true],
+  ["grep foo .denylist.local", true],
+  ["cp .denylist.local ../wt/.denylist.local", false],
+  ["rg .denylist.local scripts/", false],
+  ["echo 'copy .denylist.local into worktree'", false],
+  ["git commit -m 'docs: remind to copy .denylist.local'", false],
 ].map(([cmd, deny]) => ["Bash", cmd, deny]);
 
 // PowerShell has no wrapper exception: the wrapper is a bash script, run through the Bash tool.
@@ -54,6 +61,8 @@ const powershell = [
   ["git status --short", false],
   ["Get-Content data/TP-202/x.md", true],
   ["Select-String -Path src -Pattern pw_001", true],
+  ["Get-Content .denylist.local", true],
+  ["Copy-Item E:\\traceq\\.denylist.local E:\\wt\\.denylist.local", false],
   [`${W} PW-001 -- echo x`, true],
   [`rtk proxy ${W} TP-202 -- echo x`, true],
 ].map(([cmd, deny]) => ["PowerShell", cmd, deny]);
@@ -86,6 +95,14 @@ for (const [tool, cmd, expectDeny] of [
   total++;
   if (!ok) fail++;
   console.log(`${ok ? "ok  " : "FAIL"} ${expectDeny ? "deny" : "pass"}  ${tool} (stdin)  ${JSON.stringify(cmd)}`);
+}
+{
+  const out = spawnSync(process.execPath, [fileURLToPath(new URL("./heldout-bash.mjs", import.meta.url))],
+    { input: "not-valid-json", encoding: "utf8" }).stdout;
+  const ok = Boolean(out && JSON.parse(out).hookSpecificOutput?.permissionDecision === "deny");
+  total++;
+  if (!ok) fail++;
+  console.log(`${ok ? "ok  " : "FAIL"} deny  malformed-json (fail-closed)`);
 }
 console.log(`\n${total - fail}/${total} passed`);
 process.exit(fail ? 1 : 0);
