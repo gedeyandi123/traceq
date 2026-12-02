@@ -24,6 +24,14 @@ esac
 [ "$2" = "--" ] || usage
 shift 2
 
+cmd_base=$(basename "$1" | tr '[:upper:]' '[:lower:]')
+case "$cmd_base" in
+  git | git.exe | gh | gh.exe)
+    echo "heldout_run: '$1' is not permitted inside heldout_run.sh" >&2
+    exit 2
+    ;;
+esac
+
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(git -C "$here" rev-parse --show-toplevel 2>/dev/null) || {
   echo "heldout_run: not inside a git repository" >&2
