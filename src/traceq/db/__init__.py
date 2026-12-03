@@ -8,6 +8,7 @@ idempotently, and never dropped.
 
 from traceq.db.database import (
     APP_ROLE,
+    AUDITOR_ROLE,
     OWNER_ROLE,
     WORKER_ROLE,
     engine,
@@ -18,6 +19,7 @@ from traceq.db.database import (
 
 __all__ = [
     "APP_ROLE",
+    "AUDITOR_ROLE",
     "OWNER_ROLE",
     "WORKER_ROLE",
     "engine",

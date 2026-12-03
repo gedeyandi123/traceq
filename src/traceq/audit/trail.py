@@ -10,6 +10,7 @@ from sqlalchemy import (
     BigInteger,
     Column,
     DateTime,
+    Integer,
     MetaData,
     RowMapping,
     Table,
@@ -37,6 +38,10 @@ _TABLE = Table(
     Column("old_value", JSONB(none_as_null=True)),
     Column("new_value", JSONB(none_as_null=True)),
     Column("reason", Text),
+    Column("chain_seq", BigInteger),
+    Column("prev_hash", Text),
+    Column("entry_hash", Text),
+    Column("hash_scheme_version", Integer),
 )
 
 
@@ -65,6 +70,10 @@ class Entry:
     old_value: JsonValue
     new_value: JsonValue
     reason: str | None
+    chain_seq: int
+    prev_hash: str
+    entry_hash: str
+    hash_scheme_version: int
 
 
 def _entry(m: RowMapping) -> Entry:
@@ -78,6 +87,10 @@ def _entry(m: RowMapping) -> Entry:
         old_value=m["old_value"],
         new_value=m["new_value"],
         reason=m["reason"],
+        chain_seq=int(m["chain_seq"]),
+        prev_hash=str(m["prev_hash"]),
+        entry_hash=str(m["entry_hash"]),
+        hash_scheme_version=int(m["hash_scheme_version"]),
     )
 
 

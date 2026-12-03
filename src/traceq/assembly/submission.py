@@ -847,7 +847,7 @@ def submit(
         "status": done.status,
         "event_id": done.id,
         "hash": hashed,
-        "signature_id": sig.id,
+        **audit.signature_audit_fields(sig),
     }
     if latest is not None:
         new_audit["latest_draft_rev"] = latest

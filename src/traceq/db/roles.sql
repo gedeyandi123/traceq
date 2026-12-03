@@ -15,5 +15,9 @@ BEGIN
     CREATE ROLE traceq_worker LOGIN PASSWORD 'traceq_worker';
   EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
   END;
+  BEGIN
+    CREATE ROLE traceq_auditor LOGIN PASSWORD 'traceq_auditor';
+  EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+  END;
 END
 $roles$;
