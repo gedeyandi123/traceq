@@ -19,3 +19,13 @@ output_per_mtok = 20.00
 [models."aisingapore/Qwen-SEA-LION-v4.5-27B-IT"]
 input_per_mtok = 0.0
 output_per_mtok = 0.0
+
+# Mode Pabrik (spec #343c): self-hosted vLLM on Colab Pro (cost tracked in CU in eval report,
+# not USD); --max-live-calls and --deadline-minutes brake live runs instead.
+[models."Qwen/Qwen3-14B-FP8"]
+input_per_mtok = 0.0
+output_per_mtok = 0.0
+
+[models."Qwen/Qwen3-32B-AWQ"]
+input_per_mtok = 0.0
+output_per_mtok = 0.0

@@ -25,7 +25,7 @@ from traceq.ai import (
     Response,
 )
 from traceq.ai.cost import Price
-from traceq.ai.pabrik import API_KEY_ENV, PABRIK_MODEL, PabrikLLM
+from traceq.ai.pabrik import API_KEY_ENV, PABRIK_MIN_INTERVAL_S, PABRIK_MODEL, PabrikLLM
 from traceq.app import cli
 from traceq.runs import run as run_module
 from traceq.runs.run import RunOutput
@@ -414,6 +414,35 @@ def test_the_price_table_prices_the_trial_model_at_zero() -> None:
     assert _budget().authorise(PABRIK_MODEL, _requests(3)) == 0.0
 
 
+@pytest.mark.parametrize("model", ["Qwen/Qwen3-14B-FP8", "Qwen/Qwen3-32B-AWQ"])
+def test_the_price_table_registers_qwen3_candidates_at_zero(model: str) -> None:
+    table = PriceTable.load()
+    assert table.cost_usd(model, 1_000_000, 1_000_000) == 0.0
+    assert table.estimate_usd(model, _requests(3)) == 0.0
+    assert _budget().authorise(model, _requests(3)) == 0.0
+
+
+@pytest.mark.parametrize("bad", [-0.1, float("nan"), float("inf")])
+def test_pabrik_rejects_invalid_min_interval_s(bad: float) -> None:
+    with pytest.raises(ValueError, match="min_interval_s"):
+        PabrikLLM(api_key=KEY, min_interval_s=bad)
+
+
+def test_min_interval_s_zero_paces_nothing_and_is_described_at_top_level() -> None:
+    time = FakeTime()
+    endpoint = Endpoint(_completion(), time=time)
+    llm = _llm(endpoint, time=time, min_interval_s=0)
+    llm.complete([REQUEST, Request(PROMPT, "The value is 8.", "doc")])
+    assert time.sleeps == []
+    desc = llm.describe()
+    assert desc["min_interval_s"] == 0
+    assert desc["parameters"] == {
+        "temperature": 0,
+        "thinking_param": "both",
+        "chat_template_kwargs": {"enable_thinking": False, "thinking_mode": "off"},
+    }
+
+
 def test_a_retried_call_is_recorded_once_under_its_key_with_attempts_and_latency(
     tmp_path: Path,
 ) -> None:
@@ -664,7 +693,19 @@ def test_a_live_pabrik_run_takes_another_base_url_and_model(
         "none",
     )
     assert live.deadline_seconds is None
+    assert live.min_interval_s == PABRIK_MIN_INTERVAL_S
     assert ran.args[3] == "local-27b"
+
+
+def test_a_live_pabrik_run_accepts_min_interval_s_zero(
+    ran: _Ran, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, KEY)
+    argv = [*ARGV, "--llm", "pabrik", "--live", "--min-interval-s", "0"]
+    assert cli.main(argv) == 0
+    live = ran.kwargs["live"]
+    assert isinstance(live, PabrikLLM)
+    assert live.min_interval_s == 0.0
 
 
 @pytest.mark.parametrize(
@@ -681,6 +722,11 @@ def test_a_live_pabrik_run_takes_another_base_url_and_model(
         ([*ARGV, "--thinking-param", "none"], "--llm pabrik"),
         ([*ARGV, "--live", "--max-live-calls", "5"], "--llm pabrik"),
         ([*ARGV, "--live", "--deadline-minutes", "5"], "--llm pabrik"),
+        ([*ARGV, "--llm", "pabrik", "--min-interval-s", "0"], "--live"),
+        ([*ARGV, "--live", "--min-interval-s", "0"], "--llm pabrik"),
+        ([*ARGV, "--llm", "pabrik", "--live", "--min-interval-s", "-1"], "--min-interval-s"),
+        ([*ARGV, "--llm", "pabrik", "--live", "--min-interval-s", "nan"], "--min-interval-s"),
+        ([*ARGV, "--llm", "pabrik", "--live", "--min-interval-s", "inf"], "--min-interval-s"),
     ],
 )
 def test_a_pabrik_run_is_refused_before_anything_runs(

@@ -4,7 +4,7 @@ Usage::
 
     traceq run CORPUS_DIR [--equipment TAG] [--out runs] [--recordings recordings]
         [--model M] [--llm cloud|pabrik|no-llm] [--live] [--max-usd 1]
-        [--max-live-calls N] [--deadline-minutes M] [--no-vendor-reuse]
+        [--max-live-calls N] [--deadline-minutes M] [--min-interval-s S] [--no-vendor-reuse]
         [--base-url URL] [--structured-output json_schema|tool]
         [--thinking-param both|enable_thinking|thinking_mode|none]
         [--review-package PACKAGE_DIR --package-recordings DIR [--draft-rev N]]
@@ -50,8 +50,10 @@ stops at a brake, resumes when the same command is run again: recorded calls rep
 the rest is sent. ``traceq serve`` and uploads stay Mode Cloud only.
 
 ``--max-live-calls N`` refuses the live call that would pass N; ``--deadline-minutes M`` stops
-live sending once M minutes have passed since the first live call. Both brake Mode Pabrik,
-whose model is priced at 0, beside ``--max-usd``, and need ``--llm pabrik --live``. The
+live sending once M minutes have passed since the first live call; ``--min-interval-s S`` sets
+the least seconds between starts of two live requests (default 6.5; set 0 for self-hosted vLLM).
+All three brake Mode Pabrik, whose model is priced at 0, beside ``--max-usd``, and need
+``--llm pabrik --live``. The
 deadline is checked before every HTTP request and every back-off, so a run overruns it by at
 most one HTTP request in flight (its timeout is 300 s per phase: connect, write, read). A
 failed LLM call (an answer still unusable after it was asked again, an HTTP error with the
@@ -110,6 +112,7 @@ from traceq.ai import LLM, BudgetExceeded, LLMError, MissingRecording
 from traceq.ai.pabrik_settings import API_KEY_ENV as PABRIK_KEY_ENV
 from traceq.ai.pabrik_settings import (
     PABRIK_BASE_URL,
+    PABRIK_MIN_INTERVAL_S,
     PABRIK_MODEL,
     STRUCTURED_OUTPUTS,
     THINKING_PARAMS,
@@ -532,6 +535,15 @@ def main(argv: list[str] | None = None) -> int:
         " none for an endpoint that refuses them)",
     )
     p.add_argument(
+        "--min-interval-s",
+        type=float,
+        default=None,
+        help=(
+            "Mode Pabrik: least seconds between starts of two live requests"
+            f" (default {PABRIK_MIN_INTERVAL_S:g}; 0 for self-hosted vLLM; needs --live)"
+        ),
+    )
+    p.add_argument(
         "--review-package",
         type=Path,
         help="released Review Package directory; the Equipment calls then only replay",
@@ -891,23 +903,33 @@ def main(argv: list[str] | None = None) -> int:
         print(f"traceq run: {message}", file=sys.stderr)
         return 2
 
-    brakes = args.max_live_calls is not None or args.deadline_minutes is not None
+    brakes = (
+        args.max_live_calls is not None
+        or args.deadline_minutes is not None
+        or args.min_interval_s is not None
+    )
     pabrik_only = brakes or any(
         v is not None for v in (args.base_url, args.structured_output, args.thinking_param)
     )
     if pabrik_only and args.llm != "pabrik":
         return refuse(
-            "--base-url, --structured-output, --thinking-param, --max-live-calls and"
-            " --deadline-minutes need --llm pabrik"
+            "--base-url, --structured-output, --thinking-param, --max-live-calls,"
+            " --deadline-minutes and --min-interval-s need --llm pabrik"
         )
     if brakes and not args.live:
-        return refuse("--max-live-calls and --deadline-minutes brake a live run: add --live")
+        return refuse(
+            "--max-live-calls, --deadline-minutes and --min-interval-s brake a live run: add --live"
+        )
     if args.max_live_calls is not None and args.max_live_calls < 1:
         return refuse("--max-live-calls must be at least 1")
     if args.deadline_minutes is not None and not (
         math.isfinite(args.deadline_minutes) and args.deadline_minutes > 0
     ):
         return refuse("--deadline-minutes must be a finite number above 0")
+    if args.min_interval_s is not None and not (
+        math.isfinite(args.min_interval_s) and args.min_interval_s >= 0
+    ):
+        return refuse("--min-interval-s must be a finite number >= 0")
     model = args.model or (PABRIK_MODEL if args.llm == "pabrik" else DEFAULT_MODEL)
     deadline_seconds = None if args.deadline_minutes is None else args.deadline_minutes * 60
     answers = None
@@ -935,6 +957,9 @@ def main(argv: list[str] | None = None) -> int:
             structured_output=args.structured_output or "json_schema",
             thinking_param=args.thinking_param or "both",
             deadline_seconds=deadline_seconds,
+            min_interval_s=(
+                PABRIK_MIN_INTERVAL_S if args.min_interval_s is None else args.min_interval_s
+            ),
         )
     elif args.live:
         from traceq.ai.cloud import CloudLLM
