@@ -36,6 +36,7 @@ from __future__ import annotations
 import contextlib
 import email.utils
 import json
+import math
 import re
 import time
 from collections import Counter
@@ -48,6 +49,7 @@ from jsonschema.validators import validator_for
 from traceq.ai.pabrik_settings import (
     API_KEY_ENV,
     PABRIK_BASE_URL,
+    PABRIK_MIN_INTERVAL_S,
     PABRIK_MODEL,
     THINKING_PARAMS,
     StructuredOutput,
@@ -59,6 +61,7 @@ __all__ = [
     "API_KEY_ENV",
     "FORMAT_RETRIES",
     "PABRIK_BASE_URL",
+    "PABRIK_MIN_INTERVAL_S",
     "PABRIK_MODEL",
     "PabrikLLM",
 ]
@@ -102,7 +105,7 @@ class PabrikLLM:
         deadline_seconds: float | None = None,
         transport: httpx.BaseTransport | None = None,
         timeout_s: float = 300.0,
-        min_interval_s: float = 6.5,
+        min_interval_s: float = PABRIK_MIN_INTERVAL_S,
         transport_retries: int = 4,
         backoff_s: float = 10.0,
         max_backoff_s: float = 60.0,
@@ -115,6 +118,8 @@ class PabrikLLM:
         ``timeout_s``: per phase of a request (httpx), so a request may take longer in all."""
         if not api_key:
             raise ValueError(f"Mode Pabrik needs the endpoint's key in {API_KEY_ENV}")
+        if not (math.isfinite(min_interval_s) and min_interval_s >= 0):
+            raise ValueError("min_interval_s must be a finite number >= 0")
         self._model = model
         self._key = api_key
         self.base_url = base_url
@@ -196,6 +201,7 @@ class PabrikLLM:
                 "chat_template_kwargs": self._template_kwargs,
             },
             "deadline_seconds": self.deadline_seconds,
+            "min_interval_s": self.min_interval_s,
             "served_models": dict(self._served),
             "stripped": dict(self._stripped),
             "reasoning_returned": self._reasoning,
