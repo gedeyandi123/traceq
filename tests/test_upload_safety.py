@@ -163,11 +163,13 @@ def _base_settings(tmp_path: Path, **overrides: Any) -> UploadSettings:
         ("rate_limit_requests", 0),
         ("rate_limit_requests", -2),
         ("rate_limit_requests", False),
+        ("rate_limit_requests", 10_001),
         ("max_reserved_usd_per_user", -0.01),
         ("max_reserved_usd_per_user", float("nan")),
         ("max_reserved_usd_per_user", float("inf")),
         ("rate_limit_window_seconds", 0.0),
         ("rate_limit_window_seconds", -1.0),
+        ("rate_limit_window_seconds", 86_400.1),
         ("rate_limit_window_seconds", float("nan")),
         ("rate_limit_window_seconds", float("inf")),
     ],
@@ -179,13 +181,21 @@ def test_upload_settings_refuses_invalid_cap_or_rate_limit(
         _base_settings(tmp_path, **{field: bad})
 
 
+def test_upload_settings_accepts_rate_limit_upper_bounds(tmp_path: Path) -> None:
+    s = _base_settings(tmp_path, rate_limit_requests=10_000, rate_limit_window_seconds=86_400.0)
+    assert s.rate_limit_requests == 10_000
+    assert s.rate_limit_window_seconds == 86_400.0
+
+
 @pytest.mark.parametrize(
     "flag",
     [
         "--upload-max-open-jobs-per-user=0",
         "--upload-max-reserved-usd-per-user=-1",
         "--upload-rate-limit-requests=0",
+        "--upload-rate-limit-requests=10001",
         "--upload-rate-limit-window-seconds=0",
+        "--upload-rate-limit-window-seconds=86401",
     ],
 )
 def test_serve_refuses_invalid_upload_limit_flags(
@@ -205,32 +215,3 @@ def test_serve_refuses_invalid_upload_limit_flags(
     )
     assert rc == 2
     assert "traceq serve:" in capsys.readouterr().err
-
-
-def test_rate_limiter_sliding_window_does_not_extend_lockout_and_sweeps() -> None:
-    from traceq.uploads.api import _RateLimiter
-
-    now = [100.0]
-    limiter = _RateLimiter(2, 10.0, clock=lambda: now[0], max_buckets=3)
-    alice = ("alice", "https://issuer")
-    bob = ("bob", "https://issuer")
-
-    assert limiter.check(alice) is None
-    now[0] = 102.0
-    assert limiter.check(alice) is None
-    # Rejected at t=103 -> Retry-After = ceil(100 + 10 - 103) = 7; must not extend lockout
-    now[0] = 103.0
-    assert limiter.check(alice) == 7
-    now[0] = 109.0
-    assert limiter.check(alice) == 1
-    assert limiter.check(bob) is None  # other user unaffected
-
-    # Once t=100 expires (t=110.1), alice can send again (the rejected retries were not recorded)
-    now[0] = 110.1
-    assert limiter.check(alice) is None
-
-    # Capacity eviction & sweep bound the bucket map
-    for i in range(5):
-        now[0] += 0.1
-        assert limiter.check((f"u{i}", "https://issuer")) is None
-    assert len(limiter._buckets) <= 3  # pyright: ignore[reportPrivateUsage]

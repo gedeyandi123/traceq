@@ -35,6 +35,7 @@ from traceq.identity import Principal
 from traceq.runs.run import INGEST_DIR, PIPELINE_VERSION
 from traceq.traceability.pipeline import segment_request
 from traceq.uploads import checks, store
+from traceq.uploads.rate_limit import PostgresRateLimiter, enforce_rate_limit
 from traceq.uploads.runner import (
     UploadSettings,
     has_draft_recording,
@@ -310,7 +311,7 @@ def create_vault_router(
     principal: Callable[..., Any],
     settings: UploadSettings | None,
     *,
-    rate_limiter: Any | None,
+    rate_limiter: PostgresRateLimiter | None,
     view_job: Callable[[store.Job], UploadJobView],
 ) -> APIRouter:
     router = APIRouter()
@@ -374,6 +375,9 @@ def create_vault_router(
     ) -> VaultDocumentView:
         """Uploads a PDF or XLSX reference document into the Equipment's Reference Vault."""
         conf = scoped(who, equipment, require_decider=True)
+        await run_in_threadpool(
+            enforce_rate_limit, rate_limiter, issuer=who.issuer, subject=who.subject
+        )
         if doc_type not in VAULT_DOC_TYPES:
             raise HTTPException(422, f"unsupported doc_type {doc_type!r}")
         raw_ct = request.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -388,14 +392,6 @@ def create_vault_router(
         }
         if raw_ct not in allowed_cts:
             raise HTTPException(415, "send a PDF or XLSX file as the request body")
-        if rate_limiter is not None:
-            retry_after = rate_limiter.check((who.subject, who.issuer))
-            if retry_after is not None:
-                raise HTTPException(
-                    429,
-                    "too many upload requests; try again later",
-                    headers={"Retry-After": str(retry_after)},
-                )
 
         max_stream = max(conf.max_pdf_bytes, conf.max_xlsx_bytes)
         declared = request.headers.get("content-length")
@@ -595,6 +591,7 @@ def create_vault_router(
     ) -> UploadJobView:
         """Queues a unified Vault Analysis job over the Equipment's Reference Vault."""
         conf = scoped(who, equipment, require_decider=True)
+        enforce_rate_limit(rate_limiter, issuer=who.issuer, subject=who.subject)
         actor = Actor(subject=who.subject, issuer=who.issuer, name=who.name)
         ceiling = store.usd(conf.budget_usd)
         try:

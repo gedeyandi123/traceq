@@ -60,6 +60,8 @@ DEFAULT_MAX_OPEN_JOBS_PER_USER = 2
 DEFAULT_MAX_RESERVED_USD_PER_USER = 0.25
 DEFAULT_RATE_LIMIT_REQUESTS = 10
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60.0
+MAX_RATE_LIMIT_REQUESTS = 10_000
+MAX_RATE_LIMIT_WINDOW_SECONDS = 86_400.0
 
 
 def _money(name: str, value: float, upper: float) -> None:
@@ -136,10 +138,14 @@ class UploadSettings:
                 "batch_deadline_seconds must be a finite number above 0, not"
                 f" {self.batch_deadline_seconds!r}"
             )
-        if not math.isfinite(self.rate_limit_window_seconds) or self.rate_limit_window_seconds <= 0:
+        if (
+            not math.isfinite(self.rate_limit_window_seconds)
+            or self.rate_limit_window_seconds <= 0
+            or self.rate_limit_window_seconds > MAX_RATE_LIMIT_WINDOW_SECONDS
+        ):
             raise ValueError(
-                "rate_limit_window_seconds must be a finite number above 0, not"
-                f" {self.rate_limit_window_seconds!r}"
+                "rate_limit_window_seconds must be a finite number from > 0 to"
+                f" {MAX_RATE_LIMIT_WINDOW_SECONDS:g}, not {self.rate_limit_window_seconds!r}"
             )
         for name in (
             "max_bytes",
@@ -155,6 +161,11 @@ class UploadSettings:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise ValueError(f"{name} must be a positive whole number, not {value!r}")
+        if self.rate_limit_requests > MAX_RATE_LIMIT_REQUESTS:
+            raise ValueError(
+                f"rate_limit_requests must be at most {MAX_RATE_LIMIT_REQUESTS},"
+                f" not {self.rate_limit_requests!r}"
+            )
 
     @property
     def blobs(self) -> Path:
