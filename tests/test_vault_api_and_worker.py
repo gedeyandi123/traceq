@@ -450,6 +450,42 @@ def test_vault_document_upload_guards_formats_caps_and_singleton_revisions(
     assert r_over_cap.status_code == 422
     assert "6" in r_over_cap.json()["detail"]
 
+    # force_ocr=true immediately enforces max_scan_pages=3 (before checking max_text_pages=5)
+    r_forced_over = client.post(
+        "/equipment/MX-10/vault/documents?doc_type=sat&language=en&doc_id=SAT-MX10-OVER&force_ocr=true",
+        content=born_digital_pdf("SAT-forced-over", pages=4),
+        headers={**decider, **PDF_CT},
+    )
+    assert r_forced_over.status_code == 422
+
+    # Explicit XLSX Content-Type enforces max_xlsx_bytes (1 MB) even when max_pdf_bytes is 2 MB
+    r_xlsx_over = client.post(
+        "/equipment/MX-10/vault/documents?doc_type=risk_assessment&language=id&doc_id=RA-BIG",
+        content=b"PK\x03\x04" + b"\x00" * (1 * 1024 * 1024 + 64),
+        headers={**decider, **XLSX_CT},
+    )
+    assert r_xlsx_over.status_code == 413
+
+    # Normal PDF upload checks PDF only once (no duplicate check_pdf call)
+    from traceq.uploads import checks as uploads_checks
+
+    pdf_check_calls = 0
+    orig_check_with_pixels = uploads_checks._check_pdf_with_pixels
+
+    def spy_check(*args: Any, **kwargs: Any) -> Any:
+        nonlocal pdf_check_calls
+        pdf_check_calls += 1
+        return orig_check_with_pixels(*args, **kwargs)
+
+    monkeypatch.setattr(uploads_checks, "_check_pdf_with_pixels", spy_check)
+    r_once = client.post(
+        "/equipment/MX-10/vault/documents?doc_type=datasheet&language=en&doc_id=DS-MX10",
+        content=born_digital_pdf("DS-1", pages=1),
+        headers={**decider, **PDF_CT},
+    )
+    assert r_once.status_code == 201, r_once.text
+    assert pdf_check_calls == 1
+
 
 @pytest.mark.db
 def test_vault_analyze_budget_cancel_and_multi_equipment_isolation(

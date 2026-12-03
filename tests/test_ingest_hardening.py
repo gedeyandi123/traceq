@@ -449,6 +449,59 @@ def test_detect_pdf_kind_distinguishes_born_digital_and_scan() -> None:
         detect_pdf_kind(_born_digital_pdf(), max_bytes=50)
 
 
+def test_detect_pdf_kind_allows_large_born_digital_over_100_pages_but_rejects_scan_bomb() -> None:
+    from pypdf import PdfWriter
+
+    # 120 A4-ish blank pages (>400M px total) -> classified as scan -> refused at 400M scan cap
+    scan_writer = PdfWriter()
+    for _ in range(120):
+        scan_writer.add_blank_page(width=595, height=842)
+    scan_buf = io.BytesIO()
+    scan_writer.write(scan_buf)
+    with pytest.raises(Refused, match="400,000,000"):
+        detect_pdf_kind(scan_buf.getvalue(), max_pages=120)
+
+    # Same 120-page pixel budget with embedded text (>32 non-ws chars) -> born_digital -> accepted!
+    source = (
+        "#set page(width: 595pt, height: 842pt)\n"
+        "#for i in range(119) [\n"
+        "  URS-001: Chamber temperature shall remain between 2.0 and 8.0 C. #pagebreak()\n"
+        "]\n"
+        "URS-001: Final page verification text.\n"
+    )
+    born_120 = typst.compile(source.encode("utf-8"))
+    assert detect_pdf_kind(born_120, max_pages=120) == "born_digital"
+
+
+def test_xlsx_max_uncompressed_bytes_syncs_across_check_and_read_xlsx(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from traceq.documents import xlsx as xlsx_mod
+    from traceq.documents.xlsx import xlsx_max_uncompressed_bytes
+
+    assert xlsx_max_uncompressed_bytes(10 * 1024 * 1024) == 50 * 1024 * 1024
+    assert xlsx_max_uncompressed_bytes(25 * 1024 * 1024) == 125 * 1024 * 1024
+    assert xlsx_max_uncompressed_bytes(50 * 1024 * 1024) == 250 * 1024 * 1024
+
+    data = _xlsx_bytes(sheets=1)
+    seen_caps: list[int] = []
+    orig_bounds = xlsx_mod.check_active_bounds
+
+    def spy_bounds(*args: Any, **kwargs: Any) -> None:
+        seen_caps.append(int(kwargs["max_uncompressed_bytes"]))
+        orig_bounds(*args, **kwargs)
+
+    monkeypatch.setattr(checks, "check_active_bounds", spy_bounds)
+    monkeypatch.setattr(xlsx_mod, "check_active_bounds", spy_bounds)
+
+    # Default max_bytes=25 MB -> check_xlsx scales uncompressed cap to 125 MB
+    check_xlsx(data, max_bytes=25 * 1024 * 1024)
+    path = tmp_path / "sample.xlsx"
+    path.write_bytes(data)
+    read_xlsx(path, max_uncompressed_bytes=xlsx_max_uncompressed_bytes(25 * 1024 * 1024))
+    assert seen_caps == [125 * 1024 * 1024, 125 * 1024 * 1024]
+
+
 # --- 5. Post-PR #517 Hardening (UTF-16 DTD, rels worksheet paths, ZIP entry cap) ---------
 
 

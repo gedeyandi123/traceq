@@ -8,6 +8,7 @@ import type { VaultView } from "@/api/client";
 import { Alert } from "@/components/ui/Alert";
 import { FieldInput, FieldSelect } from "@/components/ui/FormControls";
 import { Button, SectionHeading } from "@/components/ui/ui";
+import { formatMegabytes } from "@/lib/formatNumber";
 
 import {
   DOC_TYPES,
@@ -255,8 +256,8 @@ export function VaultUploadForm({ vault, onUploaded }: VaultUploadFormProps) {
         id="vault-upload-heading"
         title={t("uploadHeading")}
         note={t("uploadLimits", {
-          pdfMb: Math.round(vault.max_pdf_bytes / (1024 * 1024)),
-          xlsxMb: Math.round(vault.max_xlsx_bytes / (1024 * 1024)),
+          pdfMb: formatMegabytes(vault.max_pdf_bytes),
+          xlsxMb: formatMegabytes(vault.max_xlsx_bytes),
           textPages: vault.max_text_pages,
           scanPages: vault.max_scan_pages,
         })}

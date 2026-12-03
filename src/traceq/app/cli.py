@@ -115,7 +115,40 @@ from traceq.ai.pabrik_settings import (
     THINKING_PARAMS,
 )
 from traceq.documents import OcrUnavailable
-from traceq.uploads.runner import DEFAULT_BATCH_DEADLINE_SECONDS
+from traceq.uploads.os_limits import (
+    DEFAULT_WORKER_MAX_ADDRESS_SPACE_MB,
+    DEFAULT_WORKER_MAX_CPU_SECONDS,
+    DEFAULT_WORKER_MAX_FILE_MB,
+    DEFAULT_WORKER_MAX_MEMORY_MB,
+    DEFAULT_WORKER_MAX_OPEN_FILES,
+    DEFAULT_WORKER_MAX_PROCESSES,
+    DEFAULT_WORKER_THREADS,
+    MAX_WORKER_MAX_ADDRESS_SPACE_MB,
+    MAX_WORKER_MAX_CPU_SECONDS,
+    MAX_WORKER_MAX_FILE_MB,
+    MAX_WORKER_MAX_MEMORY_MB,
+    MAX_WORKER_MAX_OPEN_FILES,
+    MAX_WORKER_MAX_PROCESSES,
+    MAX_WORKER_THREADS,
+    WorkerResourceLimits,
+)
+from traceq.uploads.runner import (
+    DEFAULT_BATCH_DEADLINE_SECONDS,
+    DEFAULT_UPLOAD_MAX_MB,
+    DEFAULT_UPLOAD_MAX_PAGES,
+    DEFAULT_VAULT_MAX_PDF_MB,
+    DEFAULT_VAULT_MAX_RUN_PAGES,
+    DEFAULT_VAULT_MAX_SCAN_PAGES,
+    DEFAULT_VAULT_MAX_TEXT_PAGES,
+    DEFAULT_VAULT_MAX_XLSX_MB,
+    MAX_UPLOAD_MAX_MB,
+    MAX_UPLOAD_MAX_PAGES,
+    MAX_VAULT_MAX_PDF_MB,
+    MAX_VAULT_MAX_RUN_PAGES,
+    MAX_VAULT_MAX_SCAN_PAGES,
+    MAX_VAULT_MAX_TEXT_PAGES,
+    MAX_VAULT_MAX_XLSX_MB,
+)
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 
@@ -546,6 +579,99 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--upload-rate-limit-requests", type=int, default=10)
     s.add_argument("--upload-rate-limit-window-seconds", type=float, default=60.0)
     s.add_argument(
+        "--upload-max-mb",
+        type=int,
+        default=DEFAULT_UPLOAD_MAX_MB,
+        help=f"maximum Protocol Draft PDF size in MiB (1-{MAX_UPLOAD_MAX_MB})",
+    )
+    s.add_argument(
+        "--upload-max-pages",
+        type=int,
+        default=DEFAULT_UPLOAD_MAX_PAGES,
+        help=f"maximum Protocol Draft PDF pages (1-{MAX_UPLOAD_MAX_PAGES})",
+    )
+    s.add_argument(
+        "--upload-vault-max-pdf-mb",
+        type=int,
+        default=DEFAULT_VAULT_MAX_PDF_MB,
+        help=f"maximum Vault PDF size in MiB (1-{MAX_VAULT_MAX_PDF_MB})",
+    )
+    s.add_argument(
+        "--upload-vault-max-xlsx-mb",
+        type=int,
+        default=DEFAULT_VAULT_MAX_XLSX_MB,
+        help=f"maximum Vault XLSX size in MiB (1-{MAX_VAULT_MAX_XLSX_MB})",
+    )
+    s.add_argument(
+        "--upload-vault-max-text-pages",
+        type=int,
+        default=DEFAULT_VAULT_MAX_TEXT_PAGES,
+        help=f"maximum Vault born-digital PDF pages (1-{MAX_VAULT_MAX_TEXT_PAGES})",
+    )
+    s.add_argument(
+        "--upload-vault-max-scan-pages",
+        type=int,
+        default=DEFAULT_VAULT_MAX_SCAN_PAGES,
+        help=f"maximum Vault scanned PDF pages (1-{MAX_VAULT_MAX_SCAN_PAGES})",
+    )
+    s.add_argument(
+        "--upload-vault-max-run-pages",
+        type=int,
+        default=DEFAULT_VAULT_MAX_RUN_PAGES,
+        help=f"maximum combined active pages per Vault analysis run (1-{MAX_VAULT_MAX_RUN_PAGES})",
+    )
+    s.add_argument(
+        "--upload-worker-max-memory-mb",
+        type=int,
+        default=DEFAULT_WORKER_MAX_MEMORY_MB,
+        help=(
+            "worker Job Object memory cap in MiB on Windows; 0 disables"
+            f" (0-{MAX_WORKER_MAX_MEMORY_MB})"
+        ),
+    )
+    s.add_argument(
+        "--upload-worker-max-processes",
+        type=int,
+        default=DEFAULT_WORKER_MAX_PROCESSES,
+        help=(
+            "worker Job Object active-process cap on Windows; 0 disables"
+            f" (0-{MAX_WORKER_MAX_PROCESSES})"
+        ),
+    )
+    s.add_argument(
+        "--upload-worker-max-cpu-seconds",
+        type=int,
+        default=DEFAULT_WORKER_MAX_CPU_SECONDS,
+        help=f"worker CPU/job time cap in seconds; 0 disables (0-{MAX_WORKER_MAX_CPU_SECONDS})",
+    )
+    s.add_argument(
+        "--upload-worker-max-file-mb",
+        type=int,
+        default=DEFAULT_WORKER_MAX_FILE_MB,
+        help=f"worker POSIX RLIMIT_FSIZE cap in MiB; 0 disables (0-{MAX_WORKER_MAX_FILE_MB})",
+    )
+    s.add_argument(
+        "--upload-worker-max-open-files",
+        type=int,
+        default=DEFAULT_WORKER_MAX_OPEN_FILES,
+        help=f"worker POSIX RLIMIT_NOFILE cap; 0 disables (0-{MAX_WORKER_MAX_OPEN_FILES})",
+    )
+    s.add_argument(
+        "--upload-worker-max-address-space-mb",
+        type=int,
+        default=DEFAULT_WORKER_MAX_ADDRESS_SPACE_MB,
+        help=(
+            "worker POSIX RLIMIT_AS cap in MiB (opt-in; 0 disables,"
+            f" 0-{MAX_WORKER_MAX_ADDRESS_SPACE_MB})"
+        ),
+    )
+    s.add_argument(
+        "--upload-worker-threads",
+        type=int,
+        default=DEFAULT_WORKER_THREADS,
+        help=f"worker BLAS/OpenMP/Torch thread cap; 0 inherits (0-{MAX_WORKER_THREADS})",
+    )
+    s.add_argument(
         "--review-package",
         type=Path,
         help="released Review Package directory for opening its Protocol Draft PDF",
@@ -649,6 +775,49 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
+        for flag, val, lo, hi in (
+            ("--upload-max-mb", args.upload_max_mb, 1, MAX_UPLOAD_MAX_MB),
+            ("--upload-max-pages", args.upload_max_pages, 1, MAX_UPLOAD_MAX_PAGES),
+            ("--upload-vault-max-pdf-mb", args.upload_vault_max_pdf_mb, 1, MAX_VAULT_MAX_PDF_MB),
+            ("--upload-vault-max-xlsx-mb", args.upload_vault_max_xlsx_mb, 1, MAX_VAULT_MAX_XLSX_MB),
+            (
+                "--upload-vault-max-text-pages",
+                args.upload_vault_max_text_pages,
+                1,
+                MAX_VAULT_MAX_TEXT_PAGES,
+            ),
+            (
+                "--upload-vault-max-scan-pages",
+                args.upload_vault_max_scan_pages,
+                1,
+                MAX_VAULT_MAX_SCAN_PAGES,
+            ),
+            (
+                "--upload-vault-max-run-pages",
+                args.upload_vault_max_run_pages,
+                1,
+                MAX_VAULT_MAX_RUN_PAGES,
+            ),
+        ):
+            if not (lo <= val <= hi):
+                print(
+                    f"traceq serve: {flag} must be a whole number from {lo} to {hi}",
+                    file=sys.stderr,
+                )
+                return 2
+        try:
+            worker_limits = WorkerResourceLimits(
+                max_memory_mb=args.upload_worker_max_memory_mb,
+                max_processes=args.upload_worker_max_processes,
+                max_cpu_seconds=args.upload_worker_max_cpu_seconds,
+                max_file_mb=args.upload_worker_max_file_mb,
+                max_open_files=args.upload_worker_max_open_files,
+                max_address_space_mb=args.upload_worker_max_address_space_mb,
+                threads=args.upload_worker_threads,
+            )
+        except ValueError as e:
+            print(f"traceq serve: {e}", file=sys.stderr)
+            return 2
         import uvicorn
 
         from traceq.app.api import create_app
@@ -686,10 +855,18 @@ def main(argv: list[str] | None = None) -> int:
                     model=args.model,
                     budget_usd=args.upload_budget_usd,
                     live=_cloud if args.upload_budget_usd > 0 else None,
+                    max_bytes=args.upload_max_mb * 1024 * 1024,
+                    max_pages=args.upload_max_pages,
+                    max_pdf_bytes=args.upload_vault_max_pdf_mb * 1024 * 1024,
+                    max_xlsx_bytes=args.upload_vault_max_xlsx_mb * 1024 * 1024,
+                    max_text_pages=args.upload_vault_max_text_pages,
+                    max_scan_pages=args.upload_vault_max_scan_pages,
+                    max_run_pages=args.upload_vault_max_run_pages,
                     max_open_jobs_per_user=args.upload_max_open_jobs_per_user,
                     max_reserved_usd_per_user=args.upload_max_reserved_usd_per_user,
                     rate_limit_requests=args.upload_rate_limit_requests,
                     rate_limit_window_seconds=args.upload_rate_limit_window_seconds,
+                    worker_limits=worker_limits,
                 )
             app = create_app(
                 args.runs,

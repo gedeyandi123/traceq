@@ -11,6 +11,7 @@ import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
 import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
 import { Button, DataTable, buttonClasses, EmptyState } from "@/components/ui/ui";
 import { DEFAULT_POLL_DEADLINE_MS, useJobPolling } from "@/hooks/useJobPolling";
+import { formatMegabytes } from "@/lib/formatNumber";
 
 const TONES: Record<UploadJobView["status"], string> = {
   queued: "border-info-edge bg-info-soft text-info",
@@ -44,10 +45,6 @@ function problemOf(status: number, detail?: string): Problem {
   if (status === 429) return "tooManyRequests";
   if (status === 415 || status === 422) return "notPdf";
   return "failed";
-}
-
-function megabytes(bytes: number): string {
-  return String(Math.round(bytes / (1024 * 1024)));
 }
 
 function JobStatusIcon({ status }: { status: UploadJobView["status"] }) {
@@ -231,7 +228,7 @@ export function DraftUploadView({
           />
           <p className="m-0 text-[11px] text-ink-muted">
             {t("limits", {
-              mb: megabytes(initial.max_bytes),
+              mb: formatMegabytes(initial.max_bytes),
               pages: initial.max_pages,
             })}
           </p>

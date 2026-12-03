@@ -90,6 +90,41 @@ def test_pages_that_render_to_too_many_pixels_together_are_refused() -> None:
         check_pdf(data, max_render_pixels=20_000_000)
 
 
+def test_fractional_and_sub_1mb_too_large_messages_never_truncate_to_zero() -> None:
+    from traceq.documents.xlsx import format_mb
+
+    assert format_mb(10 * 1024 * 1024) == "10"
+    assert format_mb(25 * 1024 * 1024) == "25"
+    assert format_mb(int(1.5 * 1024 * 1024)) == "1.5"
+    assert format_mb(512 * 1024) == "0.5"
+    assert format_mb(100) == "<0.01"
+
+    with pytest.raises(TooLarge, match="0\\.5 MB"):
+        check_pdf(b"%PDF-1.4" + b"0" * (512 * 1024), max_bytes=512 * 1024)
+    with pytest.raises(TooLarge, match="<0\\.01 MB"):
+        check_pdf(pdf(1), max_bytes=100)
+
+
+def test_born_digital_max_render_pixels_scales_above_100_pages_up_to_1_2b() -> None:
+    from traceq.uploads.checks import scaled_render_pixels
+
+    assert scaled_render_pixels(40) == 400_000_000
+    assert scaled_render_pixels(200) == 800_000_000
+    assert scaled_render_pixels(1000) == 1_200_000_000
+    assert scaled_render_pixels(1000, scan=True) == 400_000_000
+
+    # 120 pages at ~595x842 pt (~3.86M px/page -> ~463M px > 400M default, < 480M scaled)
+    writer = PdfWriter()
+    for _ in range(120):
+        writer.add_blank_page(width=595, height=842)
+    buf = io.BytesIO()
+    writer.write(buf)
+    big_pdf = buf.getvalue()
+    assert check_pdf(big_pdf, max_pages=120).pages == 120
+    with pytest.raises(Refused, match="400,000,000"):
+        check_pdf(big_pdf, max_pages=120, max_render_pixels=400_000_000)
+
+
 def test_bytes_are_stored_under_their_hash_and_never_twice(tmp_path: Path) -> None:
     data = pdf(1)
     sha = sha256_of(data)

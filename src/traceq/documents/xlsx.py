@@ -28,10 +28,32 @@ ENGINE = "openpyxl"
 DEFAULT_MAX_ROWS = 5000
 DEFAULT_MAX_COLS = 100
 DEFAULT_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+MAX_SCALED_UNCOMPRESSED_BYTES = 250 * 1024 * 1024
 DEFAULT_MAX_ZIP_RATIO = 100.0
 _STREAM_CHUNK_BYTES = 64 * 1024
 
 _CELL_REF_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
+
+
+def format_mb(size_bytes: int) -> str:
+    """Formats a byte limit in MiB without ``0 MB`` truncation for sub-1 MB caps."""
+    if size_bytes <= 0:
+        return "0"
+    mib = 1024 * 1024
+    if size_bytes % mib == 0:
+        return str(size_bytes // mib)
+    mb = size_bytes / mib
+    if mb < 0.01:
+        return "<0.01"
+    return f"{mb:.2f}".rstrip("0").rstrip(".")
+
+
+def xlsx_max_uncompressed_bytes(max_xlsx_bytes: int) -> int:
+    """Scaled uncompressed XML budget matching ``max_xlsx_bytes`` (min 50 MB, max 250 MB)."""
+    return max(
+        DEFAULT_MAX_UNCOMPRESSED_BYTES,
+        min(max_xlsx_bytes * 5, MAX_SCALED_UNCOMPRESSED_BYTES),
+    )
 
 
 def read_bounded_zip_entry(
@@ -55,10 +77,10 @@ def read_bounded_zip_entry(
                 break
             entry_bytes += len(chunk)
             if entry_bytes > remaining_budget_bytes:
+                mb_label = format_mb(max_uncompressed_bytes)
                 raise ValueError(
-                    f"the spreadsheet expands to more than "
-                    f"{max_uncompressed_bytes // (1024 * 1024)} MB uncompressed; "
-                    f"the safety cap is {max_uncompressed_bytes // (1024 * 1024)} MB"
+                    f"the spreadsheet expands to more than {mb_label} MB uncompressed; "
+                    f"the safety cap is {mb_label} MB"
                 )
             if compressed_archive_bytes is not None and compressed_archive_bytes > 0:
                 total_so_far = already_decompressed_bytes + entry_bytes
@@ -274,8 +296,14 @@ def read_xlsx(
     *,
     max_rows: int = DEFAULT_MAX_ROWS,
     max_cols: int = DEFAULT_MAX_COLS,
+    max_uncompressed_bytes: int = DEFAULT_MAX_UNCOMPRESSED_BYTES,
 ) -> tuple[Page, ...]:
-    check_active_bounds(path, max_rows=max_rows, max_cols=max_cols)
+    check_active_bounds(
+        path,
+        max_rows=max_rows,
+        max_cols=max_cols,
+        max_uncompressed_bytes=max_uncompressed_bytes,
+    )
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
         pages: list[Page] = []
