@@ -143,6 +143,13 @@ def test_audit_keyset_pagination_newest_first(
     assert p10["old_value"] == {"class": "covered"}
     assert p10["new_value"] == {"class": "gap"}
     assert p10["reason"] == "nilai di luar batas spesifikasi"
+    assert isinstance(p10["chain_seq"], int) and p10["chain_seq"] >= 1
+    assert len(p10["prev_hash"]) == 64
+    assert len(p10["entry_hash"]) == 64
+    assert p10["hash_scheme_version"] == 1
+    assert body1["chain_head"]["chain_seq"] >= p10["chain_seq"]
+    assert body1["chain_head"]["entry_id"] is not None
+    assert len(body1["chain_head"]["entry_hash"]) == 64
 
 
 @pytest.mark.db
@@ -219,4 +226,86 @@ def test_audit_filters_and_like_escaping(
         headers=reader,
     )
     assert future_only.status_code == 200
-    assert future_only.json() == {"items": [], "has_more": False, "next_before_id": None}
+    future_body = future_only.json()
+    assert future_body["items"] == []
+    assert future_body["has_more"] is False
+    assert future_body["next_before_id"] is None
+    assert future_body["chain_head"]["chain_seq"] == 4
+
+
+@pytest.mark.db
+def test_audit_integrity_endpoint_reports_valid_broken_and_empty_chain(
+    client: TestClient, reader: dict[str, str], fresh_database: Databases
+) -> None:
+    empty_res = client.get("/audit/integrity", headers=reader)
+    assert empty_res.status_code == 200, empty_res.text
+    assert empty_res.json() == {
+        "in_db_chain_valid": True,
+        "checked_rows": 0,
+        "head_chain_seq": 0,
+        "head_entry_hash": "0" * 64,
+        "first_broken_seq": None,
+        "off_db_anchor_checked": False,
+    }
+
+
+@pytest.mark.db
+def test_audit_integrity_endpoint_detects_tampering_and_coalesces_cache(
+    runs: Path, demo_issuer: DemoIssuer, reader: dict[str, str], fresh_database: Databases
+) -> None:
+    from sqlalchemy import text
+
+    from traceq.audit.api import create_router as audit_router
+    from traceq.identity import IdentitySettings, Verifier, authenticate
+
+    ids = _seed_entries(fresh_database)
+    assert len(ids) == 4
+
+    # No-cache router for deterministic valid/tampered verification.
+    from fastapi import Depends, FastAPI
+
+    verifier = Verifier(IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience))
+    principal = authenticate(verifier)
+    no_cache_app = FastAPI()
+    no_cache_app.include_router(
+        audit_router(engine(fresh_database.app), integrity_cache_ttl_seconds=0.0),
+        dependencies=[Depends(principal)],
+    )
+    no_cache_client = TestClient(no_cache_app)
+
+    valid_res = no_cache_client.get("/audit/integrity", headers=reader)
+    assert valid_res.status_code == 200, valid_res.text
+    valid_body = valid_res.json()
+    assert valid_body["in_db_chain_valid"] is True
+    assert valid_body["checked_rows"] == 4
+    assert valid_body["head_chain_seq"] == 4
+    assert valid_body["first_broken_seq"] is None
+    assert valid_body["off_db_anchor_checked"] is False
+
+    # Short-TTL cached router returns cached result within 10s.
+    cached_app = FastAPI()
+    cached_app.include_router(
+        audit_router(engine(fresh_database.app), integrity_cache_ttl_seconds=10.0),
+        dependencies=[Depends(principal)],
+    )
+    cached_client = TestClient(cached_app)
+    first_cached = cached_client.get("/audit/integrity", headers=reader)
+    assert first_cached.status_code == 200
+    assert first_cached.json()["checked_rows"] == 4
+
+    # Tamper row 2 as owner (bypassing app role): uncached sees break, cached sees prior value.
+    with engine(fresh_database.owner).begin() as c:
+        c.execute(text("ALTER TABLE public.audit_trail DISABLE TRIGGER audit_trail_append_only"))
+        c.execute(text("UPDATE public.audit_trail SET reason = 'tampered' WHERE chain_seq = 2"))
+        c.execute(text("ALTER TABLE public.audit_trail ENABLE TRIGGER audit_trail_append_only"))
+
+    second_cached = cached_client.get("/audit/integrity", headers=reader)
+    assert second_cached.status_code == 200
+    assert second_cached.json()["in_db_chain_valid"] is True
+
+    broken_res = no_cache_client.get("/audit/integrity", headers=reader)
+    assert broken_res.status_code == 200, broken_res.text
+    broken_body = broken_res.json()
+    assert broken_body["in_db_chain_valid"] is False
+    assert broken_body["first_broken_seq"] == 2
+    assert broken_body["off_db_anchor_checked"] is False

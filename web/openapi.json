@@ -3287,6 +3287,225 @@
           }
         }
       }
+    },
+    "/audit/integrity": {
+      "get": {
+        "summary": "Verify Audit Integrity",
+        "description": "Verify the in-DB audit_trail hash chain inside REPEATABLE READ READ ONLY.",
+        "operationId": "verifyAuditIntegrity",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditIntegrityView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/audit/access-reviews/preview": {
+      "post": {
+        "summary": "Preview Access Review Route",
+        "description": "Preview a Periodic User-Access Review over [from_at, to_at].",
+        "operationId": "previewAccessReview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessReviewPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewPreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/audit/access-reviews": {
+      "post": {
+        "summary": "Issue Access Review Route",
+        "description": "Sign and export an immutable Periodic User-Access Review PDF snapshot.",
+        "operationId": "issueAccessReview",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueAccessReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewExportView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Access Reviews Route",
+        "description": "List immutable Access Review exports, newest first.",
+        "operationId": "listAccessReviews",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "before_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/audit/access-reviews/{export_id}/pdf": {
+      "get": {
+        "summary": "Download Access Review Pdf Route",
+        "description": "Re-render and download a stored Access Review PDF (zero DB writes).",
+        "operationId": "downloadAccessReviewPdf",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3323,6 +3542,645 @@
             "tolerance": "#/components/schemas/ToleranceBand"
           }
         }
+      },
+      "AccessReviewCounts": {
+        "properties": {
+          "human_principals": {
+            "type": "integer",
+            "title": "Human Principals"
+          },
+          "system_actors": {
+            "type": "integer",
+            "title": "System Actors"
+          },
+          "simultaneous_sod_conflicts": {
+            "type": "integer",
+            "title": "Simultaneous Sod Conflicts"
+          },
+          "role_change_sod_conflicts": {
+            "type": "integer",
+            "title": "Role Change Sod Conflicts"
+          },
+          "dormant_principals": {
+            "type": "integer",
+            "title": "Dormant Principals"
+          },
+          "disabled_with_activity": {
+            "type": "integer",
+            "title": "Disabled With Activity"
+          },
+          "role_mismatches": {
+            "type": "integer",
+            "title": "Role Mismatches"
+          },
+          "unmatched_in_roster": {
+            "type": "integer",
+            "title": "Unmatched In Roster"
+          },
+          "total_audit_actions": {
+            "type": "integer",
+            "title": "Total Audit Actions"
+          },
+          "total_signatures_oidc": {
+            "type": "integer",
+            "title": "Total Signatures Oidc"
+          },
+          "total_signatures_demo": {
+            "type": "integer",
+            "title": "Total Signatures Demo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "human_principals",
+          "system_actors",
+          "simultaneous_sod_conflicts",
+          "role_change_sod_conflicts",
+          "dormant_principals",
+          "disabled_with_activity",
+          "role_mismatches",
+          "unmatched_in_roster",
+          "total_audit_actions",
+          "total_signatures_oidc",
+          "total_signatures_demo"
+        ],
+        "title": "AccessReviewCounts",
+        "description": "Summary counts across the reviewed period."
+      },
+      "AccessReviewExportView": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "issuer": {
+            "type": "string",
+            "title": "Issuer"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "from_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "From At"
+          },
+          "to_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To At"
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Note"
+          },
+          "approval_note": {
+            "type": "string",
+            "title": "Approval Note"
+          },
+          "reconciliation_posture": {
+            "type": "string",
+            "title": "Reconciliation Posture"
+          },
+          "roster": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewRosterSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AccessReviewCounts"
+          },
+          "snapshot_hash": {
+            "type": "string",
+            "title": "Snapshot Hash"
+          },
+          "pdf_sha256": {
+            "type": "string",
+            "title": "Pdf Sha256"
+          },
+          "template_version": {
+            "type": "string",
+            "title": "Template Version"
+          },
+          "typst_version": {
+            "type": "string",
+            "title": "Typst Version"
+          },
+          "electronic_signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ElectronicSignatureView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "subject",
+          "issuer",
+          "name",
+          "from_at",
+          "to_at",
+          "review_note",
+          "approval_note",
+          "reconciliation_posture",
+          "roster",
+          "counts",
+          "snapshot_hash",
+          "pdf_sha256",
+          "template_version",
+          "typst_version"
+        ],
+        "title": "AccessReviewExportView"
+      },
+      "AccessReviewListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewExportView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          },
+          "next_before_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "has_more",
+          "next_before_id"
+        ],
+        "title": "AccessReviewListResponse"
+      },
+      "AccessReviewPreviewRequest": {
+        "properties": {
+          "from_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "From At"
+          },
+          "to_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To At"
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Note"
+          },
+          "idp_roster": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdpRoster"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_at",
+          "to_at"
+        ],
+        "title": "AccessReviewPreviewRequest"
+      },
+      "AccessReviewPreviewResponse": {
+        "properties": {
+          "from_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "From At"
+          },
+          "to_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To At"
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Note"
+          },
+          "reconciliation_posture": {
+            "type": "string",
+            "title": "Reconciliation Posture"
+          },
+          "roster": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewRosterSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AccessReviewCounts"
+          },
+          "principals": {
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewPrincipalEntry"
+            },
+            "type": "array",
+            "title": "Principals"
+          },
+          "sod_findings": {
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewSodFinding"
+            },
+            "type": "array",
+            "title": "Sod Findings"
+          },
+          "system_actors": {
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewSystemActorEntry"
+            },
+            "type": "array",
+            "title": "System Actors"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_at",
+          "to_at",
+          "review_note",
+          "reconciliation_posture",
+          "roster",
+          "counts",
+          "principals",
+          "sod_findings",
+          "system_actors",
+          "content_hash"
+        ],
+        "title": "AccessReviewPreviewResponse"
+      },
+      "AccessReviewPrincipalEntry": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "issuer": {
+            "type": "string",
+            "title": "Issuer"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "observed_roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observed Roles",
+            "default": []
+          },
+          "idp_roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idp Roles"
+          },
+          "idp_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idp Enabled"
+          },
+          "in_idp_roster": {
+            "type": "boolean",
+            "title": "In Idp Roster",
+            "default": false
+          },
+          "audit_actions": {
+            "type": "integer",
+            "title": "Audit Actions"
+          },
+          "signatures_oidc": {
+            "type": "integer",
+            "title": "Signatures Oidc"
+          },
+          "signatures_demo": {
+            "type": "integer",
+            "title": "Signatures Demo"
+          },
+          "first_seen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Seen"
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          },
+          "dormant": {
+            "type": "boolean",
+            "title": "Dormant",
+            "default": false
+          },
+          "disabled_with_activity": {
+            "type": "boolean",
+            "title": "Disabled With Activity",
+            "default": false
+          },
+          "role_mismatch": {
+            "type": "boolean",
+            "title": "Role Mismatch",
+            "default": false
+          },
+          "unmatched_in_roster": {
+            "type": "boolean",
+            "title": "Unmatched In Roster",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subject",
+          "issuer",
+          "display_name",
+          "audit_actions",
+          "signatures_oidc",
+          "signatures_demo"
+        ],
+        "title": "AccessReviewPrincipalEntry",
+        "description": "Observed TraceQ roles, activity counts, and IdP reconciliation flags for one human actor."
+      },
+      "AccessReviewRosterSummary": {
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "title": "Issuer"
+          },
+          "exported_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Exported At"
+          },
+          "roster_sha256": {
+            "type": "string",
+            "title": "Roster Sha256"
+          },
+          "user_count": {
+            "type": "integer",
+            "title": "User Count"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "issuer",
+          "exported_at",
+          "roster_sha256",
+          "user_count",
+          "stale"
+        ],
+        "title": "AccessReviewRosterSummary",
+        "description": "Metadata and staleness posture for an attached provider-agnostic IdP roster JSON."
+      },
+      "AccessReviewSodFinding": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "issuer": {
+            "type": "string",
+            "title": "Issuer"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "conflict_kind": {
+            "type": "string",
+            "enum": [
+              "simultaneous",
+              "in_period_role_change"
+            ],
+            "title": "Conflict Kind"
+          },
+          "role_a": {
+            "type": "string",
+            "title": "Role A"
+          },
+          "role_b": {
+            "type": "string",
+            "title": "Role B"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "jwt_observation",
+              "idp_roster",
+              "jwt_and_idp_roster"
+            ],
+            "title": "Source"
+          },
+          "first_detected_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Detected At"
+          },
+          "last_detected_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Detected At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subject",
+          "issuer",
+          "display_name",
+          "conflict_kind",
+          "role_a",
+          "role_b",
+          "source"
+        ],
+        "title": "AccessReviewSodFinding",
+        "description": "One Separation-of-Duties conflict finding for a human principal."
+      },
+      "AccessReviewSystemActorEntry": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "issuer": {
+            "type": "string",
+            "title": "Issuer"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "audit_actions": {
+            "type": "integer",
+            "title": "Audit Actions"
+          },
+          "first_seen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Seen"
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subject",
+          "issuer",
+          "display_name",
+          "audit_actions"
+        ],
+        "title": "AccessReviewSystemActorEntry",
+        "description": "Activity summary for a non-human system or CLI actor."
       },
       "AiFinding": {
         "properties": {
@@ -3736,6 +4594,55 @@
         ],
         "title": "AuditActorView"
       },
+      "AuditChainHeadView": {
+        "properties": {
+          "chain_seq": {
+            "type": "integer",
+            "title": "Chain Seq"
+          },
+          "entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Id"
+          },
+          "entry_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry At"
+          },
+          "entry_hash": {
+            "type": "string",
+            "title": "Entry Hash"
+          },
+          "hash_scheme_version": {
+            "type": "integer",
+            "title": "Hash Scheme Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chain_seq",
+          "entry_id",
+          "entry_at",
+          "entry_hash",
+          "hash_scheme_version"
+        ],
+        "title": "AuditChainHeadView"
+      },
       "AuditEntryView": {
         "properties": {
           "id": {
@@ -3778,6 +4685,22 @@
               }
             ],
             "title": "Reason"
+          },
+          "chain_seq": {
+            "type": "integer",
+            "title": "Chain Seq"
+          },
+          "prev_hash": {
+            "type": "string",
+            "title": "Prev Hash"
+          },
+          "entry_hash": {
+            "type": "string",
+            "title": "Entry Hash"
+          },
+          "hash_scheme_version": {
+            "type": "integer",
+            "title": "Hash Scheme Version"
           }
         },
         "additionalProperties": false,
@@ -3791,9 +4714,59 @@
           "record_id",
           "old_value",
           "new_value",
-          "reason"
+          "reason",
+          "chain_seq",
+          "prev_hash",
+          "entry_hash",
+          "hash_scheme_version"
         ],
         "title": "AuditEntryView"
+      },
+      "AuditIntegrityView": {
+        "properties": {
+          "in_db_chain_valid": {
+            "type": "boolean",
+            "title": "In Db Chain Valid"
+          },
+          "checked_rows": {
+            "type": "integer",
+            "title": "Checked Rows"
+          },
+          "head_chain_seq": {
+            "type": "integer",
+            "title": "Head Chain Seq"
+          },
+          "head_entry_hash": {
+            "type": "string",
+            "title": "Head Entry Hash"
+          },
+          "first_broken_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Broken Seq"
+          },
+          "off_db_anchor_checked": {
+            "type": "boolean",
+            "title": "Off Db Anchor Checked",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "in_db_chain_valid",
+          "checked_rows",
+          "head_chain_seq",
+          "head_entry_hash",
+          "first_broken_seq"
+        ],
+        "title": "AuditIntegrityView"
       },
       "AuditTrailPage": {
         "properties": {
@@ -3818,6 +4791,9 @@
               }
             ],
             "title": "Next Before Id"
+          },
+          "chain_head": {
+            "$ref": "#/components/schemas/AuditChainHeadView"
           }
         },
         "additionalProperties": false,
@@ -3825,7 +4801,8 @@
         "required": [
           "items",
           "has_more",
-          "next_before_id"
+          "next_before_id",
+          "chain_head"
         ],
         "title": "AuditTrailPage"
       },
@@ -8279,6 +9256,84 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "IdpRoster": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "issuer": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Issuer"
+          },
+          "exported_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Exported At"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/IdpRosterUser"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Users"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "issuer",
+          "exported_at",
+          "users"
+        ],
+        "title": "IdpRoster",
+        "description": "Provider-agnostic IdP roster JSON (`schema_version = 1`)."
+      },
+      "IdpRosterUser": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Subject"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "roles": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Roles"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subject",
+          "display_name",
+          "enabled",
+          "roles"
+        ],
+        "title": "IdpRosterUser",
+        "description": "One user entry in an exported IdP roster JSON."
+      },
       "ImportedRun": {
         "properties": {
           "run_id": {
@@ -8370,6 +9425,54 @@
         ],
         "title": "InvestigationRequest",
         "description": "Payload to record an immutable version of a Deviation's Investigation."
+      },
+      "IssueAccessReviewRequest": {
+        "properties": {
+          "from_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "From At"
+          },
+          "to_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To At"
+          },
+          "expected_content_hash": {
+            "type": "string",
+            "title": "Expected Content Hash"
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Note"
+          },
+          "idp_roster": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdpRoster"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_at",
+          "to_at",
+          "expected_content_hash"
+        ],
+        "title": "IssueAccessReviewRequest"
       },
       "JsonValue": {
         "anyOf": [
@@ -10504,7 +11607,8 @@
           "protocol_approval",
           "deviation_closure",
           "witness_confirmation",
-          "qualification_report"
+          "qualification_report",
+          "access_review"
         ]
       },
       "RegisterEquipmentRequest": {
@@ -11642,7 +12746,8 @@
         "enum": [
           "prepared",
           "approved",
-          "witnessed"
+          "witnessed",
+          "reviewed"
         ]
       },
       "SiteRuleCite": {

@@ -37,8 +37,9 @@ type RecordType = Literal[
     "deviation_closure",
     "witness_confirmation",
     "qualification_report",
+    "access_review",
 ]
-type SignatureMeaning = Literal["prepared", "approved", "witnessed"]
+type SignatureMeaning = Literal["prepared", "approved", "witnessed", "reviewed"]
 
 UNSIGNED_STATUS_LABEL = "a recorded status, not an Electronic Signature"
 DEMO_SIGNATURE_LABEL = (
@@ -51,7 +52,7 @@ ELECTRONIC_SIGNATURE_LABEL = (
 
 _REPLAY_CONSTRAINT = "electronic_signatures_signer_issuer_jti_key"
 
-_TABLE = Table(
+ELECTRONIC_SIGNATURES = Table(
     "electronic_signatures",
     MetaData(),
     Column("id", BigInteger, primary_key=True),
@@ -72,6 +73,7 @@ _TABLE = Table(
     Column("jti", Text),
     Column("is_demo", Boolean),
 )
+_TABLE = ELECTRONIC_SIGNATURES
 
 
 class SignatureReplayConflict(Exception):

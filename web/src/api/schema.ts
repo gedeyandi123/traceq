@@ -1206,11 +1206,343 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit/integrity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify Audit Integrity
+         * @description Verify the in-DB audit_trail hash chain inside REPEATABLE READ READ ONLY.
+         */
+        get: operations["verifyAuditIntegrity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit/access-reviews/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Access Review Route
+         * @description Preview a Periodic User-Access Review over [from_at, to_at].
+         */
+        post: operations["previewAccessReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit/access-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Access Reviews Route
+         * @description List immutable Access Review exports, newest first.
+         */
+        get: operations["listAccessReviews"];
+        put?: never;
+        /**
+         * Issue Access Review Route
+         * @description Sign and export an immutable Periodic User-Access Review PDF snapshot.
+         */
+        post: operations["issueAccessReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit/access-reviews/{export_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Access Review Pdf Route
+         * @description Re-render and download a stored Access Review PDF (zero DB writes).
+         */
+        get: operations["downloadAccessReviewPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Acceptance: components["schemas"]["Range"] | components["schemas"]["ExclusiveRange"] | components["schemas"]["ToleranceBand"] | components["schemas"]["Number"] | components["schemas"]["OneOf"] | components["schemas"]["Present"];
+        /**
+         * AccessReviewCounts
+         * @description Summary counts across the reviewed period.
+         */
+        AccessReviewCounts: {
+            /** Human Principals */
+            human_principals: number;
+            /** System Actors */
+            system_actors: number;
+            /** Simultaneous Sod Conflicts */
+            simultaneous_sod_conflicts: number;
+            /** Role Change Sod Conflicts */
+            role_change_sod_conflicts: number;
+            /** Dormant Principals */
+            dormant_principals: number;
+            /** Disabled With Activity */
+            disabled_with_activity: number;
+            /** Role Mismatches */
+            role_mismatches: number;
+            /** Unmatched In Roster */
+            unmatched_in_roster: number;
+            /** Total Audit Actions */
+            total_audit_actions: number;
+            /** Total Signatures Oidc */
+            total_signatures_oidc: number;
+            /** Total Signatures Demo */
+            total_signatures_demo: number;
+        };
+        /** AccessReviewExportView */
+        AccessReviewExportView: {
+            /** Id */
+            id: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Subject */
+            subject: string;
+            /** Issuer */
+            issuer: string;
+            /** Name */
+            name: string;
+            /**
+             * From At
+             * Format: date-time
+             */
+            from_at: string;
+            /**
+             * To At
+             * Format: date-time
+             */
+            to_at: string;
+            /** Review Note */
+            review_note: string | null;
+            /** Approval Note */
+            approval_note: string;
+            /** Reconciliation Posture */
+            reconciliation_posture: string;
+            roster: components["schemas"]["AccessReviewRosterSummary"] | null;
+            counts: components["schemas"]["AccessReviewCounts"];
+            /** Snapshot Hash */
+            snapshot_hash: string;
+            /** Pdf Sha256 */
+            pdf_sha256: string;
+            /** Template Version */
+            template_version: string;
+            /** Typst Version */
+            typst_version: string;
+            electronic_signature?: components["schemas"]["ElectronicSignatureView"] | null;
+        };
+        /** AccessReviewListResponse */
+        AccessReviewListResponse: {
+            /** Items */
+            items: components["schemas"]["AccessReviewExportView"][];
+            /** Has More */
+            has_more: boolean;
+            /** Next Before Id */
+            next_before_id: number | null;
+        };
+        /** AccessReviewPreviewRequest */
+        AccessReviewPreviewRequest: {
+            /**
+             * From At
+             * Format: date-time
+             */
+            from_at: string;
+            /**
+             * To At
+             * Format: date-time
+             */
+            to_at: string;
+            /** Review Note */
+            review_note?: string | null;
+            idp_roster?: components["schemas"]["IdpRoster"] | null;
+        };
+        /** AccessReviewPreviewResponse */
+        AccessReviewPreviewResponse: {
+            /**
+             * From At
+             * Format: date-time
+             */
+            from_at: string;
+            /**
+             * To At
+             * Format: date-time
+             */
+            to_at: string;
+            /** Review Note */
+            review_note: string | null;
+            /** Reconciliation Posture */
+            reconciliation_posture: string;
+            roster: components["schemas"]["AccessReviewRosterSummary"] | null;
+            counts: components["schemas"]["AccessReviewCounts"];
+            /** Principals */
+            principals: components["schemas"]["AccessReviewPrincipalEntry"][];
+            /** Sod Findings */
+            sod_findings: components["schemas"]["AccessReviewSodFinding"][];
+            /** System Actors */
+            system_actors: components["schemas"]["AccessReviewSystemActorEntry"][];
+            /** Content Hash */
+            content_hash: string;
+        };
+        /**
+         * AccessReviewPrincipalEntry
+         * @description Observed TraceQ roles, activity counts, and IdP reconciliation flags for one human actor.
+         */
+        AccessReviewPrincipalEntry: {
+            /** Subject */
+            subject: string;
+            /** Issuer */
+            issuer: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Observed Roles
+             * @default []
+             */
+            observed_roles: string[];
+            /** Idp Roles */
+            idp_roles?: string[] | null;
+            /** Idp Enabled */
+            idp_enabled?: boolean | null;
+            /**
+             * In Idp Roster
+             * @default false
+             */
+            in_idp_roster: boolean;
+            /** Audit Actions */
+            audit_actions: number;
+            /** Signatures Oidc */
+            signatures_oidc: number;
+            /** Signatures Demo */
+            signatures_demo: number;
+            /** First Seen */
+            first_seen?: string | null;
+            /** Last Seen */
+            last_seen?: string | null;
+            /**
+             * Dormant
+             * @default false
+             */
+            dormant: boolean;
+            /**
+             * Disabled With Activity
+             * @default false
+             */
+            disabled_with_activity: boolean;
+            /**
+             * Role Mismatch
+             * @default false
+             */
+            role_mismatch: boolean;
+            /**
+             * Unmatched In Roster
+             * @default false
+             */
+            unmatched_in_roster: boolean;
+        };
+        /**
+         * AccessReviewRosterSummary
+         * @description Metadata and staleness posture for an attached provider-agnostic IdP roster JSON.
+         */
+        AccessReviewRosterSummary: {
+            /** Issuer */
+            issuer: string;
+            /**
+             * Exported At
+             * Format: date-time
+             */
+            exported_at: string;
+            /** Roster Sha256 */
+            roster_sha256: string;
+            /** User Count */
+            user_count: number;
+            /** Stale */
+            stale: boolean;
+            /** Stale Reason */
+            stale_reason?: string | null;
+        };
+        /**
+         * AccessReviewSodFinding
+         * @description One Separation-of-Duties conflict finding for a human principal.
+         */
+        AccessReviewSodFinding: {
+            /** Subject */
+            subject: string;
+            /** Issuer */
+            issuer: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Conflict Kind
+             * @enum {string}
+             */
+            conflict_kind: "simultaneous" | "in_period_role_change";
+            /** Role A */
+            role_a: string;
+            /** Role B */
+            role_b: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "jwt_observation" | "idp_roster" | "jwt_and_idp_roster";
+            /** First Detected At */
+            first_detected_at?: string | null;
+            /** Last Detected At */
+            last_detected_at?: string | null;
+        };
+        /**
+         * AccessReviewSystemActorEntry
+         * @description Activity summary for a non-human system or CLI actor.
+         */
+        AccessReviewSystemActorEntry: {
+            /** Subject */
+            subject: string;
+            /** Issuer */
+            issuer: string;
+            /** Display Name */
+            display_name: string;
+            /** Audit Actions */
+            audit_actions: number;
+            /** First Seen */
+            first_seen?: string | null;
+            /** Last Seen */
+            last_seen?: string | null;
+        };
         /**
          * AiFinding
          * @description A Pre-review finding of the LLM, every citation verified; advisory (ADR 0002).
@@ -1365,6 +1697,19 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** AuditChainHeadView */
+        AuditChainHeadView: {
+            /** Chain Seq */
+            chain_seq: number;
+            /** Entry Id */
+            entry_id: number | null;
+            /** Entry At */
+            entry_at: string | null;
+            /** Entry Hash */
+            entry_hash: string;
+            /** Hash Scheme Version */
+            hash_scheme_version: number;
+        };
         /** AuditEntryView */
         AuditEntryView: {
             /** Id */
@@ -1385,6 +1730,32 @@ export interface components {
             new_value: components["schemas"]["JsonValue"];
             /** Reason */
             reason: string | null;
+            /** Chain Seq */
+            chain_seq: number;
+            /** Prev Hash */
+            prev_hash: string;
+            /** Entry Hash */
+            entry_hash: string;
+            /** Hash Scheme Version */
+            hash_scheme_version: number;
+        };
+        /** AuditIntegrityView */
+        AuditIntegrityView: {
+            /** In Db Chain Valid */
+            in_db_chain_valid: boolean;
+            /** Checked Rows */
+            checked_rows: number;
+            /** Head Chain Seq */
+            head_chain_seq: number;
+            /** Head Entry Hash */
+            head_entry_hash: string;
+            /** First Broken Seq */
+            first_broken_seq: number | null;
+            /**
+             * Off Db Anchor Checked
+             * @default false
+             */
+            off_db_anchor_checked: boolean;
         };
         /** AuditTrailPage */
         AuditTrailPage: {
@@ -1394,6 +1765,7 @@ export interface components {
             has_more: boolean;
             /** Next Before Id */
             next_before_id: number | null;
+            chain_head: components["schemas"]["AuditChainHeadView"];
         };
         /**
          * Author
@@ -2897,6 +3269,40 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * IdpRoster
+         * @description Provider-agnostic IdP roster JSON (`schema_version = 1`).
+         */
+        IdpRoster: {
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: 1;
+            /** Issuer */
+            issuer: string;
+            /**
+             * Exported At
+             * Format: date-time
+             */
+            exported_at: string;
+            /** Users */
+            users: components["schemas"]["IdpRosterUser"][];
+        };
+        /**
+         * IdpRosterUser
+         * @description One user entry in an exported IdP roster JSON.
+         */
+        IdpRosterUser: {
+            /** Subject */
+            subject: string;
+            /** Display Name */
+            display_name: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Roles */
+            roles: string[];
+        };
+        /**
          * ImportedRun
          * @description A run imported as Proposals.
          */
@@ -2935,6 +3341,24 @@ export interface components {
             capa?: string | null;
             /** Reason For Change */
             reason_for_change?: string | null;
+        };
+        /** IssueAccessReviewRequest */
+        IssueAccessReviewRequest: {
+            /**
+             * From At
+             * Format: date-time
+             */
+            from_at: string;
+            /**
+             * To At
+             * Format: date-time
+             */
+            to_at: string;
+            /** Expected Content Hash */
+            expected_content_hash: string;
+            /** Review Note */
+            review_note?: string | null;
+            idp_roster?: components["schemas"]["IdpRoster"] | null;
         };
         JsonValue: {
             [key: string]: unknown;
@@ -3718,7 +4142,7 @@ export interface components {
             evidence: string[];
         };
         /** @enum {string} */
-        RecordType: "protocol_submission" | "protocol_approval" | "deviation_closure" | "witness_confirmation" | "qualification_report";
+        RecordType: "protocol_submission" | "protocol_approval" | "deviation_closure" | "witness_confirmation" | "qualification_report" | "access_review";
         /** RegisterEquipmentRequest */
         RegisterEquipmentRequest: {
             /** Tag */
@@ -4081,7 +4505,7 @@ export interface components {
             stage_summary?: components["schemas"]["RunStageSummary"] | null;
         };
         /** @enum {string} */
-        SignatureMeaning: "prepared" | "approved" | "witnessed";
+        SignatureMeaning: "prepared" | "approved" | "witnessed" | "reviewed";
         /**
          * SiteRuleCite
          * @description A site rule read from the SOP, with the sentence that sets it.
@@ -6444,6 +6868,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditTrailPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verifyAuditIntegrity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditIntegrityView"];
+                };
+            };
+        };
+    };
+    previewAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessReviewPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listAccessReviews: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issueAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueAccessReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewExportView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    downloadAccessReviewPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
                 };
             };
             /** @description Validation Error */

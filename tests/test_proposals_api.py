@@ -99,6 +99,11 @@ DEMO_ROUTES = {
 }
 AUDIT_ROUTES = {
     ("get", "/audit"),
+    ("get", "/audit/integrity"),
+    ("post", "/audit/access-reviews/preview"),
+    ("post", "/audit/access-reviews"),
+    ("get", "/audit/access-reviews"),
+    ("get", "/audit/access-reviews/{export_id}/pdf"),
 }
 DATABASE_ROUTES = (
     DECISION_ROUTES

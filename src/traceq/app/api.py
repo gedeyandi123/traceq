@@ -27,16 +27,18 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import URL, make_url, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
+from traceq.access_review.api import create_router as access_review_router
 from traceq.app.demo_presets import create_demo_presets_router
 from traceq.assembly import lifecycle as assembly_lifecycle
 from traceq.assembly import written
 from traceq.assembly.api import create_router as assembly_router
+from traceq.audit import Actor, RoleObservationRecorder
 from traceq.audit.api import create_router as audit_router
 from traceq.db import engine, transaction
 from traceq.execution import lifecycle as execution_lifecycle
 from traceq.execution.api import create_router as execution_router
 from traceq.execution.results import DEVIATION_EVENTS, DEVIATIONS
-from traceq.identity import IdentitySettings, Verifier
+from traceq.identity import IdentitySettings, Principal, Verifier
 from traceq.identity.http import authenticate, require_fresh_auth
 from traceq.proposals.api import create_router as proposals_router
 from traceq.registry import create_router as registry_router
@@ -170,7 +172,20 @@ def create_app(
     verifier = None if identity is None else Verifier(identity)
     db = None if database is None else engine(make_url(database))
     worker_db = None if worker_database is None else engine(make_url(worker_database))
-    principal = authenticate(verifier)
+    observation_recorder = None if db is None else RoleObservationRecorder(db)
+
+    def _observe_principal(who: Principal) -> None:
+        if observation_recorder is not None:
+            observation_recorder.observe(
+                Actor(subject=who.subject, issuer=who.issuer, name=who.name),
+                who.roles,
+                is_demo=who.is_demo,
+            )
+
+    principal = authenticate(
+        verifier,
+        on_verified=_observe_principal if observation_recorder is not None else None,
+    )
     fresh_auth = require_fresh_auth(verifier)
 
     def _extra_document(
@@ -307,6 +322,7 @@ def create_app(
         )
     )
     app.include_router(audit_router(db), dependencies=[Depends(principal)])
+    app.include_router(access_review_router(db, principal, fresh_auth=fresh_auth))
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error_handler(
