@@ -32,6 +32,7 @@ from sqlalchemy import Engine, select, text
 
 from traceq.ai import BudgetExceeded, MissingRecording
 from traceq.db import transaction
+from traceq.db.locks import lock_equipment
 from traceq.db.vault_queries import VAULT_DOCUMENTS
 from traceq.documents import OcrUnavailable
 from traceq.proposals.api import read_run_files
@@ -293,16 +294,31 @@ class Worker:
     def _finish(
         self, job: store.Job, *, run_id: str | None, cost: Decimal, message: str | None
     ) -> None:
+        files = None
+        if run_id is not None:
+            folder = find_run(self._runs, run_id)
+            if folder is None:
+                raise FileNotFoundError(f"the run {run_id} is not in the runs folder")
+            files = read_run_files(folder)
+        pending_audits: list[Callable[[], None]] = []
         with transaction(self._db) as session:
-            if run_id is not None:
-                folder = find_run(self._runs, run_id)
-                if folder is None:
-                    raise FileNotFoundError(f"the run {run_id} is not in the runs folder")
-                files = read_run_files(folder)
-                imported = import_run(session, job.actor, files)
+            lock_equipment(session, job.equipment)
+            if files is not None:
+                imported = import_run(session, job.actor, files, audit_sink=pending_audits.append)
                 if not imported.already_imported:
-                    register_import(session, job.actor, imported, files)
-            store.finish(session, job, run_id=run_id, cost=cost, message=message)
+                    register_import(
+                        session, job.actor, imported, files, audit_sink=pending_audits.append
+                    )
+            store.finish(
+                session,
+                job,
+                run_id=run_id,
+                cost=cost,
+                message=message,
+                audit_sink=pending_audits.append,
+            )
+            for emit in pending_audits:
+                emit()
 
     def loop(self, stop: threading.Event, interval: float = 1.0) -> None:
         """Runs jobs until ``stop`` is set, resting ``interval`` seconds when there is none."""

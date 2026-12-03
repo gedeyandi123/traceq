@@ -50,6 +50,7 @@ export async function GET(
     headers.set("content-disposition", disposition);
   }
   headers.set("cache-control", "no-store");
+  headers.set("x-content-type-options", "nosniff");
 
   return new NextResponse(upstream.body, {
     status: 200,

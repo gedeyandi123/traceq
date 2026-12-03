@@ -5,6 +5,7 @@ import { isOidcMode } from "@/auth/oidc";
 import { currentSession, signingAuthState } from "@/auth/session";
 import { AccessReviewWorkbench } from "@/components/AccessReviewWorkbench";
 import { issueAccessReviewAction } from "@/audit/actions";
+import { formatDateInputInDisplayTz } from "@/components/formatWhen";
 import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
 import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { ClientMessagesScope } from "@/i18n/ClientMessagesScope";
@@ -90,6 +91,7 @@ export default async function AccessReviewPage({
           initialExports={exportsRes.data}
           session={session}
           signingAuth={signingAuth}
+          initialTodayDate={formatDateInputInDisplayTz()}
           initialReauthTarget={reauthTarget}
           initialRosterExpected={rosterExpected}
           initialReauthError={reauthError}

@@ -112,7 +112,7 @@ export function AuditIntegrityBar({ chainHead }: { chainHead: AuditChainHeadView
           onClick={() => void handleVerify()}
         >
           <RefreshCw
-            className={`h-3.5 w-3.5 ${state.kind === "loading" ? "animate-spin" : ""}`}
+            className={`h-3.5 w-3.5 ${state.kind === "loading" ? "motion-safe:animate-spin" : ""}`}
             aria-hidden="true"
           />
           <span>
@@ -124,7 +124,7 @@ export function AuditIntegrityBar({ chainHead }: { chainHead: AuditChainHeadView
       {state.kind === "ok" && (
         <div className="space-y-2 border-t border-border pt-2.5 text-xs">
           {state.data.in_db_chain_valid ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div role="status" className="flex flex-wrap items-center gap-2">
               {/* Neutral tone only — hash match is never green pass (docs/DESIGN.md §4a). */}
               <span
                 data-testid="audit-integrity-badge"

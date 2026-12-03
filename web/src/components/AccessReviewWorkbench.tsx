@@ -2,6 +2,7 @@
 
 import { FileCheck2, FileSearch, Upload, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useActionState, useCallback, useEffect, useState } from "react";
 
@@ -20,34 +21,25 @@ import {
 import type { Session, SigningAuthState } from "@/auth/session";
 import { AccessReviewHistoryTable } from "@/components/AccessReviewHistoryTable";
 import { AccessReviewPreviewPanels } from "@/components/AccessReviewPreviewPanels";
-import { ElectronicSignatureDialog } from "@/components/ElectronicSignatureDialog";
-import { dayBoundary } from "@/components/formatWhen";
+import { dayBoundary, formatDateInputInDisplayTz } from "@/components/formatWhen";
 import { Alert } from "@/components/ui/Alert";
 import { FieldInput, FieldTextarea } from "@/components/ui/FormControls";
 import { Button, SectionHeading } from "@/components/ui/ui";
+
+const ElectronicSignatureDialog = dynamic(
+  () => import("@/components/ElectronicSignatureDialog").then((m) => m.ElectronicSignatureDialog),
+  { ssr: false },
+);
 
 export type IssueAccessReviewAction = (
   prevState: IssueAccessReviewActionState,
   formData: FormData,
 ) => Promise<IssueAccessReviewActionState>;
 
-function todayInDisplayTz(): string {
-  const tz = process.env.NEXT_PUBLIC_TRACEQ_TIMEZONE?.trim() || "Asia/Jakarta";
-  try {
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      timeZone: tz,
-    }).formatToParts(new Date());
-    const y = parts.find((p) => p.type === "year")?.value;
-    const m = parts.find((p) => p.type === "month")?.value;
-    const d = parts.find((p) => p.type === "day")?.value;
-    if (y && m && d) return `${y}-${m}-${d}`;
-  } catch (err) {
-    console.warn("Invalid display timezone; falling back to UTC date", err);
-  }
-  return new Date().toISOString().slice(0, 10);
+function isoToDisplayDate(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso.slice(0, 10);
+  return formatDateInputInDisplayTz(parsed);
 }
 
 function shiftDays(isoDate: string, deltaDays: number): string {
@@ -73,6 +65,7 @@ export function AccessReviewWorkbench({
   initialExports,
   session,
   signingAuth = { oidcMode: false, reauthAuthTime: null, signer: null },
+  initialTodayDate,
   initialReauthTarget = null,
   initialRosterExpected = false,
   initialReauthError = null,
@@ -82,6 +75,7 @@ export function AccessReviewWorkbench({
   initialExports: AccessReviewListResponse;
   session: Session;
   signingAuth?: SigningAuthState;
+  initialTodayDate?: string;
   initialReauthTarget?: string | null;
   initialRosterExpected?: boolean;
   initialReauthError?: string | null;
@@ -92,7 +86,7 @@ export function AccessReviewWorkbench({
   const router = useRouter();
   const canApprove = session.mayApprove;
 
-  const [todayDate] = useState<string>(() => todayInDisplayTz());
+  const [todayDate] = useState<string>(() => initialTodayDate ?? formatDateInputInDisplayTz());
   const [fromDate, setFromDate] = useState<string>(() => shiftDays(todayDate, -30));
   const [toDate, setToDate] = useState<string>(() => todayDate);
   const [reviewNote, setReviewNote] = useState<string>("");
@@ -215,8 +209,8 @@ export function AccessReviewWorkbench({
         return;
       }
 
-      setFromDate(draft.period_from.slice(0, 10));
-      setToDate(draft.period_to.slice(0, 10));
+      setFromDate(isoToDisplayDate(draft.period_from));
+      setToDate(isoToDisplayDate(draft.period_to));
       setReviewNote(draft.review_note);
       setRosterRestoreBlockedReason(null);
 
@@ -230,7 +224,7 @@ export function AccessReviewWorkbench({
         if (freshPreview.content_hash !== draft.expected_preview_hash) {
           setPreviewDriftWarning(true);
           setSignDialogOpen(false);
-        } else if (canApprove) {
+        } else if (!initialReauthError && canApprove) {
           setPreviewDriftWarning(false);
           setSignDialogOpen(true);
         }
@@ -241,7 +235,7 @@ export function AccessReviewWorkbench({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [canApprove, initialReauthTarget, initialRosterExpected, runPreviewRequest]);
+  }, [canApprove, initialReauthError, initialReauthTarget, initialRosterExpected, runPreviewRequest]);
 
   const handleRosterFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -523,35 +517,37 @@ export function AccessReviewWorkbench({
                   </Button>
                 </div>
 
-                <ElectronicSignatureDialog
-                  open={signDialogOpen}
-                  onOpenChange={setSignDialogOpen}
-                  title={t("accessReview.signDialogTitle")}
-                  targetSummary={t("accessReview.signTargetSummary", {
-                    from: fromDate,
-                    to: toDate,
-                  })}
-                  signatureMeaning="reviewed"
-                  contentHash={preview.content_hash}
-                  signingAuth={signingAuth}
-                  signer={signingAuth.signer}
-                  reauthNextUrl={reauthNextUrl}
-                  onBeforeReauth={handleBeforeReauth}
-                  action={formAction}
-                  confirmLabel={t("accessReview.signButton")}
-                  error={
-                    signState.error
-                      ? signErrorMessage(t, signState.error, signState.detail)
-                      : null
-                  }
-                  isReauthError={signState.error === "reauth_required"}
-                >
-                  <input type="hidden" name="from_at" value={preview.from_at} />
-                  <input type="hidden" name="to_at" value={preview.to_at} />
-                  <input type="hidden" name="review_note" value={reviewNote} />
-                  <input type="hidden" name="expected_content_hash" value={preview.content_hash} />
-                  <input type="hidden" name="idp_roster_json" value={rosterRawJson ?? ""} />
-                </ElectronicSignatureDialog>
+                {signDialogOpen && (
+                  <ElectronicSignatureDialog
+                    open={signDialogOpen}
+                    onOpenChange={setSignDialogOpen}
+                    title={t("accessReview.signDialogTitle")}
+                    targetSummary={t("accessReview.signTargetSummary", {
+                      from: fromDate,
+                      to: toDate,
+                    })}
+                    signatureMeaning="reviewed"
+                    contentHash={preview.content_hash}
+                    signingAuth={signingAuth}
+                    signer={signingAuth.signer}
+                    reauthNextUrl={reauthNextUrl}
+                    onBeforeReauth={handleBeforeReauth}
+                    action={formAction}
+                    confirmLabel={t("accessReview.signButton")}
+                    error={
+                      signState.error
+                        ? signErrorMessage(t, signState.error, signState.detail)
+                        : null
+                    }
+                    isReauthError={signState.error === "reauth_required"}
+                  >
+                    <input type="hidden" name="from_at" value={preview.from_at} />
+                    <input type="hidden" name="to_at" value={preview.to_at} />
+                    <input type="hidden" name="review_note" value={reviewNote} />
+                    <input type="hidden" name="expected_content_hash" value={preview.content_hash} />
+                    <input type="hidden" name="idp_roster_json" value={rosterRawJson ?? ""} />
+                  </ElectronicSignatureDialog>
+                )}
               </div>
             )}
           </section>

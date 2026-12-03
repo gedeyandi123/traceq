@@ -102,6 +102,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from sqlalchemy import URL
+
     from traceq.audit.sinks import ChainHeadSink, S3ObjectLockSink
 
 from traceq.ai import LLM, BudgetExceeded, LLMError, MissingRecording
@@ -209,13 +211,27 @@ def _build_audit_sink(
         )
         return s3_sink, s3_sink
 
+    if args.s3_endpoint and args.s3_bucket is None:
+        raise ValueError("--s3-endpoint requires --s3-bucket")
+
     return None, None
+
+
+def _parse_audit_db_url(raw_url: str) -> URL:
+    """Parse DB URL safely without leaking credentials in SQLAlchemy ArgumentError messages."""
+    from sqlalchemy import make_url
+    from sqlalchemy.exc import ArgumentError
+
+    try:
+        return make_url(raw_url)
+    except (ArgumentError, ValueError) as exc:
+        raise ValueError("invalid database URL; check credentials and URL encoding") from exc
 
 
 def _audit_export_head(args: argparse.Namespace) -> int:
     import json
 
-    from sqlalchemy import create_engine, make_url
+    from sqlalchemy import create_engine
     from sqlalchemy.exc import SQLAlchemyError
     from sqlalchemy.orm import Session
 
@@ -232,6 +248,14 @@ def _audit_export_head(args: argparse.Namespace) -> int:
         return 2
 
     secrets = _s3_env_secrets()
+    try:
+        parsed_url = _parse_audit_db_url(url)
+    except ValueError as exc:
+        print(f"traceq audit export-head: {exc}", file=sys.stderr)
+        return 2
+    if parsed_url.password and len(parsed_url.password) >= 4:
+        secrets = (*secrets, parsed_url.password)
+
     s3_to_close: S3ObjectLockSink | None = None
     db_engine = None
     try:
@@ -246,7 +270,7 @@ def _audit_export_head(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        db_engine = create_engine(make_url(url))
+        db_engine = create_engine(parsed_url)
         with Session(db_engine) as session, session.begin():
             res = export_chain_head(
                 session,
@@ -289,7 +313,7 @@ def _audit_export_head(args: argparse.Namespace) -> int:
 def _audit_verify(args: argparse.Namespace) -> int:
     import json
 
-    from sqlalchemy import create_engine, make_url
+    from sqlalchemy import create_engine
     from sqlalchemy.exc import SQLAlchemyError
     from sqlalchemy.orm import Session
 
@@ -305,6 +329,14 @@ def _audit_verify(args: argparse.Namespace) -> int:
         return 2
 
     secrets = _s3_env_secrets()
+    try:
+        parsed_url = _parse_audit_db_url(url)
+    except ValueError as exc:
+        print(f"traceq audit verify: {exc}", file=sys.stderr)
+        return 2
+    if parsed_url.password and len(parsed_url.password) >= 4:
+        secrets = (*secrets, parsed_url.password)
+
     s3_to_close: S3ObjectLockSink | None = None
     db_engine = None
     try:
@@ -317,7 +349,7 @@ def _audit_verify(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        db_engine = create_engine(make_url(url))
+        db_engine = create_engine(parsed_url)
         with Session(db_engine) as session, session.begin():
             res = verify_chain_with_checkpoints(
                 session,
@@ -337,6 +369,9 @@ def _audit_verify(args: argparse.Namespace) -> int:
         if db_engine is not None:
             db_engine.dispose()
 
+    safe_failure_reason = (
+        None if res.failure_reason is None else scrub_secrets(res.failure_reason, secrets)
+    )
     if args.json:
         payload: dict[str, object] = {
             "valid": res.valid,
@@ -348,7 +383,7 @@ def _audit_verify(args: argparse.Namespace) -> int:
             "checkpoints_checked": res.checkpoints_checked,
             "max_checkpoint_seq": res.max_checkpoint_seq,
             "max_checkpoint_chain_seq": res.max_checkpoint_chain_seq,
-            "failure_reason": res.failure_reason,
+            "failure_reason": safe_failure_reason,
         }
         print(json.dumps(payload, sort_keys=True))
     elif res.valid:
@@ -360,7 +395,7 @@ def _audit_verify(args: argparse.Namespace) -> int:
             f"(head_chain_seq={res.db_result.head_chain_seq}{suffix})"
         )
     else:
-        print(f"traceq audit verify failed: {res.failure_reason}", file=sys.stderr)
+        print(f"traceq audit verify failed: {safe_failure_reason}", file=sys.stderr)
 
     return 0 if res.valid else 2
 

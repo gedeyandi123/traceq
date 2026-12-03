@@ -744,3 +744,40 @@ def test_cli_audit_validation_and_no_secret_flags(
     assert sys_exc.value.code == 2
     # Also ensure json import is used cleanly in case future tests inspect json output.
     assert json.dumps({"ok": True}) == '{"ok": true}'
+
+
+def test_cli_malformed_db_url_redacts_password_and_endpoint_requires_bucket(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    secret_pw = "SuperSecretDBPass123"
+    monkeypatch.setenv(
+        "TRACEQ_AUDIT_DATABASE_URL",
+        f"postgresql+psycopg://traceq_auditor:{secret_pw}@127.0.0.1:notaport/traceq",
+    )
+    assert cli_main(["audit", "verify", "--checkpoint-dir", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert secret_pw not in err
+    assert "invalid database URL" in err
+
+    monkeypatch.setenv("TRACEQ_AUDIT_DATABASE_URL", "postgresql+psycopg://u:p@127.0.0.1:5432/db")
+    assert cli_main(["audit", "verify", "--s3-endpoint", "https://s3.example.com"]) == 2
+    assert "--s3-bucket" in capsys.readouterr().err
+
+
+def test_local_checkpoint_sink_latest_verifies_chain(tmp_path: Path) -> None:
+    sink = LocalCheckpointSink(tmp_path)
+    cp1 = _make_checkpoint(1, chain_seq=1, entry_hash="1" * 64)
+    cp2 = _make_checkpoint(
+        2,
+        chain_seq=2,
+        entry_hash="2" * 64,
+        prev_checkpoint_sha256="f" * 64,
+    )
+    sink.write(cp1)
+    # Bypass sink.write validation to plant a corrupted second checkpoint file.
+    (tmp_path / "checkpoint-000002.json").write_text(
+        json.dumps(cp2.to_dict(), sort_keys=True),
+        encoding="utf-8",
+    )
+    with pytest.raises(CheckpointIntegrityError):
+        sink.latest()

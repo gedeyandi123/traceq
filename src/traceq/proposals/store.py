@@ -6,6 +6,7 @@ naming who imported it, or none of them. Importing a run already imported change
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, cast
@@ -25,6 +26,7 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Session
 
 from traceq import audit
+from traceq.db.locks import lock_equipment
 from traceq.proposals.keys import proposals_of
 from traceq.runs.schemas import Completeness, DraftedTestSteps, Findings, Matrix, ProtocolDraft
 
@@ -110,13 +112,20 @@ def draft_document(run: RunFiles) -> dict[str, Any] | None:
     return None
 
 
-def import_run(session: Session, actor: audit.Actor, run: RunFiles) -> Imported:
+def import_run(
+    session: Session,
+    actor: audit.Actor,
+    run: RunFiles,
+    *,
+    audit_sink: Callable[[Callable[[], None]], None] | None = None,
+) -> Imported:
     """Adds the run and its Proposals in the session's transaction. The run's documents are the
     corpus documents it read and, for a Review Package run, its Protocol Draft: re-uploading a
     revision is a run that holds that revision again, not one that removed it."""
     meta = run.meta
     run_id = str(meta["run_id"])
     equipment = str(meta["corpus"]["equipment"])
+    lock_equipment(session, equipment)
     drafted = draft_document(run)
     documents: list[Any] = list(meta["corpus"]["documents"])
     if drafted is not None and not any(
@@ -193,12 +202,19 @@ def import_run(session: Session, actor: audit.Actor, run: RunFiles) -> Imported:
                 ]
             )
         )
-    audit.append(
-        session,
-        actor,
-        "run imported",
-        "run",
-        run_id,
-        new={**provenance, "proposals": len(proposed)},
-    )
+
+    def _emit_audit() -> None:
+        audit.append(
+            session,
+            actor,
+            "run imported",
+            "run",
+            run_id,
+            new={**provenance, "proposals": len(proposed)},
+        )
+
+    if audit_sink is not None:
+        audit_sink(_emit_audit)
+    else:
+        _emit_audit()
     return Imported(run_id, equipment, len(proposed), already_imported=False)

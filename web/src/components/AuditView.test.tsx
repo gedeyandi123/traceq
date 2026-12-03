@@ -113,8 +113,10 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
   expect(screen.getByText("Integritas Rantai Hash (Postgres)")).toBeDefined();
   expect(screen.getByRole("button", { name: "Periksa integritas rantai hash" })).toBeDefined();
 
-  // Filter bar preserves active values
+  // Filter bar preserves active values and hides mobile checkbox on >=sm viewports
   const form = screen.getByRole("form", { name: "Filter audit trail" });
+  const toggleCheckbox = form.querySelector("#audit-filters-toggle");
+  expect(toggleCheckbox?.className).toContain("sm:hidden");
   expect(form.getAttribute("method")).toBe("get");
   expect(form.getAttribute("action")).toBe("/audit");
   const actorInput = screen.getByLabelText("Pelaku (nama / subject)") as HTMLInputElement;

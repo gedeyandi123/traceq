@@ -46,6 +46,7 @@ describe("GET /api/audit/access-reviews/[exportId]/pdf", () => {
     expect(res.headers.get("content-type")).toBe("application/pdf");
     expect(res.headers.get("content-disposition")).toBe('inline; filename="access-review-7.pdf"');
     expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
   it.each([401, 404, 409])("preserves upstream %i status on failure", async (status) => {

@@ -90,6 +90,22 @@ export function dayBoundary(date: string, edge: "start" | "end"): string {
   return `${date}T${wall}${formatOffset(offset)}`;
 }
 
+/** Formats an instant as `YYYY-MM-DD` in the configured display timezone (default WIB). */
+export function formatDateInputInDisplayTz(at: Date = new Date()): string {
+  if (Number.isNaN(at.getTime())) return new Date().toISOString().slice(0, 10);
+  const timeZone = resolveTimeZone();
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone,
+  }).formatToParts(at);
+  const y = parts.find((p) => p.type === "year")?.value;
+  const m = parts.find((p) => p.type === "month")?.value;
+  const d = parts.find((p) => p.type === "day")?.value;
+  return y && m && d ? `${y}-${m}-${d}` : at.toISOString().slice(0, 10);
+}
+
 /** Options to override the configured display timezone and its short label (primarily for tests). */
 export type FormatWhenOptions = {
   timeZone?: string;

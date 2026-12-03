@@ -13,7 +13,7 @@ per-application dependency (``principal``), a local name, at definition time.
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Protocol
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Path as PathParam
@@ -246,12 +246,24 @@ def read_run_files(folder: Path) -> RunFiles:
     )
 
 
+class AfterImportHook(Protocol):
+    def __call__(
+        self,
+        session: Session,
+        actor: Actor,
+        imported: Imported,
+        run: RunFiles,
+        *,
+        audit_sink: Callable[[Callable[[], None]], None] | None = None,
+    ) -> None: ...
+
+
 def create_router(
     runs: Path,
     db: Engine | None,
     principal: Callable[..., Principal],
     before_accepting: Callable[[Session, str, int], None] | None = None,
-    after_import: Callable[[Session, Actor, Imported, RunFiles], None] | None = None,
+    after_import: AfterImportHook | None = None,
 ) -> APIRouter:
     """``db``: the database as the application role; none with default settings, when
     ``principal`` refuses every request. ``before_accepting``: called with the session, run id
@@ -280,11 +292,14 @@ def create_router(
         meta = files.meta
         if meta.get("run_id") != run_id:
             raise HTTPException(422, f"the run folder {run_id} names another run id")
+        pending_audits: list[Callable[[], None]] = []
         with transaction(database()) as session:
             actor = actor_of(who)
-            done = import_run(session, actor, files)
+            done = import_run(session, actor, files, audit_sink=pending_audits.append)
             if not done.already_imported and after_import is not None:
-                after_import(session, actor, done, files)
+                after_import(session, actor, done, files, audit_sink=pending_audits.append)
+            for emit in pending_audits:
+                emit()
         return ImportedRun(
             run_id=done.run_id,
             equipment=done.equipment,
