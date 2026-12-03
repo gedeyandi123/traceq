@@ -4,15 +4,17 @@ No ``from __future__ import annotations``: FastAPI resolves the per-application
 ``principal`` dependency annotation at definition time.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
+from starlette.types import Message
 
 from traceq import audit
 from traceq.access_review import engine
@@ -92,13 +94,41 @@ class AccessReviewListResponse(_Model):
     next_before_id: int | None
 
 
-async def _enforce_body_limit(request: Request) -> None:
-    declared = request.headers.get("content-length")
-    if declared is not None and declared.isdigit() and int(declared) > _MAX_REQUEST_BODY_BYTES:
-        raise HTTPException(413, "request payload passes the 512 KB roster size cap")
-    raw = await request.body()
-    if len(raw) > _MAX_REQUEST_BODY_BYTES:
-        raise HTTPException(413, "request payload passes the 512 KB roster size cap")
+class _BoundedJsonRoute(APIRoute):
+    """Enforce the 512 KB roster payload cap while streaming request chunks."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        original_route_handler = super().get_route_handler()
+
+        async def custom_route_handler(request: Request) -> Response:
+            if request.method == "POST":
+                declared = request.headers.get("content-length")
+                if (
+                    declared is not None
+                    and declared.isdigit()
+                    and int(declared) > _MAX_REQUEST_BODY_BYTES
+                ):
+                    raise HTTPException(413, "request payload passes the 512 KB roster size cap")
+
+                orig_receive = request.receive
+                seen = 0
+
+                async def bounded_receive() -> Message:
+                    nonlocal seen
+                    message = await orig_receive()
+                    if message["type"] == "http.request":
+                        body_chunk = message.get("body", b"")
+                        seen += len(body_chunk)
+                        if seen > _MAX_REQUEST_BODY_BYTES:
+                            raise HTTPException(
+                                413, "request payload passes the 512 KB roster size cap"
+                            )
+                    return message
+
+                request = Request(request.scope, receive=bounded_receive)
+            return await original_route_handler(request)
+
+        return custom_route_handler
 
 
 def _export_view(
@@ -134,7 +164,7 @@ def create_router(
     fresh_auth: Callable[[Principal], Principal],
 ) -> APIRouter:
     """Create the authenticated Access Review HTTP router."""
-    router = APIRouter()
+    router = APIRouter(route_class=_BoundedJsonRoute)
 
     def database() -> Engine:
         if db is None:
@@ -170,7 +200,6 @@ def create_router(
     @router.post(
         "/audit/access-reviews/preview",
         operation_id="previewAccessReview",
-        dependencies=[Depends(_enforce_body_limit)],
     )
     def preview_access_review_route(
         body: AccessReviewPreviewRequest,
@@ -197,7 +226,6 @@ def create_router(
         "/audit/access-reviews",
         operation_id="issueAccessReview",
         status_code=201,
-        dependencies=[Depends(_enforce_body_limit)],
     )
     def issue_access_review_route(
         body: IssueAccessReviewRequest,

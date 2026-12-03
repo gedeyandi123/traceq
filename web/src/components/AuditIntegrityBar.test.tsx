@@ -51,6 +51,7 @@ describe("AuditIntegrityBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Periksa integritas rantai hash" }));
 
     const badge = await screen.findByTestId("audit-integrity-badge");
+    expect(badge.closest('[role="status"]')).not.toBeNull();
     expect(badge.textContent).toContain("Rantai hash cocok");
     // Must stay neutral per docs/DESIGN.md §4a — never green pass, never Terverifikasi/compliant.
     expect(badge.className).toContain("text-ink-muted");

@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -378,6 +379,7 @@ def finish(
     cost: Decimal,
     message: str | None,
     interrupted: bool = False,
+    audit_sink: Callable[[Callable[[], None]], None] | None = None,
 ) -> None:
     """A running job ends: ``succeeded`` when it produced ``run_id``, else ``failed``. Its
     reservation is released and what it spent is added to the ledger, in one transaction,
@@ -407,24 +409,31 @@ def finish(
         {"reserved": job.reserved_usd, "cost": cost},
     )
     audit_prefix = "vault analysis" if job.job_kind == "vault_analysis" else "draft upload"
-    audit.append(
-        session,
-        WORKER_ACTOR,
-        f"{audit_prefix} interrupted" if interrupted else f"{audit_prefix} {status}",
-        "upload_job",
-        str(job.id),
-        old={"status": "running"},
-        new={
-            "status": status,
-            "equipment": job.equipment,
-            "rev": job.rev,
-            "job_kind": job.job_kind,
-            "run_id": run_id,
-            "cost_usd": str(cost),
-            "reserved_usd": str(job.reserved_usd),
-            "message": message,
-        },
-    )
+
+    def _emit_audit() -> None:
+        audit.append(
+            session,
+            WORKER_ACTOR,
+            f"{audit_prefix} interrupted" if interrupted else f"{audit_prefix} {status}",
+            "upload_job",
+            str(job.id),
+            old={"status": "running"},
+            new={
+                "status": status,
+                "equipment": job.equipment,
+                "rev": job.rev,
+                "job_kind": job.job_kind,
+                "run_id": run_id,
+                "cost_usd": str(cost),
+                "reserved_usd": str(job.reserved_usd),
+                "message": message,
+            },
+        )
+
+    if audit_sink is not None:
+        audit_sink(_emit_audit)
+    else:
+        _emit_audit()
 
 
 _INTERRUPTED_MESSAGE = "the worker stopped before this upload finished; upload it again"

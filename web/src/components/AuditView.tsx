@@ -233,11 +233,11 @@ export function AuditView({
           type="checkbox"
           id="audit-filters-toggle"
           defaultChecked={hasActiveFilters}
-          className="peer sr-only"
+          className="peer sr-only sm:hidden"
         />
         <label
           htmlFor="audit-filters-toggle"
-          className="flex cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-ink select-none sm:hidden"
+          className="flex cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-ink select-none peer-focus-visible:rounded peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus sm:hidden"
         >
           <span>{t("filters.toggle")}</span>
           {hasActiveFilters && (

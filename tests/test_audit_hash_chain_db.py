@@ -772,3 +772,103 @@ def test_transitive_signature_anchoring_all_five_signed_actions(
         res = verify_chain(s)
         assert res.valid is True
         assert res.checked_rows >= 5
+
+
+def test_0032_stamp_database_clock_resists_pg_temp_shadowing(fresh_database: Databases) -> None:
+    """Migration 0032 pins search_path and pg_catalog.clock_timestamp() on stamp_database_clock."""
+    with engine(fresh_database.app).begin() as c:
+        c.execute(
+            text(
+                "CREATE FUNCTION pg_temp.clock_timestamp() RETURNS timestamptz"
+                " LANGUAGE sql AS $$ SELECT '2020-01-01T00:00:00Z'::timestamptz $$"
+            )
+        )
+        c.execute(
+            text(
+                "INSERT INTO principal_role_observations"
+                " (subject, issuer, name, traceq_roles, other_roles_count, is_demo)"
+                " VALUES ('sub-temp', 'http://127.0.0.1:9000', 'Spoof Attempt', '{}', 0, true)"
+            )
+        )
+        stamped_at = c.execute(
+            text(
+                "SELECT at FROM principal_role_observations"
+                " WHERE subject = 'sub-temp' ORDER BY id DESC LIMIT 1"
+            )
+        ).scalar_one()
+
+    assert stamped_at.astimezone(UTC).year >= 2026
+
+
+def test_worker_finish_keeps_audit_trail_chain_head_as_leaf_lock(
+    fresh_database: Databases, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Worker._finish() completes lock_equipment + upload_jobs/upload_budget before audit.append."""
+    from test_test_step_proposals import add_drafted_run
+
+    from traceq import audit as audit_mod
+    from traceq.uploads import worker as worker_mod
+
+    run_id = "20261203T000001Z-lock01"
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()
+    add_drafted_run(runs_dir, run_id)
+
+    app_db = engine(fresh_database.app)
+    worker_db = engine(fresh_database.worker)
+    with transaction(app_db) as s:
+        job = store.accept(
+            s,
+            ALICE,
+            equipment="TP-201",
+            rev=0,
+            sha256="a" * 64,
+            size_bytes=128,
+            pages=2,
+            estimate=Decimal("0.010000"),
+            ceiling=Decimal("5.000000"),
+        )
+    with transaction(worker_db) as s:
+        claimed = store.claim_next(s)
+        assert claimed is not None and claimed.id == job.id
+
+    events: list[str] = []
+    orig_lock_equipment = worker_mod.lock_equipment
+    orig_finish = store.finish
+    orig_audit_append = audit_mod.append
+
+    def spy_lock_equipment(session: Session, eq: str) -> None:
+        events.append("lock_equipment")
+        orig_lock_equipment(session, eq)
+
+    def spy_finish(session: Session, *args: Any, **kwargs: Any) -> None:
+        events.append("store_finish_begin")
+        orig_finish(session, *args, **kwargs)
+        events.append("store_finish_end")
+
+    def spy_audit_append(
+        session: Session, actor: Any, action: str, *args: Any, **kwargs: Any
+    ) -> Any:
+        events.append(f"audit:{action}")
+        return orig_audit_append(session, actor, action, *args, **kwargs)
+
+    monkeypatch.setattr(worker_mod, "lock_equipment", spy_lock_equipment)
+    monkeypatch.setattr(store, "finish", spy_finish)
+    monkeypatch.setattr(audit_mod, "append", spy_audit_append)
+
+    w = worker_mod.Worker(
+        worker_db,
+        lambda *_a, **_kw: worker_mod.RunResult(run_id=run_id, live_cost_usd=0.0),
+        tmp_path / "blobs",
+        runs_dir,
+    )
+    w._finish(claimed, run_id=run_id, cost=Decimal("0"), message=None)
+
+    first_audit_idx = next(i for i, e in enumerate(events) if e.startswith("audit:"))
+    assert events.index("lock_equipment") < first_audit_idx
+    assert events.index("store_finish_end") < first_audit_idx
+    assert [e for e in events if e.startswith("audit:")] == [
+        "audit:run imported",
+        "audit:review round opened",
+        "audit:draft upload succeeded",
+    ]

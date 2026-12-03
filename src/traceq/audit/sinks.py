@@ -632,9 +632,12 @@ class LocalCheckpointSink:
             return self._scan_checkpoints_unlocked()
 
     def latest(self) -> ChainHeadCheckpoint | None:
-        """Return the latest checkpoint, or ``None`` if the directory has none."""
+        """Return the latest verified checkpoint, or ``None`` if the directory has none."""
         items = self.list_checkpoints()
-        return items[-1] if items else None
+        if not items:
+            return None
+        verify_checkpoint_chain(items)
+        return items[-1]
 
     def write(self, checkpoint: ChainHeadCheckpoint) -> str:
         """Write ``checkpoint`` atomically via temp file + ``fsync`` + read-only chmod."""

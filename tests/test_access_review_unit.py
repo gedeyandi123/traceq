@@ -14,6 +14,7 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
+from traceq.access_review.api import _MAX_REQUEST_BODY_BYTES, create_router
 from traceq.access_review.roster import (
     ROSTER_MAX_BYTES,
     ROSTER_MAX_ROLES_PER_USER,
@@ -399,3 +400,36 @@ def test_integrity_verifier_cache_single_flight_and_no_error_caching() -> None:
     ok = err_cache.get_or_compute(_flaky)
     assert ok.checked_rows == 1
     assert attempt == 2
+
+
+def test_bounded_json_route_rejects_chunked_oversized_body_without_content_length() -> None:
+    """Chunked POST without Content-Length fails with 413 during streaming receive."""
+    from fastapi import Request
+
+    def _fake_principal(request: Request) -> Principal:
+        _ = request
+        return Principal(
+            subject="s",
+            issuer="i",
+            name="Tester",
+            roles=frozenset({APPROVING_ROLE}),
+        )
+
+    app = FastAPI()
+    app.include_router(
+        create_router(None, _fake_principal, fresh_auth=lambda p: p),
+    )
+    client = TestClient(app)
+
+    def _chunked_body():
+        chunk = b"x" * 65_536
+        for _ in range((_MAX_REQUEST_BODY_BYTES // len(chunk)) + 2):
+            yield chunk
+
+    res = client.post(
+        "/audit/access-reviews/preview",
+        content=_chunked_body(),
+        headers={"content-type": "application/json"},
+    )
+    assert res.status_code == 413
+    assert "512 KB" in res.text

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -256,7 +257,12 @@ def _extract_documents(run: RunFiles) -> list[dict[str, Any]]:
 
 
 def register_import(
-    session: Session, actor: audit.Actor, imported: Imported, run: RunFiles
+    session: Session,
+    actor: audit.Actor,
+    imported: Imported,
+    run: RunFiles,
+    *,
+    audit_sink: Callable[[Callable[[], None]], None] | None = None,
 ) -> None:
     """Opens a 1:1 review round and records document versions for a newly imported run.
 
@@ -359,20 +365,27 @@ def register_import(
             name=actor.name,
         )
     )
-    audit.append(
-        session,
-        actor,
-        "review round opened",
-        "review_round",
-        str(round_id),
-        new={
-            "round_id": round_id,
-            "equipment": imported.equipment,
-            "round_number": round_number,
-            "run_id": imported.run_id,
-            "previous_round_id": previous_round_id,
-        },
-    )
+
+    def _emit_audit() -> None:
+        audit.append(
+            session,
+            actor,
+            "review round opened",
+            "review_round",
+            str(round_id),
+            new={
+                "round_id": round_id,
+                "equipment": imported.equipment,
+                "round_number": round_number,
+                "run_id": imported.run_id,
+                "previous_round_id": previous_round_id,
+            },
+        )
+
+    if audit_sink is not None:
+        audit_sink(_emit_audit)
+    else:
+        _emit_audit()
 
 
 def _docs_for_run(session: Session, equipment: str, run_id: str) -> tuple[DocumentVersion, ...]:

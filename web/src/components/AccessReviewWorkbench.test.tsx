@@ -188,12 +188,14 @@ function renderWorkbench({
   },
   initialReauthTarget = null,
   initialRosterExpected = false,
+  initialReauthError = null,
   initialExports = SAMPLE_EXPORTS,
 }: {
   session?: Session;
   signingAuth?: SigningAuthState;
   initialReauthTarget?: string | null;
   initialRosterExpected?: boolean;
+  initialReauthError?: string | null;
   initialExports?: AccessReviewListResponse;
 } = {}) {
   const issueAction = vi.fn(async () => ({ ok: true, submittedAt: Date.now() }));
@@ -205,6 +207,7 @@ function renderWorkbench({
         signingAuth={signingAuth}
         initialReauthTarget={initialReauthTarget}
         initialRosterExpected={initialRosterExpected}
+        initialReauthError={initialReauthError}
         issueAction={issueAction}
       />
     </NextIntlClientProvider>,
@@ -444,5 +447,47 @@ describe("AccessReviewWorkbench", () => {
         true,
       );
     });
+  });
+
+  it("keeps signature dialog closed on reauth mismatch and restores WIB calendar dates without UTC day shift", async () => {
+    window.sessionStorage.setItem(
+      ACCESS_REVIEW_REAUTH_STORAGE_KEY,
+      JSON.stringify({
+        period_from: "2026-10-31T17:00:00Z", // 2026-11-01 00:00 WIB
+        period_to: "2026-12-01T16:59:59Z", // 2026-12-01 23:59 WIB
+        review_note: "Mismatch check",
+        roster_filename: null,
+        roster_json: null,
+        expected_preview_hash: SAMPLE_PREVIEW.content_hash,
+      }),
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        return new Response(JSON.stringify({ ...SAMPLE_PREVIEW, roster: null }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }),
+    );
+
+    renderWorkbench({
+      session: APPROVER_SESSION,
+      signingAuth: {
+        oidcMode: true,
+        reauthAuthTime: Math.floor(Date.now() / 1000),
+        signer: { name: APPROVER_SESSION.name, username: APPROVER_SESSION.username },
+      },
+      initialReauthTarget: "access_review",
+      initialReauthError: "mismatch",
+    });
+
+    await screen.findByText(/Identitas autentikasi ulang Keycloak tidak cocok/);
+    await waitFor(() => {
+      expect((screen.getByLabelText("Dari tanggal") as HTMLInputElement).value).toBe("2026-11-01");
+      expect((screen.getByLabelText("Sampai tanggal") as HTMLInputElement).value).toBe("2026-12-01");
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
