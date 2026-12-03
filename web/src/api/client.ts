@@ -87,6 +87,20 @@ export type UploadJobView = components["schemas"]["UploadJobView"];
 export type AuditTrailPage = components["schemas"]["AuditTrailPage"];
 export type AuditEntryView = components["schemas"]["AuditEntryView"];
 export type AuditActorView = components["schemas"]["AuditActorView"];
+export type AuditChainHeadView = components["schemas"]["AuditChainHeadView"];
+export type AuditIntegrityView = components["schemas"]["AuditIntegrityView"];
+export type IdpRoster = components["schemas"]["IdpRoster"];
+export type IdpRosterUser = components["schemas"]["IdpRosterUser"];
+export type AccessReviewPreviewRequest = components["schemas"]["AccessReviewPreviewRequest"];
+export type AccessReviewPreviewResponse = components["schemas"]["AccessReviewPreviewResponse"];
+export type IssueAccessReviewRequest = components["schemas"]["IssueAccessReviewRequest"];
+export type AccessReviewExportView = components["schemas"]["AccessReviewExportView"];
+export type AccessReviewListResponse = components["schemas"]["AccessReviewListResponse"];
+export type AccessReviewCounts = components["schemas"]["AccessReviewCounts"];
+export type AccessReviewPrincipalEntry = components["schemas"]["AccessReviewPrincipalEntry"];
+export type AccessReviewRosterSummary = components["schemas"]["AccessReviewRosterSummary"];
+export type AccessReviewSodFinding = components["schemas"]["AccessReviewSodFinding"];
+export type AccessReviewSystemActorEntry = components["schemas"]["AccessReviewSystemActorEntry"];
 
 /** The typed client over the generated OpenAPI schema (ADR 0003). */
 export const api = createClient<paths>({ baseUrl: API_URL, cache: "no-store" });

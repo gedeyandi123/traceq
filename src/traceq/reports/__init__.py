@@ -3,6 +3,21 @@
 Isolated from ``traceq_dataset``, ``traceq_eval``, and database modules (ADR 0008).
 """
 
+from traceq.reports.access_review import (
+    ACCESS_REVIEW_TEMPLATE_VERSION,
+    ACCESS_REVIEW_TEMPLATE_VERSIONS,
+    AccessReviewCounts,
+    AccessReviewPrincipalEntry,
+    AccessReviewRosterSummary,
+    AccessReviewSignatureClaim,
+    AccessReviewSnapshot,
+    AccessReviewSodFinding,
+    AccessReviewSystemActorEntry,
+    access_review_snapshot_hash,
+    parse_access_review_snapshot,
+    render_access_review_pdf,
+    typesettable_access_review_snapshot,
+)
 from traceq.reports.pre_review import (
     PRE_REVIEW_TEMPLATE_VERSIONS,
     TEMPLATE_VERSION,
@@ -65,6 +80,8 @@ from traceq.reports.reproducibility import (
 )
 
 __all__ = [
+    "ACCESS_REVIEW_TEMPLATE_VERSION",
+    "ACCESS_REVIEW_TEMPLATE_VERSIONS",
     "PRE_REVIEW_TEMPLATE_VERSIONS",
     "PROTOCOL_PDF_TEMPLATE_VERSION",
     "QUALIFICATION_APPROVAL_NOTE",
@@ -75,6 +92,13 @@ __all__ = [
     "TEMPLATE_VERSION",
     "TEMPLATE_VERSION_V1",
     "TYPST_VERSION",
+    "AccessReviewCounts",
+    "AccessReviewPrincipalEntry",
+    "AccessReviewRosterSummary",
+    "AccessReviewSignatureClaim",
+    "AccessReviewSnapshot",
+    "AccessReviewSodFinding",
+    "AccessReviewSystemActorEntry",
     "AnyQualificationSnapshot",
     "PreReviewReportSnapshot",
     "PreReviewReportSnapshotV2",
@@ -103,17 +127,21 @@ __all__ = [
     "ReportUrsCompleteness",
     "SignatureSnapshotClaim",
     "TechnicalConclusion",
+    "access_review_snapshot_hash",
     "check_rendered_pdf",
     "check_template_supported",
     "format_acceptance",
+    "parse_access_review_snapshot",
     "parse_pre_review_snapshot",
     "parse_qualification_snapshot",
     "qualification_snapshot_hash",
+    "render_access_review_pdf",
     "render_pre_review_pdf",
     "render_protocol_pdf",
     "render_qualification_pdf",
     "snapshot_hash",
     "typesettable",
+    "typesettable_access_review_snapshot",
     "typesettable_payload",
     "typesettable_qualification_snapshot",
     "typesettable_snapshot",

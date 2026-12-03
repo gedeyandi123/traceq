@@ -21,12 +21,13 @@ from sqlalchemy import (
     select,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, insert
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from traceq import audit
 from traceq.db.draft_revisions import DOCUMENT_VERSIONS
 from traceq.db.locks import lock_equipment
+from traceq.db.report_exports import REPORT_EXPORTS
 from traceq.db.vault_queries import EQUIPMENT, EQUIPMENT_EVENTS, EQUIPMENT_TAG_RE
 from traceq.proposals import decisions
 from traceq.proposals.store import (
@@ -97,23 +98,6 @@ REVIEW_ROUND_EVENTS = Table(
     Column("subject", Text),
     Column("issuer", Text),
     Column("name", Text),
-)
-REPORT_EXPORTS = Table(
-    "report_exports",
-    _META,
-    Column("id", BigInteger, primary_key=True),
-    Column("round_id", BigInteger),
-    Column("execution_id", BigInteger),
-    Column("report_kind", Text),
-    Column("at", DateTime(timezone=True)),
-    Column("subject", Text),
-    Column("issuer", Text),
-    Column("name", Text),
-    Column("snapshot_json", JSONB),
-    Column("snapshot_hash", Text),
-    Column("pdf_sha256", Text),
-    Column("template_version", Text),
-    Column("typst_version", Text),
 )
 
 

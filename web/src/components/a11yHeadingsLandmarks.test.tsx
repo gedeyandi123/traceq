@@ -130,10 +130,21 @@ const sampleAuditPage: AuditTrailPage = {
       old_value: null,
       new_value: { class: "gap" },
       reason: null,
+      chain_seq: 1,
+      prev_hash: "0".repeat(64),
+      entry_hash: "a".repeat(64),
+      hash_scheme_version: 1,
     },
   ],
   has_more: false,
   next_before_id: null,
+  chain_head: {
+    chain_seq: 1,
+    entry_id: 1,
+    entry_at: "2026-11-16T09:30:00Z",
+    entry_hash: "a".repeat(64),
+    hash_scheme_version: 1,
+  },
 };
 
 const sampleExecution: ExecutionView = {

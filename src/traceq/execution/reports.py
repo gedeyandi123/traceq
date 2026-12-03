@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from traceq import audit
 from traceq.assembly import lifecycle as assembly_lifecycle
 from traceq.assembly.submission import Author
+from traceq.db.report_exports import REPORT_EXPORTS
 from traceq.execution import completion, lifecycle
 from traceq.execution.completion import (
     Completion,
@@ -43,7 +44,6 @@ from traceq.reports import (
     typesettable_payload,
     typesettable_qualification_snapshot,
 )
-from traceq.rounds.store import REPORT_EXPORTS
 from traceq.traceability.values import ExclusiveRange, Number, Range, ToleranceBand
 
 

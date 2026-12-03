@@ -1563,7 +1563,8 @@
     "meanings": {
       "prepared": "Disiapkan (prepared)",
       "approved": "Disetujui (approved)",
-      "witnessed": "Disaksikan (witnessed)"
+      "witnessed": "Disaksikan (witnessed)",
+      "reviewed": "Ditinjau (reviewed)"
     },
     "targetLabel": "Rekaman Target",
     "signerLabel": "Ditandatangani sebagai",

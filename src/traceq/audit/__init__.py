@@ -4,7 +4,11 @@ Append-only. The application can add an entry and read entries; Postgres refuses
 else (``traceq.db`` migrations). The time is the database clock, never the application's.
 """
 
-from traceq.audit.api import create_router
+from traceq.audit.api import (
+    AuditChainHeadView,
+    AuditIntegrityView,
+    create_router,
+)
 from traceq.audit.chain import (
     GENESIS_PREV_HASH,
     HASH_SCHEME_VERSION_V1,
@@ -25,6 +29,7 @@ from traceq.audit.observations import (
 from traceq.audit.signatures import (
     DEMO_SIGNATURE_LABEL,
     ELECTRONIC_SIGNATURE_LABEL,
+    ELECTRONIC_SIGNATURES,
     UNSIGNED_STATUS_LABEL,
     ElectronicSignature,
     ElectronicSignatureView,
@@ -75,11 +80,23 @@ from traceq.audit.sinks import (
     verify_chain_with_checkpoints,
     verify_checkpoint_chain,
 )
-from traceq.audit.trail import Actor, Entry, JsonValue, actor_of_row, append, entries, query
+from traceq.audit.trail import (
+    AUDIT_TRAIL,
+    Actor,
+    Entry,
+    JsonValue,
+    actor_of_row,
+    append,
+    entries,
+    latest_chain_head,
+    query,
+)
 
 __all__ = [
+    "AUDIT_TRAIL",
     "CHECKPOINT_SCHEMA_VERSION",
     "DEMO_SIGNATURE_LABEL",
+    "ELECTRONIC_SIGNATURES",
     "ELECTRONIC_SIGNATURE_LABEL",
     "GENESIS_CHECKPOINT_HASH",
     "GENESIS_PREV_HASH",
@@ -88,6 +105,8 @@ __all__ = [
     "TRACEQ_ROLES",
     "UNSIGNED_STATUS_LABEL",
     "Actor",
+    "AuditChainHeadView",
+    "AuditIntegrityView",
     "ChainHeadCheckpoint",
     "ChainHeadSink",
     "ChainHeadSnapshot",
@@ -125,6 +144,7 @@ __all__ = [
     "export_chain_head",
     "format_host_header",
     "format_utc_timestamp",
+    "latest_chain_head",
     "query",
     "read_chain_head",
     "record_role_observation",

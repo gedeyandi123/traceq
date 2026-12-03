@@ -33,6 +33,10 @@ const samplePage: AuditTrailPage = {
       old_value: { class: "covered" },
       new_value: { class: "gap" },
       reason: "nilai di luar batas spesifikasi",
+      chain_seq: 42,
+      prev_hash: "a".repeat(64),
+      entry_hash: "b".repeat(64),
+      hash_scheme_version: 1,
     },
     {
       id: 41,
@@ -48,10 +52,21 @@ const samplePage: AuditTrailPage = {
       old_value: null,
       new_value: { proposals: 12 },
       reason: null,
+      chain_seq: 41,
+      prev_hash: "0".repeat(64),
+      entry_hash: "a".repeat(64),
+      hash_scheme_version: 1,
     },
   ],
   has_more: true,
   next_before_id: 41,
+  chain_head: {
+    chain_seq: 42,
+    entry_id: 42,
+    entry_at: "2026-11-16T09:30:00Z",
+    entry_hash: "b".repeat(64),
+    hash_scheme_version: 1,
+  },
 };
 
 test("the table is a server component: only the detail island is a client component", () => {
@@ -155,6 +170,7 @@ test("renders back-to-newest pagination link when before_id is active and empty 
       items: [samplePage.items[1]!],
       has_more: false,
       next_before_id: null,
+      chain_head: samplePage.chain_head,
     },
     filters: { action: "run imported" },
     activeBeforeId: 42,
@@ -169,7 +185,7 @@ test("renders back-to-newest pagination link when before_id is active and empty 
 
   renderAuditView({
     kind: "ok",
-    page: { items: [], has_more: false, next_before_id: null },
+    page: { items: [], has_more: false, next_before_id: null, chain_head: samplePage.chain_head },
     filters: {},
   });
 
