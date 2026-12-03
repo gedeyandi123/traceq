@@ -10,6 +10,9 @@ PABRIK_BASE_URL = "https://api.sea-lion.ai/v1"
 PABRIK_MODEL = "aisingapore/Qwen-SEA-LION-v4.5-27B-IT"
 API_KEY_ENV = "TRACEQ_PABRIK_API_KEY"
 """The environment variable holding the endpoint's key."""
+PABRIK_MIN_INTERVAL_S = 6.5
+"""Default least seconds between starts of two live requests (keeps under 10/min on hosted trial
+APIs; set 0 for self-hosted vLLM)."""
 
 StructuredOutput = Literal["json_schema", "tool"]
 STRUCTURED_OUTPUTS: tuple[StructuredOutput, ...] = ("json_schema", "tool")
