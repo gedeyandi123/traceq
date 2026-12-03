@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import sys
+import tempfile
 import traceback
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -23,6 +25,22 @@ run: Any = None
 after ``apply_posix_limits()`` has run."""
 
 
+def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    """Pure-stdlib atomic JSON writer so import-time failures still write ``result.json``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(payload))
+        if sys.platform != "win32":
+            os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def main(argv: Sequence[str] | None = None, *, apply_limits: bool = False) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) != 1:
@@ -39,60 +57,60 @@ def main(argv: Sequence[str] | None = None, *, apply_limits: bool = False) -> in
         limits = WorkerResourceLimits.from_dict(cast(dict[str, Any] | None, spec.get("os_limits")))
         apply_posix_limits(limits)
 
-    from traceq.ai import PriceTable
-    from traceq.audit import Actor
-    from traceq.documents.xlsx import xlsx_max_uncompressed_bytes
-    from traceq.runs.run import run as run_pipeline
-    from traceq.uploads.runner import (
-        DEFAULT_VAULT_MAX_XLSX_MB,
-        Metered,
-        UploadSettings,
-        live_recordings,
-        write_json_atomic,
-        write_package,
-    )
-    from traceq.uploads.store import Job
-
-    run_fn: Any = run if run is not None else run_pipeline
-
-    max_xlsx_bytes = int(s_raw.get("max_xlsx_bytes", DEFAULT_VAULT_MAX_XLSX_MB * 1024 * 1024))
-    settings = UploadSettings(
-        equipment=None if s_raw.get("equipment") is None else str(s_raw["equipment"]),
-        store=Path(str(s_raw["store"])),
-        corpus=Path(str(s_raw["corpus"])),
-        recordings=Path(str(s_raw["recordings"])),
-        package_recordings=Path(str(s_raw["package_recordings"])),
-        model=str(s_raw["model"]),
-        budget_usd=float(s_raw["budget_usd"]),
-        package_version=str(s_raw["package_version"]),
-        language=str(s_raw["language"]),
-        batch_deadline_seconds=float(s_raw["batch_deadline_seconds"]),
-        max_xlsx_bytes=max_xlsx_bytes,
-    )
-    eff_xlsx_max_uncompressed = int(
-        spec.get("xlsx_max_uncompressed_bytes", xlsx_max_uncompressed_bytes(max_xlsx_bytes))
-    )
-    job = Job(
-        id=int(job_raw["id"]),
-        at=datetime.now(UTC),
-        equipment=str(job_raw.get("equipment") or settings.equipment or ""),
-        job_kind=str(job_raw.get("job_kind") or "draft_upload"),
-        rev=int(job_raw["rev"]),
-        sha256=str(job_raw["sha256"]),
-        size_bytes=int(job_raw["size_bytes"]),
-        pages=int(job_raw["pages"]),
-        status="running",
-        reserved_usd=Decimal(str(job_raw["reserved_usd"])),
-        cost_usd=None,
-        run_id=None,
-        message=None,
-        started_at=None,
-        finished_at=None,
-        actor=Actor(subject="subprocess", issuer="traceq", name="subprocess"),
-    )
-
-    meter: Metered | None = None
+    meter: Any = None
     try:
+        from traceq.ai import PriceTable
+        from traceq.audit import Actor
+        from traceq.documents.xlsx import xlsx_max_uncompressed_bytes
+        from traceq.runs.run import run as run_pipeline
+        from traceq.uploads.runner import (
+            DEFAULT_VAULT_MAX_XLSX_MB,
+            Metered,
+            UploadSettings,
+            live_recordings,
+            write_json_atomic,
+            write_package,
+        )
+        from traceq.uploads.store import Job
+
+        run_fn: Any = run if run is not None else run_pipeline
+
+        max_xlsx_bytes = int(s_raw.get("max_xlsx_bytes", DEFAULT_VAULT_MAX_XLSX_MB * 1024 * 1024))
+        settings = UploadSettings(
+            equipment=None if s_raw.get("equipment") is None else str(s_raw["equipment"]),
+            store=Path(str(s_raw["store"])),
+            corpus=Path(str(s_raw["corpus"])),
+            recordings=Path(str(s_raw["recordings"])),
+            package_recordings=Path(str(s_raw["package_recordings"])),
+            model=str(s_raw["model"]),
+            budget_usd=float(s_raw["budget_usd"]),
+            package_version=str(s_raw["package_version"]),
+            language=str(s_raw["language"]),
+            batch_deadline_seconds=float(s_raw["batch_deadline_seconds"]),
+            max_xlsx_bytes=max_xlsx_bytes,
+        )
+        eff_xlsx_max_uncompressed = int(
+            spec.get("xlsx_max_uncompressed_bytes", xlsx_max_uncompressed_bytes(max_xlsx_bytes))
+        )
+        job = Job(
+            id=int(job_raw["id"]),
+            at=datetime.now(UTC),
+            equipment=str(job_raw.get("equipment") or settings.equipment or ""),
+            job_kind=str(job_raw.get("job_kind") or "draft_upload"),
+            rev=int(job_raw["rev"]),
+            sha256=str(job_raw["sha256"]),
+            size_bytes=int(job_raw["size_bytes"]),
+            pages=int(job_raw["pages"]),
+            status="running",
+            reserved_usd=Decimal(str(job_raw["reserved_usd"])),
+            cost_usd=None,
+            run_id=None,
+            message=None,
+            started_at=None,
+            finished_at=None,
+            actor=Actor(subject="subprocess", issuer="traceq", name="subprocess"),
+        )
+
         if bool(spec.get("live_enabled")):
             from traceq.ai.cloud import CloudLLM
 
@@ -150,7 +168,7 @@ def main(argv: Sequence[str] | None = None, *, apply_limits: bool = False) -> in
                 recordings_reads=(settings.recordings,),
                 xlsx_max_uncompressed_bytes=eff_xlsx_max_uncompressed,
             )
-        write_json_atomic(
+        _write_json_atomic(
             result_path,
             {
                 "ok": True,
@@ -165,7 +183,7 @@ def main(argv: Sequence[str] | None = None, *, apply_limits: bool = False) -> in
         mapped = classify_child_exception(e)
         error_type = mapped[0] if mapped is not None else type(e).__name__
         error_message = mapped[1] if mapped is not None else str(e)
-        write_json_atomic(
+        _write_json_atomic(
             result_path,
             {
                 "ok": False,

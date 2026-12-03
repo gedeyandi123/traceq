@@ -156,7 +156,10 @@ def classify_child_exception(exc: BaseException) -> tuple[str, str] | None:
         detail = str(exc).strip()
         msg = f"MemoryError: {detail}" if detail else "MemoryError: worker ran out of memory"
         return ("WorkerResourceLimitExceeded", msg)
-    if isinstance(exc, OSError) and exc.errno in (errno.EFBIG, errno.ENOMEM, errno.EMFILE):
+    if isinstance(exc, OSError) and (
+        exc.errno in (errno.EFBIG, errno.ENOMEM, errno.EMFILE)
+        or getattr(exc, "winerror", None) == _WINDOWS_ERROR_NOT_ENOUGH_QUOTA
+    ):
         return ("WorkerResourceLimitExceeded", f"OSError({exc.errno}): {exc}")
     return None
 

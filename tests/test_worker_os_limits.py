@@ -525,3 +525,81 @@ def test_posix_setrlimit_fsize_and_cpu_and_hard_clamp(tmp_path: Path) -> None:
             threads=0,
         )
     )
+
+
+def test_classify_child_exception_maps_windows_quota_error_1816() -> None:
+    class QuotaOSError(OSError):
+        winerror = 1816
+
+    mapped = classify_child_exception(QuotaOSError(22, "ActiveProcessLimit reached"))
+    assert mapped is not None
+    assert mapped[0] == "WorkerResourceLimitExceeded"
+    assert "1816" in mapped[1] or "quota" in mapped[1].lower() or "ActiveProcessLimit" in mapped[1]
+
+
+def test_job_runner_maps_import_time_memory_error_after_apply_limits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import builtins
+
+    settings = _settings(tmp_path)
+    job_dir = settings.store / "packages" / "99"
+    job_dir.mkdir(parents=True)
+    spec_path = job_dir / "spec.json"
+    meter_path = job_dir / "meter.json"
+    result_path = job_dir / "result.json"
+    spec = {
+        "job": {
+            "id": 99,
+            "rev": 0,
+            "sha256": sha256_of(DATA),
+            "size_bytes": len(DATA),
+            "pages": 1,
+            "reserved_usd": 0.0,
+        },
+        "pdf": str(_pdf(tmp_path)),
+        "runs": str(tmp_path / "runs"),
+        "package_dir": str(job_dir),
+        "meter_path": str(meter_path),
+        "result_path": str(result_path),
+        "live_enabled": False,
+        "os_limits": WorkerResourceLimits(max_cpu_seconds=120).to_dict(),
+        "settings": {
+            "equipment": settings.equipment,
+            "store": str(settings.store),
+            "corpus": str(settings.corpus),
+            "recordings": str(settings.recordings),
+            "package_recordings": str(settings.package_recordings),
+            "model": settings.model,
+            "budget_usd": settings.budget_usd,
+            "package_version": settings.package_version,
+            "language": settings.language,
+            "batch_deadline_seconds": settings.batch_deadline_seconds,
+        },
+    }
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+
+    monkeypatch.setattr(job_runner, "apply_posix_limits", lambda _lim: None)
+    real_import = builtins.__import__
+
+    def failing_import(
+        name: str,
+        globals: Any = None,
+        locals: Any = None,
+        fromlist: Any = (),
+        level: int = 0,
+    ) -> Any:
+        if name == "traceq.runs.run":
+            raise MemoryError("RLIMIT_AS exhausted during import")
+        return real_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", failing_import)
+    assert job_runner.main([str(spec_path)], apply_limits=True) == 1
+    res = json.loads(result_path.read_text(encoding="utf-8"))
+    assert res == {
+        "ok": False,
+        "error_type": "WorkerResourceLimitExceeded",
+        "error_message": "MemoryError: RLIMIT_AS exhausted during import",
+        "batch_sent": False,
+        "cost_usd": 0.0,
+    }

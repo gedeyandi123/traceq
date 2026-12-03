@@ -125,6 +125,41 @@ def test_born_digital_max_render_pixels_scales_above_100_pages_up_to_1_2b() -> N
         check_pdf(big_pdf, max_pages=120, max_render_pixels=400_000_000)
 
 
+def test_check_pdf_and_kind_converts_pdfium_textpage_error_to_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from traceq.uploads import checks
+
+    sample = pdf(1)
+    events: list[str] = []
+
+    class FakePage:
+        def get_textpage(self) -> object:
+            raise RuntimeError("corrupt text stream")
+
+        def close(self) -> None:
+            events.append("page.close")
+
+    class FakeDoc:
+        def __len__(self) -> int:
+            return 1
+
+        def get_page_size(self, _index: int) -> tuple[float, float]:
+            return (200.0, 200.0)
+
+        def __iter__(self) -> object:
+            return iter([FakePage()])
+
+        def close(self) -> None:
+            events.append("doc.close")
+
+    monkeypatch.setattr(checks, "_open", lambda _data: FakeDoc())
+    with pytest.raises(Refused, match=r"damaged or protected"):
+        checks.check_pdf_and_kind(sample)
+    assert "page.close" in events
+    assert events.count("doc.close") >= 1
+
+
 def test_bytes_are_stored_under_their_hash_and_never_twice(tmp_path: Path) -> None:
     data = pdf(1)
     sha = sha256_of(data)

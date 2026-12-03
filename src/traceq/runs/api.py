@@ -145,9 +145,14 @@ _run_summary_cache: OrderedDict[_RunSummaryCacheKey, RunSummary] = OrderedDict()
 def scan_runs(runs: Path) -> list[RunSummary]:
     """Every run folder, newest first, with a bounded per-file stat/mtime cache."""
     runs_resolved = runs.resolve()
+    runs_prefix = str(runs_resolved)
     if not runs_resolved.is_dir():
         with _run_summary_cache_lock:
-            stale = [k for k in _run_summary_cache if Path(k[0]).parent.parent == runs_resolved]
+            stale = [
+                k
+                for k in _run_summary_cache
+                if os.path.dirname(os.path.dirname(k[0])) == runs_prefix
+            ]
             for k in stale:
                 del _run_summary_cache[k]
         return []
@@ -173,20 +178,24 @@ def scan_runs(runs: Path) -> list[RunSummary]:
         if not stat.S_ISREG(st.st_mode):
             continue
         key: _RunSummaryCacheKey = (
-            str(run_json.resolve()),
+            str(run_json),
             st.st_mtime_ns,
             st.st_size,
             st.st_ino,
         )
-        live_keys.add(key)
         with _run_summary_cache_lock:
             cached = _run_summary_cache.get(key)
             if cached is not None:
                 _run_summary_cache.move_to_end(key)
         if cached is not None:
+            live_keys.add(key)
             found.append(cached)
             continue
-        summary = run_summary(run_dir)
+        try:
+            summary = run_summary(run_dir)
+        except FileNotFoundError:
+            continue
+        live_keys.add(key)
         with _run_summary_cache_lock:
             _run_summary_cache[key] = summary
             _run_summary_cache.move_to_end(key)
@@ -198,7 +207,7 @@ def scan_runs(runs: Path) -> list[RunSummary]:
         stale = [
             k
             for k in _run_summary_cache
-            if Path(k[0]).parent.parent == runs_resolved and k not in live_keys
+            if os.path.dirname(os.path.dirname(k[0])) == runs_prefix and k not in live_keys
         ]
         for k in stale:
             del _run_summary_cache[k]

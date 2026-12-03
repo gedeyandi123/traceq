@@ -428,3 +428,73 @@ def test_scan_runs_caches_per_file_and_invalidates_on_edit_add_delete(
     _write_run("20261201T130000Z-r4", "2026-12-01T13:00:00Z", "model-d")
     runs_api.scan_runs(runs_dir)
     assert len(runs_api._run_summary_cache) <= 2  # pyright: ignore[reportPrivateUsage]
+
+
+def test_scan_runs_skips_vanished_run_on_toctou_and_prunes_symlinks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from traceq.runs import api as runs_api
+
+    runs_api._run_summary_cache.clear()  # pyright: ignore[reportPrivateUsage]
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()
+
+    def _write_run(run_id: str, created: str) -> Path:
+        folder = runs_dir / run_id
+        folder.mkdir(parents=True, exist_ok=True)
+        p = folder / "run.json"
+        p.write_text(
+            json.dumps(
+                {
+                    "run_id": run_id,
+                    "created": created,
+                    "corpus": {"equipment": "TP-201"},
+                    "model": "m",
+                    "mode": "replay",
+                    "pipeline_version": "0.1.0",
+                }
+            ),
+            encoding="utf-8",
+        )
+        return folder
+
+    r1 = _write_run("20261201T100000Z-r1", "2026-12-01T10:00:00Z")
+    r2 = _write_run("20261201T110000Z-r2", "2026-12-01T11:00:00Z")
+    real_run_summary = runs_api.run_summary
+
+    def _flaky_run_summary(path: Path) -> Any:
+        if path.name == r1.name:
+            raise FileNotFoundError(path / "run.json")
+        return real_run_summary(path)
+
+    monkeypatch.setattr(runs_api, "run_summary", _flaky_run_summary)
+    found = runs_api.scan_runs(runs_dir)
+    assert [r.run_id for r in found] == ["20261201T110000Z-r2"]
+    assert all(
+        r1.name not in k[0]
+        for k in runs_api._run_summary_cache  # pyright: ignore[reportPrivateUsage]
+    )
+
+    # Symlinked run directory pointing outside runs_dir must be pruned cleanly when removed.
+    monkeypatch.setattr(runs_api, "run_summary", real_run_summary)
+    external_target = tmp_path / "external_run"
+    external_target.mkdir()
+    (external_target / "run.json").write_text(
+        (r2 / "run.json").read_text(encoding="utf-8").replace("r2", "r_ext"),
+        encoding="utf-8",
+    )
+    link_path = runs_dir / "20261201T120000Z-rext"
+    try:
+        link_path.symlink_to(external_target, target_is_directory=True)
+    except OSError:
+        # Windows without Developer Mode / SeCreateSymbolicLinkPrivilege
+        return
+    with_link = runs_api.scan_runs(runs_dir)
+    assert "20261201T120000Z-rext" in [r.run_id for r in with_link]
+    link_path.unlink()
+    after_unlink = runs_api.scan_runs(runs_dir)
+    assert "20261201T120000Z-rext" not in [r.run_id for r in after_unlink]
+    assert all(
+        "external_run" not in k[0] and "rext" not in k[0]
+        for k in runs_api._run_summary_cache  # pyright: ignore[reportPrivateUsage]
+    )

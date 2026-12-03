@@ -25,10 +25,12 @@ from openpyxl import load_workbook
 from traceq.documents.xlsx import (
     DEFAULT_MAX_COLS,
     DEFAULT_MAX_ROWS,
+    MAX_METADATA_XML_BYTES,
+    MAX_STYLES_XML_BYTES,
+    XmlPrologChecker,
     check_active_bounds,
-    check_xml_prolog_no_dtd,
     format_mb,
-    read_bounded_zip_entry,
+    stream_bounded_zip_entry,
     xlsx_max_uncompressed_bytes,
 )
 
@@ -50,6 +52,8 @@ DEFAULT_MAX_ZIP_RATIO = 100.0
 DEFAULT_MAX_ZIP_ENTRIES = 1000
 DEFAULT_MAX_SHEETS = 20
 MIN_BORN_DIGITAL_CHARS = 32
+_MAX_STYLES_XML_BYTES = MAX_STYLES_XML_BYTES
+_MAX_METADATA_XML_BYTES = MAX_METADATA_XML_BYTES
 
 
 def scaled_render_pixels(max_pages: int, *, scan: bool = False) -> int:
@@ -267,11 +271,16 @@ def check_pdf_and_kind(
         kind: PdfKind = "scan"
         for page in document:
             try:
-                textpage = page.get_textpage()
                 try:
-                    page_text = str(textpage.get_text_bounded())
-                finally:
-                    textpage.close()
+                    textpage = page.get_textpage()
+                    try:
+                        page_text = str(textpage.get_text_bounded())
+                    finally:
+                        textpage.close()
+                except Exception as e:
+                    raise Refused(
+                        "the file is not a PDF that can be read (damaged or protected)"
+                    ) from e
             finally:
                 page.close()
             non_ws_chars += sum(1 for ch in page_text if not ch.isspace())
@@ -326,9 +335,168 @@ def _is_ole_encrypted_ooxml(data: bytes) -> bool:
     )
 
 
-def _looks_like_xml(entry_bytes: bytes) -> bool:
-    head = entry_bytes[:64].lstrip(b" \t\r\n\x00\xef\xbb\xbf\xff\xfe")
-    return head.startswith(b"<")
+class _NonXmlEntryPrologFilter:
+    """Detects whether a non-.xml/.rels ZIP entry begins with XML (across BOM/UTF-8/16/32 and
+    arbitrary leading whitespace) in O(1) memory and checks its prolog if so."""
+
+    def __init__(self, *, context: str) -> None:
+        self._context = context
+        self._head: bytearray | None = bytearray()
+        self._bom = b""
+        self._unit = 1
+        self._ws_units: tuple[bytes, ...] = (b" ", b"\t", b"\r", b"\n")
+        self._xml_prefixes: tuple[bytes, ...] = (b"<", b"\x4c\x5a", b"\x4c\x6f")
+        self._decided: bool | None = None
+        self._checker: XmlPrologChecker | None = None
+        self._carry = bytearray()
+
+    def _configure_from_head(self, head: bytes) -> bytes:
+        if head.startswith(b"\xff\xfe\x00\x00"):
+            self._bom, self._unit = head[:4], 4
+            self._ws_units = (
+                b" \x00\x00\x00",
+                b"\t\x00\x00\x00",
+                b"\r\x00\x00\x00",
+                b"\n\x00\x00\x00",
+            )
+            self._xml_prefixes = (b"<\x00\x00\x00",)
+            return head[4:]
+        if head.startswith(b"\x00\x00\xfe\xff"):
+            self._bom, self._unit = head[:4], 4
+            self._ws_units = (
+                b"\x00\x00\x00 ",
+                b"\x00\x00\x00\t",
+                b"\x00\x00\x00\r",
+                b"\x00\x00\x00\n",
+            )
+            self._xml_prefixes = (b"\x00\x00\x00<",)
+            return head[4:]
+        if head.startswith(b"\xff\xfe"):
+            self._bom, self._unit = head[:2], 2
+            self._ws_units = (b" \x00", b"\t\x00", b"\r\x00", b"\n\x00")
+            self._xml_prefixes = (b"<\x00",)
+            return head[2:]
+        if head.startswith(b"\xfe\xff"):
+            self._bom, self._unit = head[:2], 2
+            self._ws_units = (b"\x00 ", b"\x00\t", b"\x00\r", b"\x00\n")
+            self._xml_prefixes = (b"\x00<",)
+            return head[2:]
+        if head.startswith(b"\xef\xbb\xbf"):
+            self._bom = head[:3]
+            return head[3:]
+        elif (
+            len(head) >= 4
+            and head[0] in (0x20, 0x09, 0x0A, 0x0D, 0x3C)
+            and head[1:4] == b"\x00\x00\x00"
+        ):
+            self._unit = 4
+            self._ws_units = (
+                b" \x00\x00\x00",
+                b"\t\x00\x00\x00",
+                b"\r\x00\x00\x00",
+                b"\n\x00\x00\x00",
+            )
+            self._xml_prefixes = (b"<\x00\x00\x00",)
+        elif (
+            len(head) >= 4
+            and head[0:3] == b"\x00\x00\x00"
+            and head[3] in (0x20, 0x09, 0x0A, 0x0D, 0x3C)
+        ):
+            self._unit = 4
+            self._ws_units = (
+                b"\x00\x00\x00 ",
+                b"\x00\x00\x00\t",
+                b"\x00\x00\x00\r",
+                b"\x00\x00\x00\n",
+            )
+            self._xml_prefixes = (b"\x00\x00\x00<",)
+        elif len(head) >= 4 and head[0] != 0 and head[1] == 0 and head[2] != 0 and head[3] == 0:
+            self._unit = 2
+            self._ws_units = (b" \x00", b"\t\x00", b"\r\x00", b"\n\x00")
+            self._xml_prefixes = (b"<\x00",)
+        elif len(head) >= 4 and head[0] == 0 and head[1] != 0 and head[2] == 0 and head[3] != 0:
+            self._unit = 2
+            self._ws_units = (b"\x00 ", b"\x00\t", b"\x00\r", b"\x00\n")
+            self._xml_prefixes = (b"\x00<",)
+        return head
+
+    def _scan_units(self, data: bytes, *, final: bool) -> None:
+        self._carry.extend(data)
+        pos = 0
+        limit = len(self._carry)
+        unit = self._unit
+        while pos + unit <= limit:
+            token = bytes(self._carry[pos : pos + unit])
+            if token in self._ws_units:
+                pos += unit
+                continue
+            if unit == 1 and token[0] == 0:
+                pos += 1
+                continue
+            rem = bytes(self._carry[pos:])
+            if len(rem) < max(len(p) for p in self._xml_prefixes) and not final:
+                del self._carry[:pos]
+                return
+            if rem.startswith(self._xml_prefixes):
+                self._decided = True
+                self._checker = XmlPrologChecker(context=self._context)
+                if self._bom:
+                    self._checker.feed(self._bom)
+                self._checker.feed(rem)
+            else:
+                self._decided = False
+            self._carry.clear()
+            return
+        del self._carry[:pos]
+        if final and self._carry:
+            rem = bytes(self._carry)
+            self._carry.clear()
+            if rem.startswith(self._xml_prefixes):
+                self._decided = True
+                self._checker = XmlPrologChecker(context=self._context)
+                if self._bom:
+                    self._checker.feed(self._bom)
+                self._checker.feed(rem)
+            else:
+                self._decided = False
+
+    def feed(self, chunk: bytes) -> None:
+        if not chunk or self._decided is False:
+            return
+        if self._checker is not None:
+            if not self._checker.done:
+                self._checker.feed(chunk)
+            return
+        if self._head is not None and len(self._head) < 4:
+            self._head.extend(chunk)
+            if len(self._head) < 4:
+                return
+            rem = self._configure_from_head(bytes(self._head))
+            self._head = None
+            self._scan_units(rem, final=False)
+            return
+        self._scan_units(chunk, final=False)
+
+    def finish(self) -> None:
+        if self._decided is False:
+            return
+        if self._checker is not None:
+            self._checker.finish()
+            return
+        if self._head:
+            rem = self._configure_from_head(bytes(self._head))
+            self._head = None
+            self._scan_units(rem, final=True)
+        elif self._carry:
+            self._scan_units(b"", final=True)
+        if self._checker is not None:
+            self._checker.finish()
+
+
+def _raise_xml_refused(exc: ValueError) -> None:
+    if "DTD" in str(exc):
+        raise Refused("the spreadsheet contains disallowed XML DTD declarations") from exc
+    raise Refused("the .xlsx workbook cannot be read (damaged XML)") from exc
 
 
 def check_xlsx(
@@ -367,6 +535,8 @@ def check_xlsx(
                     f" {max_zip_entries}"
                 )
             lower_names = {info.filename.lower() for info in infolist}
+            if len(lower_names) != len(infolist):
+                raise Refused("the spreadsheet archive contains duplicate member paths")
             basenames = {info.filename.rsplit("/", 1)[-1].lower() for info in infolist}
             if (
                 any(info.flag_bits & 0x1 for info in infolist)
@@ -381,8 +551,25 @@ def check_xlsx(
             already_decompressed = 0
             remaining_budget = eff_uncompressed
             for info in infolist:
+                lower_name = info.filename.lower()
+                if lower_name == "xl/styles.xml":
+                    entry_cap = min(remaining_budget, _MAX_STYLES_XML_BYTES)
+                elif lower_name in (
+                    "[content_types].xml",
+                    "xl/workbook.xml",
+                ) or lower_name.endswith(".rels"):
+                    entry_cap = min(remaining_budget, _MAX_METADATA_XML_BYTES)
+                else:
+                    entry_cap = remaining_budget
+
+                is_xml_ext = lower_name.endswith((".xml", ".rels"))
+                xml_checker = XmlPrologChecker(context="the spreadsheet") if is_xml_ext else None
+                non_xml_filter = (
+                    None if is_xml_ext else _NonXmlEntryPrologFilter(context="the spreadsheet")
+                )
+                entry_size = 0
                 try:
-                    entry_bytes = read_bounded_zip_entry(
+                    for chunk in stream_bounded_zip_entry(
                         zf,
                         info,
                         remaining_budget,
@@ -390,20 +577,38 @@ def check_xlsx(
                         compressed_archive_bytes=len(data),
                         already_decompressed_bytes=already_decompressed,
                         max_zip_ratio=max_zip_ratio,
-                    )
+                    ):
+                        entry_size += len(chunk)
+                        if entry_size > entry_cap:
+                            raise Refused(
+                                f"the spreadsheet metadata entry '{info.filename}' "
+                                "exceeds the safety cap"
+                            )
+                        if xml_checker is not None:
+                            if not xml_checker.done:
+                                try:
+                                    xml_checker.feed(chunk)
+                                except ValueError as e:
+                                    _raise_xml_refused(e)
+                        elif non_xml_filter is not None:
+                            try:
+                                non_xml_filter.feed(chunk)
+                            except ValueError as e:
+                                _raise_xml_refused(e)
+                    if xml_checker is not None and not xml_checker.done:
+                        try:
+                            xml_checker.finish()
+                        except ValueError as e:
+                            _raise_xml_refused(e)
+                    elif non_xml_filter is not None:
+                        try:
+                            non_xml_filter.finish()
+                        except ValueError as e:
+                            _raise_xml_refused(e)
                 except ValueError as e:
                     raise Refused(str(e)) from e
-                already_decompressed += len(entry_bytes)
-                remaining_budget -= len(entry_bytes)
-                if info.filename.lower().endswith((".xml", ".rels")) or _looks_like_xml(
-                    entry_bytes
-                ):
-                    try:
-                        check_xml_prolog_no_dtd(entry_bytes, context="the spreadsheet")
-                    except ValueError as e:
-                        raise Refused(
-                            "the spreadsheet contains disallowed XML DTD declarations"
-                        ) from e
+                already_decompressed += entry_size
+                remaining_budget -= entry_size
     except Refused:
         raise
     except (zipfile.BadZipFile, OSError, EOFError) as e:
