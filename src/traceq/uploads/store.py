@@ -8,6 +8,10 @@ committed), queues the job under the revision number the caller read under that 
 Equipment, so two uploads that did not fail never share one; a failed one's number may be
 given again) and adds the job and its Audit Trail entry. Nothing is dispatched
 before the reservation holds.
+
+Lock hierarchy invariant (ADR 0007 Phase 3): ``public.audit_trail_chain_head`` is always the
+leaf lock in every transaction. Acquire all domain/advisory locks and complete all ``upload_jobs``
+and ``upload_budget`` writes before calling ``audit.append(...)``.
 """
 
 from __future__ import annotations
@@ -423,6 +427,7 @@ def finish(
     )
 
 
+_INTERRUPTED_MESSAGE = "the worker stopped before this upload finished; upload it again"
 CANCELLED_MESSAGE = "this upload was cancelled; upload it again"
 UNSERVED_MESSAGE = (
     "uploads are not turned on on this server, so nothing would ever run this one; upload it"
@@ -569,23 +574,61 @@ def reap_queued(session: Session, *, older_than: timedelta = REAP_AFTER) -> list
 def interrupted(session: Session) -> list[Job]:
     """Jobs still ``running`` while no worker holds the lock: a worker died. Each fails and
     releases its reservation, so the queue does not stay stuck; it is charged the whole
-    reservation (as a failed live job is), since live calls may already have been billed."""
+    reservation (as a failed live job is), since live calls may already have been billed.
+
+    Preserves the leaf-lock invariant: locks and updates all ``upload_jobs`` rows and updates
+    ``upload_budget`` before appending any ``audit_trail`` entries.
+    """
     rows = (
         session.execute(
-            text(f"SELECT {_COLUMNS} FROM upload_jobs WHERE status = 'running' ORDER BY id")
+            text(
+                f"SELECT {_COLUMNS} FROM upload_jobs WHERE status = 'running'"
+                " ORDER BY id FOR UPDATE"
+            )
         )
         .mappings()
         .all()
     )
     jobs = [_job(m) for m in rows]
+    if not jobs:
+        return []
+
+    job_ids = [job.id for job in jobs]
+    session.execute(
+        text(
+            "UPDATE upload_jobs SET status = 'failed', run_id = NULL, cost_usd = reserved_usd,"
+            " message = :message, finished_at = clock_timestamp()"
+            " WHERE id = ANY(:ids) AND status = 'running'"
+        ),
+        {"message": _INTERRUPTED_MESSAGE, "ids": job_ids},
+    )
+    total_reserved = sum((job.reserved_usd for job in jobs), Decimal(0))
+    session.execute(
+        text(
+            "UPDATE upload_budget SET reserved_usd = reserved_usd - :reserved,"
+            " spent_usd = spent_usd + :cost WHERE id = 1"
+        ),
+        {"reserved": total_reserved, "cost": total_reserved},
+    )
     for job in jobs:
-        finish(
+        audit_prefix = "vault analysis" if job.job_kind == "vault_analysis" else "draft upload"
+        audit.append(
             session,
-            job,
-            run_id=None,
-            cost=job.reserved_usd,
-            message="the worker stopped before this upload finished; upload it again",
-            interrupted=True,
+            WORKER_ACTOR,
+            f"{audit_prefix} interrupted",
+            "upload_job",
+            str(job.id),
+            old={"status": "running"},
+            new={
+                "status": "failed",
+                "equipment": job.equipment,
+                "rev": job.rev,
+                "job_kind": job.job_kind,
+                "run_id": None,
+                "cost_usd": str(job.reserved_usd),
+                "reserved_usd": str(job.reserved_usd),
+                "message": _INTERRUPTED_MESSAGE,
+            },
         )
     return jobs
 

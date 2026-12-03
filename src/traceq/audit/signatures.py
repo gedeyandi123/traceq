@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -144,6 +144,17 @@ def signature_label(record: ElectronicSignature | None) -> str:
     if record.is_demo:
         return DEMO_SIGNATURE_LABEL
     return ELECTRONIC_SIGNATURE_LABEL
+
+
+def signature_audit_fields(sig: ElectronicSignature) -> dict[str, JsonValue]:
+    """Audit-trail anchoring fields for an Electronic Signature (ADR 0007 Phase 3)."""
+    return {
+        "signature_id": sig.id,
+        "signature_content_hash": sig.content_hash,
+        "signature_meaning": sig.signature_meaning,
+        "auth_time": sig.auth_time.astimezone(UTC).isoformat(),
+        "is_demo": sig.is_demo,
+    }
 
 
 def verify_signature(record: ElectronicSignature, expected_content_hash: str) -> bool:

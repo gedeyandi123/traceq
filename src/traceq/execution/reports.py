@@ -601,7 +601,7 @@ def approve_qualification_report(
         "pdf_sha256": pdf_sha,
         "template_version": QUALIFICATION_TEMPLATE_VERSION,
         "typst_version": TYPST_VERSION,
-        "signature_id": sig.id,
+        **audit.signature_audit_fields(sig),
     }
     audit.append(
         session,

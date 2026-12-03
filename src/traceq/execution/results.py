@@ -1584,7 +1584,7 @@ def confirm_witness(
         "version_hash": latest.version_hash,
         "confirmation_id": confirmation.id,
         "note": audit.DEMO_SIGNATURE_LABEL if is_demo else audit.ELECTRONIC_SIGNATURE_LABEL,
-        "signature_id": sig.id,
+        **audit.signature_audit_fields(sig),
     }
     audit.append(
         session,

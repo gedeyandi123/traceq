@@ -16,6 +16,7 @@ HERE = Path(__file__).parent
 OWNER_ROLE = "traceq_owner"
 APP_ROLE = "traceq_app"
 WORKER_ROLE = "traceq_worker"
+AUDITOR_ROLE = "traceq_auditor"
 
 
 @cache
