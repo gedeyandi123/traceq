@@ -451,3 +451,45 @@ Saat memverifikasi build pasca-Epic `#526` (`--stage qualification-report` pada 
 - **`/runs/<id>/report` (Laporan Kualifikasi):** tabel Langkah Uji menampilkan **Kriteria penerimaan** dan **Nilai Teramati Akhir** langsung di baris, serta detail expandable untuk **Instrumen Terkalibrasi**, **Observasi**, **Investigasi**, dan **CAPA**; ringkasan total baris & deviasi berada di header atas.
 - **`/audit` (Audit Trail):** filter `Aksi` & `Jenis rekaman` berupa dropdown `<FieldSelect>` berlabel GMP Bahasa Indonesia (kode teknis mentah tetap terlihat di `title` & `AuditDetailDrawer`), dan filter dapat dilipat pada `<640px`.
 - **`/equipment/TP-201/documents` (Vault):** menampilkan banner provenance korpus bila run berasal dari impor korpus, serta format ukuran MB dan estimasi USD memakai `Intl.NumberFormat("id-ID")`.
+
+---
+
+## 18. Audit Trail Tahap 3: Rantai Hash, Checkpoint Off-DB & Tinjauan Akses Pengguna (Epic #543)
+
+Fitur Tahap 3 ADR 0007 (`#543`: `#545`, `#546`, `#547`, `#548`) menambah rantai hash SHA-256 pada `audit_trail`, ekspor checkpoint ke luar basis data via CLI, dan layar **Tinjauan Akses Pengguna** (`/audit/access-review`).
+
+### 18.1 Verifikasi `/audit` & Rantai Hash
+
+1. Masuk sebagai persona apa pun (mis. `ayu` atau `dewi`) dan buka `/audit`.
+2. Pastikan sub-navigasi 2 tab tampil di bawah header (`Audit Trail` `/audit` · `Tinjauan Akses Pengguna` `/audit/access-review`), sementara bilah navigasi atas tetap 3 item.
+3. Periksa banner ADR 0007: menyatakan trigger append-only + `audit_trail_hash_chain` aktif dan verifikasi checkpoint di luar basis data dijalankan melalui `traceq audit verify`.
+4. Pada panel **Integritas Rantai Hash (Postgres)** (`AuditIntegrityBar`), klik **`Periksa integritas rantai hash`**:
+   - Hasil valid menampilkan lencana netral **`Rantai hash cocok`** + ikon `ShieldCheck` (bukan hijau `pass`, bukan *"Terverifikasi"*), jumlah entri diperiksa, dan catatan bahwa jangkar off-DB memerlukan `traceq audit verify`.
+5. Klik **`Detail JSON`** pada salah satu baris untuk membuka `AuditDetailDrawer` dan periksa `chain_seq`, `entry_hash` (`Salin hash`), serta `prev_hash` (`Salin hash`).
+
+### 18.2 Ekspor & Verifikasi Checkpoint Off-DB (CLI)
+
+```powershell
+# Ekspor kepala rantai ke direktori checkpoint lokal (atau bucket S3 Object Lock via --s3-bucket)
+uv run traceq audit export-head --checkpoint-dir ./checkpoints-demo
+
+# Verifikasi independen rantai Postgres + checkpoint off-DB (dapat memakai peran baca-saja traceq_auditor)
+uv run traceq audit verify --checkpoint-dir ./checkpoints-demo
+```
+
+### 18.3 Tinjauan Akses Pengguna (`/audit/access-review`)
+
+1. Buka tab **`Tinjauan Akses Pengguna`** (`/audit/access-review`):
+   - Masuk sebagai `ayu` (bukan `qualification-approver`): jalankan **`Buat Pratinjau`** (tanpa daftar IdP dan/atau dengan berkas `.json` `schema_version = 1` maks. `512 KB`). Pastikan tabel **Prinsipal & Aktivitas Manusia**, **Temuan Pemisahan Tugas (SoD)** (**Konflik Simultan** vs **Perubahan Peran dalam Periode**), dan **Aktor Sistem & CLI** tampil lengkap; tombol tanda tangan tidak muncul (catatan peran `qualification-approver` tampil).
+   - Masuk sebagai `dewi` (`qualification-approver`), buat pratinjau, lalu klik **`Tandatangani & Terbitkan PDF`**:
+     - `ElectronicSignatureDialog` menampilkan makna **`Ditinjau (reviewed)`** dan `content_hash`.
+     - Pada mode OIDC, status form dan daftar IdP (`roster_expected=1`) dipulihkan aman lewat `sessionStorage`; jika pemulihan gagal saat `roster_expected=1`, penandatanganan diblokir dan pengguna diminta melampirkan ulang daftar IdP.
+   - Setelah terbit, baris muncul di **Riwayat Ekspor Imutabel** dengan `SignatureBadge` (`Ditinjau (reviewed)`), `CopyHashButton` (`snap` & `pdf`), dan tautan **`Unduh PDF`** (`/api/audit/access-reviews/{id}/pdf`).
+   - Pada `/audit`, entri `access review signed` tampil sebagai **`Tinjauan akses pengguna ditandatangani`** dengan jenis rekaman **`Tinjauan Akses Pengguna`**.
+
+### 18.4 Checkpoint Visual & Kontras (`#548`)
+
+- **3 Des 2026 (`feat/audit-phase3-slice-3`, build produksi `npm run build` + `npm start` + `scripts/demo.py` r10 + Chrome headless CDP):**
+  - **Viewport (`6/6` kombinasi lulus, `0` horizontal overflow):** `/audit` (`390x844`, `1366x768`, `1440x900`) dan `/audit/access-review` (`390x844`, `1366x768`, `1440x900`) semuanya mencatat `overflowPx = 0`, `0` console error, `0` page error, dan `0` network request gagal.
+  - **Navigasi & Kontras WCAG 2.1 AA:** bilah header atas tetap 3 item, sub-navigasi `/audit` menampilkan 2 tab (`aria-current="page"`), lencana netral **`Rantai hash cocok`** (`rgb(71, 85, 105)` pada `rgb(255, 255, 255)`) mencatat rasio kontras `7,58:1`, tab sub-nav aktif `5,25:1`, tombol utama `5,47:1`, dan judul `h1` `17,85:1`.
+  - **Alur Interaktif E2E:** `AuditIntegrityBar` menampilkan hasil cocok netral + catatan `traceq audit verify`; `AuditDetailDrawer` menampilkan `chain_seq`, `entry_hash`, dan `prev_hash`; `/audit/access-review` menyusun pratinjau tanpa roster, menandatangani sebagai `dewi` (`Ditinjau (reviewed)`), menampilkan ekspor di **Riwayat Ekspor Imutabel**, dan `GET /api/audit/access-reviews/1/pdf` mengembalikan `200 application/pdf`. Seluruh server demo dihentikan bersih sesudah pemeriksaan.

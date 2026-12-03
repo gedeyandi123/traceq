@@ -99,12 +99,19 @@ test("every namespace a client component under (home) uses reaches the browser",
       "app/(home)/page.tsx",
       "app/(home)/audit/",
       "app/(home)/equipment/",
-      "components/AuditView.tsx",
+      "components/AccessReviewHistoryTable.tsx",
+      "components/AccessReviewPreviewPanels.tsx",
+      "components/AccessReviewWorkbench.tsx",
       "components/AuditDetail.tsx",
       "components/AuditDetailDrawer.tsx",
+      "components/AuditIntegrityBar.tsx",
+      "components/AuditSubNav.tsx",
+      "components/AuditView.tsx",
       "components/DraftUploadView.tsx",
+      "components/ElectronicSignatureDialog.tsx",
       "components/EquipmentRegistryView.tsx",
       "components/EquipmentVaultView.tsx",
+      "components/SignatureBadge.tsx",
       "components/vault/",
     ]),
   ).toEqual([]);
@@ -112,7 +119,25 @@ test("every namespace a client component under (home) uses reaches the browser",
 
 test("audit, equipment, vault, upload, and run routes forward every namespace their client components use", () => {
   expect(
-    unforwarded(SRC, join(SRC, "app", "(home)", "audit"), [...ROOT_CLIENT_NAMESPACES, "audit"]),
+    unforwarded(SRC, join(SRC, "app", "(home)", "audit", "layout.tsx"), [
+      ...ROOT_CLIENT_NAMESPACES,
+      "audit",
+    ]),
+  ).toEqual([]);
+  expect(
+    unforwarded(SRC, join(SRC, "app", "(home)", "audit", "page.tsx"), [
+      ...ROOT_CLIENT_NAMESPACES,
+      "audit",
+    ]),
+  ).toEqual([]);
+  expect(
+    unforwarded(SRC, join(SRC, "app", "(home)", "audit", "access-review"), [
+      ...ROOT_CLIENT_NAMESPACES,
+      "audit",
+      "signature",
+      "protocol",
+      "decisions",
+    ]),
   ).toEqual([]);
   expect(
     unforwarded(SRC, join(SRC, "app", "(home)", "page.tsx"), [...ROOT_CLIENT_NAMESPACES, "equipment"]),
@@ -154,6 +179,7 @@ test("every forwarded namespace exists in the messages", () => {
     expect(messages).toHaveProperty(ns);
   }
   expect(messages.draft.devOnly).toMatch(/dev only/i);
+  expect(messages.signature.meanings.reviewed).toBe("Ditinjau (reviewed)");
   expect(JSON.stringify(messages)).not.toContain("keterunutan");
 });
 

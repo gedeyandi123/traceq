@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 
 import type { AuditEntryView } from "@/api/client";
 import { formatWhen } from "@/components/formatWhen";
+import { CopyHashButton } from "@/components/ui/CopyHashButton";
 import { Drawer } from "@/components/ui/Drawer";
 
 function formatJsonBlock(value: unknown): string {
@@ -21,6 +22,7 @@ export function AuditDetailDrawer({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("audit");
+  const ui = useTranslations("ui");
 
   return (
     <Drawer
@@ -64,6 +66,40 @@ export function AuditDetailDrawer({
           <div className="sm:col-span-2">
             <dt className="font-semibold text-ink-muted">{t("detailFields.reason")}</dt>
             <dd className="mt-0.5 text-ink">{entry.reason ?? t("noReason")}</dd>
+          </div>
+          <div>
+            <dt className="font-semibold text-ink-muted">{t("detailFields.chainSeq")}</dt>
+            <dd className="mt-0.5 font-mono text-ink tabular-nums">
+              #{entry.chain_seq} · v{entry.hash_scheme_version}
+            </dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="font-semibold text-ink-muted">{t("detailFields.entryHash")}</dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-2">
+              <code className="rounded bg-sunken px-1.5 py-0.5 font-mono text-[11px] break-all text-ink tabular-nums">
+                {entry.entry_hash}
+              </code>
+              <CopyHashButton
+                value={entry.entry_hash}
+                copyLabel={ui("copyHash")}
+                copiedLabel={ui("copied")}
+                className="h-6 px-2 text-[11px]"
+              />
+            </dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="font-semibold text-ink-muted">{t("detailFields.prevHash")}</dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-2">
+              <code className="rounded bg-sunken px-1.5 py-0.5 font-mono text-[11px] break-all text-ink tabular-nums">
+                {entry.prev_hash}
+              </code>
+              <CopyHashButton
+                value={entry.prev_hash}
+                copyLabel={ui("copyHash")}
+                copiedLabel={ui("copied")}
+                className="h-6 px-2 text-[11px]"
+              />
+            </dd>
           </div>
         </dl>
 

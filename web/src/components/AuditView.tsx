@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import type { AuditTrailPage } from "@/api/client";
 import { AuditDetailButton } from "@/components/AuditDetail";
+import { AuditIntegrityBar } from "@/components/AuditIntegrityBar";
 import { formatWhen } from "@/components/formatWhen";
 import { Alert } from "@/components/ui/Alert";
 import { FieldInput, FieldSelect } from "@/components/ui/FormControls";
@@ -61,6 +62,7 @@ const KNOWN_AUDIT_ACTIONS = [
   "deviation closed",
   "deviation returned",
   "qualification report approved",
+  "access review signed",
 ] as const;
 
 const KNOWN_RECORD_TYPES = [
@@ -81,6 +83,7 @@ const KNOWN_RECORD_TYPES = [
   "execution_attempt_version",
   "execution_deviation",
   "report_export",
+  "access_review",
 ] as const;
 
 const KNOWN_ACTION_SET = new Set<string>(KNOWN_AUDIT_ACTIONS);
@@ -216,6 +219,8 @@ export function AuditView({
       <Alert tone="info" title={t("adrNoticeTitle")}>
         <p className="m-0 text-ink">{t("adrNotice")}</p>
       </Alert>
+
+      {state.kind === "ok" && <AuditIntegrityBar chainHead={state.page.chain_head} />}
 
       <form
         key={filterKey}
