@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,12 +22,13 @@ from sqlalchemy import (
     select,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, insert
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from traceq import audit
 from traceq.db.draft_revisions import DOCUMENT_VERSIONS
 from traceq.db.locks import lock_equipment
+from traceq.db.report_exports import REPORT_EXPORTS
 from traceq.db.vault_queries import EQUIPMENT, EQUIPMENT_EVENTS, EQUIPMENT_TAG_RE
 from traceq.proposals import decisions
 from traceq.proposals.store import (
@@ -97,23 +99,6 @@ REVIEW_ROUND_EVENTS = Table(
     Column("subject", Text),
     Column("issuer", Text),
     Column("name", Text),
-)
-REPORT_EXPORTS = Table(
-    "report_exports",
-    _META,
-    Column("id", BigInteger, primary_key=True),
-    Column("round_id", BigInteger),
-    Column("execution_id", BigInteger),
-    Column("report_kind", Text),
-    Column("at", DateTime(timezone=True)),
-    Column("subject", Text),
-    Column("issuer", Text),
-    Column("name", Text),
-    Column("snapshot_json", JSONB),
-    Column("snapshot_hash", Text),
-    Column("pdf_sha256", Text),
-    Column("template_version", Text),
-    Column("typst_version", Text),
 )
 
 
@@ -272,7 +257,12 @@ def _extract_documents(run: RunFiles) -> list[dict[str, Any]]:
 
 
 def register_import(
-    session: Session, actor: audit.Actor, imported: Imported, run: RunFiles
+    session: Session,
+    actor: audit.Actor,
+    imported: Imported,
+    run: RunFiles,
+    *,
+    audit_sink: Callable[[Callable[[], None]], None] | None = None,
 ) -> None:
     """Opens a 1:1 review round and records document versions for a newly imported run.
 
@@ -375,20 +365,27 @@ def register_import(
             name=actor.name,
         )
     )
-    audit.append(
-        session,
-        actor,
-        "review round opened",
-        "review_round",
-        str(round_id),
-        new={
-            "round_id": round_id,
-            "equipment": imported.equipment,
-            "round_number": round_number,
-            "run_id": imported.run_id,
-            "previous_round_id": previous_round_id,
-        },
-    )
+
+    def _emit_audit() -> None:
+        audit.append(
+            session,
+            actor,
+            "review round opened",
+            "review_round",
+            str(round_id),
+            new={
+                "round_id": round_id,
+                "equipment": imported.equipment,
+                "round_number": round_number,
+                "run_id": imported.run_id,
+                "previous_round_id": previous_round_id,
+            },
+        )
+
+    if audit_sink is not None:
+        audit_sink(_emit_audit)
+    else:
+        _emit_audit()
 
 
 def _docs_for_run(session: Session, equipment: str, run_id: str) -> tuple[DocumentVersion, ...]:

@@ -185,7 +185,7 @@ def approve(
         "event_id": done.id,
         "submission_event_id": latest.event_id,
         "hash": latest.hash,
-        "signature_id": sig.id,
+        **audit.signature_audit_fields(sig),
     }
     if latest_rev is not None:
         new_audit["latest_draft_rev"] = latest_rev

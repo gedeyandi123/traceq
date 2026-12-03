@@ -23,6 +23,7 @@ from traceq.assembly import lifecycle as assembly_lifecycle
 from traceq.assembly.lifecycle import EVENTS as PROTOCOL_EVENTS
 from traceq.assembly.lifecycle import PROTOCOLS
 from traceq.db import transaction
+from traceq.db.report_exports import REPORT_EXPORTS
 from traceq.db.vault_queries import (
     EQUIPMENT,
     EQUIPMENT_EVENTS,
@@ -38,7 +39,7 @@ from traceq.execution.lifecycle import EXECUTIONS
 from traceq.execution.results import DEVIATION_EVENTS, DEVIATIONS
 from traceq.identity import Principal
 from traceq.reports import QualificationReportSnapshot, TechnicalConclusion
-from traceq.rounds.store import REPORT_EXPORTS, REVIEW_ROUND_EVENTS, REVIEW_ROUNDS, RoundStatus
+from traceq.rounds.store import REVIEW_ROUND_EVENTS, REVIEW_ROUNDS, RoundStatus
 from traceq.runs.api import RunSummary, scan_runs
 
 

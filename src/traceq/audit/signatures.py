@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -37,8 +37,9 @@ type RecordType = Literal[
     "deviation_closure",
     "witness_confirmation",
     "qualification_report",
+    "access_review",
 ]
-type SignatureMeaning = Literal["prepared", "approved", "witnessed"]
+type SignatureMeaning = Literal["prepared", "approved", "witnessed", "reviewed"]
 
 UNSIGNED_STATUS_LABEL = "a recorded status, not an Electronic Signature"
 DEMO_SIGNATURE_LABEL = (
@@ -51,7 +52,7 @@ ELECTRONIC_SIGNATURE_LABEL = (
 
 _REPLAY_CONSTRAINT = "electronic_signatures_signer_issuer_jti_key"
 
-_TABLE = Table(
+ELECTRONIC_SIGNATURES = Table(
     "electronic_signatures",
     MetaData(),
     Column("id", BigInteger, primary_key=True),
@@ -72,6 +73,7 @@ _TABLE = Table(
     Column("jti", Text),
     Column("is_demo", Boolean),
 )
+_TABLE = ELECTRONIC_SIGNATURES
 
 
 class SignatureReplayConflict(Exception):
@@ -144,6 +146,17 @@ def signature_label(record: ElectronicSignature | None) -> str:
     if record.is_demo:
         return DEMO_SIGNATURE_LABEL
     return ELECTRONIC_SIGNATURE_LABEL
+
+
+def signature_audit_fields(sig: ElectronicSignature) -> dict[str, JsonValue]:
+    """Audit-trail anchoring fields for an Electronic Signature (ADR 0007 Phase 3)."""
+    return {
+        "signature_id": sig.id,
+        "signature_content_hash": sig.content_hash,
+        "signature_meaning": sig.signature_meaning,
+        "auth_time": sig.auth_time.astimezone(UTC).isoformat(),
+        "is_demo": sig.is_demo,
+    }
 
 
 def verify_signature(record: ElectronicSignature, expected_content_hash: str) -> bool:

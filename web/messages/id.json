@@ -1563,7 +1563,8 @@
     "meanings": {
       "prepared": "Disiapkan (prepared)",
       "approved": "Disetujui (approved)",
-      "witnessed": "Disaksikan (witnessed)"
+      "witnessed": "Disaksikan (witnessed)",
+      "reviewed": "Ditinjau (reviewed)"
     },
     "targetLabel": "Rekaman Target",
     "signerLabel": "Ditandatangani sebagai",
@@ -1599,8 +1600,28 @@
     "unavailable": "API tidak dapat dihubungi atau sesi tidak valid.",
     "invalidFilterTitle": "Filter tidak valid",
     "invalidFilter": "Rentang waktu atau parameter filter tidak valid. Pastikan tanggal awal tidak melewati tanggal akhir.",
-    "adrNoticeTitle": "Perlindungan append-only basis data (ADR 0007)",
-    "adrNotice": "Tabel audit_trail dilindungi oleh trigger append-only pada basis data dan waktu dicatat dari jam basis data. Rantai hash dan verifikasi eksternal Tahap 3 belum dibangun.",
+    "adrNoticeTitle": "Perlindungan append-only & rantai hash basis data (ADR 0007)",
+    "adrNotice": "Tabel audit_trail dilindungi trigger append-only, jam basis data, dan trigger rantai hash SHA-256 aktif (audit_trail_hash_chain). Verifikasi checkpoint di luar basis data (S3 Object Lock / lokal) dijalankan via traceq audit verify. Dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi.",
+    "subNav": {
+      "ariaLabel": "Navigasi Audit",
+      "trail": "Audit Trail",
+      "accessReview": "Tinjauan Akses Pengguna"
+    },
+    "integrity": {
+      "heading": "Integritas Rantai Hash (Postgres)",
+      "chainHeadLabel": "Kepala rantai saat ini",
+      "emptyChain": "Belum ada entri audit di rantai hash.",
+      "checkButton": "Periksa integritas rantai hash",
+      "checking": "Memeriksa…",
+      "matchBadge": "Rantai hash cocok",
+      "brokenBadge": "Rantai hash rusak",
+      "checkedRows": "{count} entri diperiksa",
+      "brokenAt": "Urutan rusak pertama: #{seq}",
+      "offDbNote": "Pemeriksaan ini hanya memverifikasi rantai hash di dalam basis data Postgres. Untuk verifikasi jangkar checkpoint di luar basis data (S3 Object Lock / lokal), jalankan traceq audit verify.",
+      "errorUnauthorized": "Sesi tidak sah (401). Masuk kembali untuk memeriksa integritas rantai hash.",
+      "errorTimeout": "Pemeriksaan integritas di basis data melebihi batas waktu (503). Jalankan traceq audit verify secara luring.",
+      "errorFailed": "Gagal memeriksa integritas rantai hash. Silakan coba lagi."
+    },
     "filters": {
       "ariaLabel": "Filter audit trail",
       "toggle": "Filter audit trail",
@@ -1651,7 +1672,8 @@
       "deviation submitted": "Deviasi diajukan",
       "deviation closed": "Deviasi ditutup",
       "deviation returned": "Deviasi dikembalikan",
-      "qualification report approved": "Laporan Kualifikasi diterbitkan"
+      "qualification report approved": "Laporan Kualifikasi diterbitkan",
+      "access review signed": "Tinjauan akses pengguna ditandatangani"
     },
     "recordTypes": {
       "proposal": "Usulan",
@@ -1670,7 +1692,8 @@
       "execution_attempt": "Percobaan Uji",
       "execution_attempt_version": "Versi Hasil Uji",
       "execution_deviation": "Deviasi",
-      "report_export": "Ekspor Laporan"
+      "report_export": "Ekspor Laporan",
+      "access_review": "Tinjauan Akses Pengguna"
     },
     "emptyTitle": "Tidak ada entri audit",
     "empty": "Belum ada entri audit yang cocok dengan filter aktif.",
@@ -1695,11 +1718,136 @@
       "action": "Aksi",
       "target": "Sasaran",
       "reason": "Alasan perubahan",
+      "chainSeq": "Urutan rantai (chain_seq)",
+      "hashScheme": "Skema hash",
+      "entryHash": "Hash entri (entry_hash)",
+      "prevHash": "Hash sebelumnya (prev_hash)",
       "oldValue": "Nilai lama (old_value)",
       "newValue": "Nilai baru (new_value)"
     },
     "pagination": {
       "showing": "Menampilkan {count} entri",
+      "loadOlder": "Muat lebih lama",
+      "backToNewest": "Kembali ke halaman awal"
+    },
+    "accessReview": {
+      "title": "Tinjauan Akses Pengguna",
+      "lead": "Kompilasi observasi peran JWT, aktivitas audit/tanda tangan, deteksi konflik SoD, dan ekspor PDF bertanda tangan (reviewed).",
+      "signedOut": "Anda belum masuk. Masuk dengan persona demo untuk meninjau akses pengguna.",
+      "signedOutOidc": "Anda belum masuk. Masuk untuk meninjau akses pengguna.",
+      "unavailableTitle": "Riwayat tinjauan akses tidak dapat dimuat",
+      "unavailable": "API tidak dapat dihubungi atau sesi tidak valid.",
+      "periodFormTitle": "Parameter Periode & Daftar IdP Opsional",
+      "fromAt": "Dari tanggal",
+      "toAt": "Sampai tanggal",
+      "reviewNote": "Catatan tinjauan (opsional)",
+      "reviewNotePlaceholder": "Catatan ringkas ruang lingkup atau temuan tinjauan akses…",
+      "rosterFile": "Daftar Pengguna IdP JSON (opsional, maks. 512 KB)",
+      "rosterHint": "Terima berkas .json berstruktur schema_version = 1 (tanpa kredensial/ekspor realm mentah). Diproses di browser sebelum pratinjau.",
+      "rosterClear": "Hapus daftar IdP",
+      "rosterAttached": "Terlampir: {filename} ({count} pengguna, issuer: {issuer})",
+      "previewButton": "Buat Pratinjau",
+      "previewing": "Menyusun pratinjau…",
+      "rosterTooLarge": "Berkas daftar IdP melebihi batas 512 KB ({bytes} byte).",
+      "rosterInvalidJson": "Berkas daftar IdP bukan JSON UTF-8 yang valid.",
+      "rosterInvalidSchema": "Struktur JSON daftar IdP tidak valid: {reason}",
+      "errorUnauthorized": "Sesi tidak sah (401). Silakan masuk kembali.",
+      "errorInvalidRange": "Rentang tanggal tidak valid: pastikan tanggal awal tidak melewati tanggal akhir dan tanggal akhir tidak berada di masa depan.",
+      "errorTooLarge": "Muatan permintaan melebihi batas ukuran daftar IdP 512 KB (413).",
+      "errorFailed": "Gagal menyusun pratinjau tinjauan akses. Silakan coba lagi.",
+      "reconciliationTitle": "Postur Rekonsiliasi IdP",
+      "noRosterNote": "Catatan: tanpa daftar IdP terlampir, rekonsiliasi status akun aktif/nonaktif eksternal tidak dilakukan dan harus diperiksa terpisah di IdP.",
+      "rosterMeta": "Issuer: {issuer} · Diekspor: {exportedAt} · {count} pengguna · SHA-256: {sha256}",
+      "staleWarningTitle": "Peringatan kesegaran daftar IdP",
+      "counts": {
+        "humanPrincipals": "Prinsipal Manusia",
+        "simultaneousSod": "Konflik SoD Simultan",
+        "roleChangeSod": "Konflik Perubahan Peran",
+        "dormant": "Tidak Aktif (Dormant)",
+        "disabledWithActivity": "Nonaktif dengan Aktivitas",
+        "roleMismatch": "Ketidakcocokan Peran",
+        "unmatchedInRoster": "Tidak Cocok di Daftar IdP",
+        "systemActors": "Aktor Sistem & CLI"
+      },
+      "principalsTitle": "Prinsipal & Aktivitas Manusia",
+      "principalsEmpty": "Tidak ada prinsipal manusia yang tercatat pada periode ini.",
+      "principalCols": {
+        "principal": "Prinsipal",
+        "observedRoles": "Peran JWT Teramati",
+        "idpRoles": "Peran & Status IdP",
+        "activity": "Aktivitas (Audit / OIDC / Demo)",
+        "window": "Terlihat Pertama / Terakhir",
+        "flags": "Penanda"
+      },
+      "flags": {
+        "dormant": "Tidak aktif (dormant)",
+        "disabledWithActivity": "Nonaktif tapi aktif",
+        "roleMismatch": "Peran tidak cocok",
+        "unmatchedInRoster": "Tidak ada di daftar IdP",
+        "none": "Normal"
+      },
+      "idpStatus": {
+        "noRoster": "Tanpa daftar IdP",
+        "unmatched": "Tidak ditemukan di daftar IdP",
+        "enabled": "Aktif di IdP",
+        "disabled": "Nonaktif di IdP"
+      },
+      "sodTitle": "Temuan Pemisahan Tugas (SoD)",
+      "sodSimultaneousTitle": "Konflik Simultan",
+      "sodRoleChangeTitle": "Perubahan Peran dalam Periode",
+      "sodSimultaneousEmpty": "Tidak ada konflik SoD simultan.",
+      "sodRoleChangeEmpty": "Tidak ada konflik SoD akibat perubahan peran dalam periode.",
+      "sodCols": {
+        "principal": "Prinsipal",
+        "pair": "Pasangan Peran Konflik",
+        "source": "Sumber Deteksi",
+        "detected": "Rentang Terdeteksi"
+      },
+      "sodSource": {
+        "jwt_observation": "Observasi JWT",
+        "idp_roster": "Daftar IdP",
+        "jwt_and_idp_roster": "Observasi JWT & Daftar IdP"
+      },
+      "systemActorsTitle": "Aktor Sistem & CLI",
+      "systemActorsEmpty": "Tidak ada aktivitas aktor sistem atau CLI pada periode ini.",
+      "systemCols": {
+        "actor": "Aktor Sistem",
+        "issuer": "Issuer",
+        "actions": "Aksi Audit",
+        "window": "Terlihat Pertama / Terakhir"
+      },
+      "signSectionTitle": "Penandatanganan & Penerbitan Laporan (ADR 0007)",
+      "approverOnly": "Hanya peran penyetuju (qualification-approver) yang dapat menandatangani dan menerbitkan PDF Tinjauan Akses Pengguna.",
+      "signButton": "Tandatangani & Terbitkan PDF",
+      "signDialogTitle": "Tandatangani Tinjauan Akses Pengguna",
+      "signTargetSummary": "Tinjauan Akses Pengguna ({from} s.d. {to})",
+      "signSuccess": "Laporan Tinjauan Akses Pengguna #{id} berhasil ditandatangani (reviewed) dan diterbitkan sebagai PDF imutabel.",
+      "reauthMismatch": "Identitas autentikasi ulang Keycloak tidak cocok dengan sesi aktif. Masuk kembali dengan akun yang sama sebelum menandatangani.",
+      "storageSaveError": "Gagal menyimpan draf pratinjau dan daftar IdP ke sessionStorage sebelum autentikasi ulang: {reason}. Batalkan atau ekspor ulang sebelum melanjutkan.",
+      "rosterRestoreBlockedTitle": "Penandatanganan diblokir: daftar IdP gagal dipulihkan setelah autentikasi ulang",
+      "rosterRestoreBlockedBody": "Sesi sebelumnya menandai daftar IdP terlampir (roster_expected=1), tetapi data daftar IdP tidak ditemukan atau tidak dapat divalidasi di sessionStorage ({reason}). Lampirkan ulang berkas daftar IdP JSON dan buat ulang pratinjau sebelum menandatangani.",
+      "previewHashChanged": "Hash konten pratinjau berubah setelah pemulihan pasca-autentikasi ulang. Tinjau ulang pratinjau terbaru sebelum menandatangani.",
+      "signErrors": {
+        "conflict": "Hash pratinjau tidak cocok atau terjadi konflik pemutaran ulang tanda tangan (409). Muat ulang pratinjau dan coba lagi.",
+        "forbidden": "Ditolak (403): menandatangani Tinjauan Akses Pengguna memerlukan peran qualification-approver.",
+        "unauthorized": "Sesi tidak sah (401). Silakan masuk kembali.",
+        "reauth_required": "Autentikasi ulang diperlukan: selesaikan autentikasi ulang Keycloak dalam 60 detik terakhir sebelum menandatangani.",
+        "payloadTooLarge": "Muatan melebihi batas daftar IdP 512 KB (413).",
+        "unprocessable": "Parameter tinjauan atau daftar IdP ditolak server (422).",
+        "failed": "Gagal menandatangani Tinjauan Akses Pengguna. Silakan coba lagi."
+      },
+      "historyTitle": "Riwayat Ekspor Imutabel",
+      "historyEmptyTitle": "Belum ada ekspor Tinjauan Akses Pengguna",
+      "historyEmpty": "Buat pratinjau periode di atas lalu tandatangani sebagai qualification-approver untuk menerbitkan ekspor PDF pertama.",
+      "historyCols": {
+        "idPeriod": "ID & Periode",
+        "summary": "Ringkasan & Postur IdP",
+        "signature": "Tanda Tangan",
+        "hashes": "Hash (Snapshot & PDF)",
+        "download": "Unduh PDF"
+      },
+      "staleBadge": "Daftar IdP basi",
+      "downloadPdf": "Unduh PDF",
       "loadOlder": "Muat lebih lama",
       "backToNewest": "Kembali ke halaman awal"
     }

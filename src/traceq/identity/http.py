@@ -21,7 +21,11 @@ _BEARER = HTTPBearer(auto_error=False)
 _CHALLENGE = {"WWW-Authenticate": "Bearer"}
 
 
-def authenticate(verifier: Verifier | None) -> Callable[..., Principal]:
+def authenticate(
+    verifier: Verifier | None,
+    *,
+    on_verified: Callable[[Principal], None] | None = None,
+) -> Callable[..., Principal]:
     """A dependency yielding the verified ``Principal`` of the request's bearer token."""
 
     def principal(
@@ -32,12 +36,23 @@ def authenticate(verifier: Verifier | None) -> Callable[..., Principal]:
         if credentials is None:
             raise HTTPException(401, "a bearer token is required", _CHALLENGE)
         try:
-            return verifier.verify(credentials.credentials)
+            verified = verifier.verify(credentials.credentials)
         except InvalidToken as e:
             raise HTTPException(401, f"invalid token: {e}", _CHALLENGE) from e
         except IssuerUnavailable as e:
             _LOG.warning("identity issuer unavailable: %s", e)
             raise HTTPException(503, "the identity issuer is temporarily unavailable") from e
+        if on_verified is not None:
+            try:
+                on_verified(verified)
+            except Exception:
+                _LOG.warning(
+                    "principal verification hook failed for subject=%s issuer=%s",
+                    verified.subject,
+                    verified.issuer,
+                    exc_info=True,
+                )
+        return verified
 
     return principal
 

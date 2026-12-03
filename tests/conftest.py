@@ -33,7 +33,7 @@ from sqlalchemy import URL, Connection, create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 
 from traceq.app.demo import ADMIN_URL as DEMO_ADMIN_URL
-from traceq.db import APP_ROLE, OWNER_ROLE, WORKER_ROLE, engine, ensure_roles, upgrade
+from traceq.db import APP_ROLE, AUDITOR_ROLE, OWNER_ROLE, WORKER_ROLE, engine, ensure_roles, upgrade
 from traceq.documents import Corpus, OcrUnavailable, scan
 from traceq.identity import IdentitySettings, Verifier, authenticate
 from traceq.identity.issuer import create_issuer, new_signing_key
@@ -152,12 +152,13 @@ ADMIN_URL = os.environ.get("TRACEQ_TEST_ADMIN_URL", DEMO_ADMIN_URL)
 
 @dataclass(frozen=True)
 class Databases:
-    """One migrated database, as the role that owns it, the application role, and the worker
-    role."""
+    """One migrated database, as the role that owns it, the application role, the worker role,
+    and the read-only auditor role."""
 
     owner: URL
     app: URL
     worker: URL
+    auditor: URL
 
 
 _unreachable: list[str] = []
@@ -219,6 +220,7 @@ def new_database(
             owner=server.set(username=OWNER_ROLE, password=OWNER_ROLE),
             app=server.set(username=APP_ROLE, password=APP_ROLE),
             worker=server.set(username=WORKER_ROLE, password=WORKER_ROLE),
+            auditor=server.set(username=AUDITOR_ROLE, password=AUDITOR_ROLE),
         )
 
     yield create
@@ -241,7 +243,7 @@ def fresh_database(new_database: Callable[[], Databases]) -> Iterator[Databases]
     and enough such tests exhaust the server's connection slots."""
     dbs = new_database()
     yield dbs
-    for url in (dbs.app, dbs.worker, dbs.owner):
+    for url in (dbs.app, dbs.worker, dbs.auditor, dbs.owner):
         engine(url).dispose()
 
 

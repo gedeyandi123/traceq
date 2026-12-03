@@ -40,6 +40,7 @@ from test_protocol_approval_api import persona_token, read_by
 from test_protocol_submission_api import R002, make_ready, submit_url
 from test_test_step_proposals import add_drafted_run
 
+from traceq.access_review.api import create_router as access_review_router
 from traceq.assembly.api import create_router as assembly_router
 from traceq.db import engine
 from traceq.execution.api import create_router as execution_router
@@ -140,7 +141,7 @@ def refused(
 
 
 def test_both_routers_require_fresh_auth() -> None:
-    for make in (assembly_router, execution_router):
+    for make in (assembly_router, execution_router, access_review_router):
         param = inspect.signature(make).parameters["fresh_auth"]
         assert param.default is inspect.Parameter.empty, make.__module__
         assert param.kind is inspect.Parameter.KEYWORD_ONLY

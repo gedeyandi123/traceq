@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import type { AuditTrailPage } from "@/api/client";
 import { AuditDetailButton } from "@/components/AuditDetail";
+import { AuditIntegrityBar } from "@/components/AuditIntegrityBar";
 import { formatWhen } from "@/components/formatWhen";
 import { Alert } from "@/components/ui/Alert";
 import { FieldInput, FieldSelect } from "@/components/ui/FormControls";
@@ -61,6 +62,7 @@ const KNOWN_AUDIT_ACTIONS = [
   "deviation closed",
   "deviation returned",
   "qualification report approved",
+  "access review signed",
 ] as const;
 
 const KNOWN_RECORD_TYPES = [
@@ -81,6 +83,7 @@ const KNOWN_RECORD_TYPES = [
   "execution_attempt_version",
   "execution_deviation",
   "report_export",
+  "access_review",
 ] as const;
 
 const KNOWN_ACTION_SET = new Set<string>(KNOWN_AUDIT_ACTIONS);
@@ -217,6 +220,8 @@ export function AuditView({
         <p className="m-0 text-ink">{t("adrNotice")}</p>
       </Alert>
 
+      {state.kind === "ok" && <AuditIntegrityBar chainHead={state.page.chain_head} />}
+
       <form
         key={filterKey}
         method="get"
@@ -228,11 +233,11 @@ export function AuditView({
           type="checkbox"
           id="audit-filters-toggle"
           defaultChecked={hasActiveFilters}
-          className="peer sr-only"
+          className="peer sr-only sm:hidden"
         />
         <label
           htmlFor="audit-filters-toggle"
-          className="flex cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-ink select-none sm:hidden"
+          className="flex cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-ink select-none peer-focus-visible:rounded peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus sm:hidden"
         >
           <span>{t("filters.toggle")}</span>
           {hasActiveFilters && (
