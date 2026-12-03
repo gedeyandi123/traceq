@@ -27,7 +27,9 @@ from traceq.documents.xlsx import (
     DEFAULT_MAX_ROWS,
     check_active_bounds,
     check_xml_prolog_no_dtd,
+    format_mb,
     read_bounded_zip_entry,
+    xlsx_max_uncompressed_bytes,
 )
 
 SIGNATURE = b"%PDF-"
@@ -39,12 +41,27 @@ DEFAULT_MAX_PAGE_POINTS = 3600.0
 """Longest side of a page, in points (1/72 in): 50 in, past A0 (3370 pt)."""
 DEFAULT_MAX_RENDER_PIXELS = 400_000_000
 """Pixels all pages together may render to at ``RENDER_DPI``: about 100 A4 pages."""
+SCAN_MAX_RENDER_PIXELS = DEFAULT_MAX_RENDER_PIXELS
+MAX_SCALED_RENDER_PIXELS = 1_200_000_000
+RENDER_PIXELS_PER_PAGE = 4_000_000
 RENDER_DPI = 200
 DEFAULT_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 DEFAULT_MAX_ZIP_RATIO = 100.0
 DEFAULT_MAX_ZIP_ENTRIES = 1000
 DEFAULT_MAX_SHEETS = 20
 MIN_BORN_DIGITAL_CHARS = 32
+
+
+def scaled_render_pixels(max_pages: int, *, scan: bool = False) -> int:
+    """Computes total render pixel budget: scans stay capped at ``400_000_000`` px, while
+    born-digital PDFs scale up to ``1_200_000_000`` px for >100-page limits."""
+    if scan:
+        return SCAN_MAX_RENDER_PIXELS
+    return min(
+        MAX_SCALED_RENDER_PIXELS,
+        max(DEFAULT_MAX_RENDER_PIXELS, max_pages * RENDER_PIXELS_PER_PAGE),
+    )
+
 
 DOCX_REFUSED_MESSAGE = (
     "Word (.docx) files are not accepted because pagination varies across viewers; "
@@ -126,12 +143,12 @@ def page_count(data: bytes) -> int:
         document.close()
 
 
-def check_page_sizes(
+def _check_page_sizes_pixels(
     data: bytes,
     *,
     max_page_points: float = DEFAULT_MAX_PAGE_POINTS,
     max_render_pixels: int = DEFAULT_MAX_RENDER_PIXELS,
-) -> None:
+) -> float:
     """``Refused`` when a page is larger than ``max_page_points`` on a side, or the pages
     together would render to more than ``max_render_pixels``. Only the page boxes are read;
     no page content is decoded."""
@@ -155,24 +172,39 @@ def check_page_sizes(
                     f"the pages are too large together (more than {max_render_pixels:,} "
                     f"pixels to read at {RENDER_DPI} dpi)"
                 )
+        return pixels
     finally:
         document.close()
 
 
-def check_pdf(
+def check_page_sizes(
+    data: bytes,
+    *,
+    max_page_points: float = DEFAULT_MAX_PAGE_POINTS,
+    max_render_pixels: int = DEFAULT_MAX_RENDER_PIXELS,
+) -> None:
+    """``Refused`` when a page is larger than ``max_page_points`` on a side, or the pages
+    together would render to more than ``max_render_pixels``. Only the page boxes are read;
+    no page content is decoded."""
+    _check_page_sizes_pixels(
+        data,
+        max_page_points=max_page_points,
+        max_render_pixels=max_render_pixels,
+    )
+
+
+def _check_pdf_with_pixels(
     data: bytes,
     *,
     max_bytes: int = DEFAULT_MAX_BYTES,
     max_pages: int = DEFAULT_MAX_PAGES,
     max_page_points: float = DEFAULT_MAX_PAGE_POINTS,
-    max_render_pixels: int = DEFAULT_MAX_RENDER_PIXELS,
-) -> Checked:
-    """``Refused`` unless ``data`` is a readable PDF within the size, page-count and page-size
-    caps."""
+    max_render_pixels: int | None = None,
+) -> tuple[Checked, float]:
     if not data:
         raise Refused("the file is empty")
     if len(data) > max_bytes:
-        raise TooLarge(f"the file passes the size cap of {max_bytes // (1024 * 1024)} MB")
+        raise TooLarge(f"the file passes the size cap of {format_mb(max_bytes)} MB")
     if data.startswith(ZIP_SIGNATURE):
         check_not_docx(data)
     if not data.startswith(SIGNATURE):
@@ -182,22 +214,47 @@ def check_pdf(
         raise Refused("the PDF has no pages")
     if pages > max_pages:
         raise Refused(f"the PDF has {pages} pages; the cap is {max_pages}")
-    check_page_sizes(data, max_page_points=max_page_points, max_render_pixels=max_render_pixels)
-    return Checked(sha256=sha256_of(data), size_bytes=len(data), pages=pages)
+    eff_pixels = scaled_render_pixels(max_pages) if max_render_pixels is None else max_render_pixels
+    total_pixels = _check_page_sizes_pixels(
+        data,
+        max_page_points=max_page_points,
+        max_render_pixels=eff_pixels,
+    )
+    return Checked(sha256=sha256_of(data), size_bytes=len(data), pages=pages), total_pixels
 
 
-def detect_pdf_kind(
+def check_pdf(
     data: bytes,
     *,
     max_bytes: int = DEFAULT_MAX_BYTES,
     max_pages: int = DEFAULT_MAX_PAGES,
     max_page_points: float = DEFAULT_MAX_PAGE_POINTS,
-    max_render_pixels: int = DEFAULT_MAX_RENDER_PIXELS,
+    max_render_pixels: int | None = None,
+) -> Checked:
+    """``Refused`` unless ``data`` is a readable PDF within the size, page-count and page-size
+    caps."""
+    checked, _ = _check_pdf_with_pixels(
+        data,
+        max_bytes=max_bytes,
+        max_pages=max_pages,
+        max_page_points=max_page_points,
+        max_render_pixels=max_render_pixels,
+    )
+    return checked
+
+
+def check_pdf_and_kind(
+    data: bytes,
+    *,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    max_pages: int = DEFAULT_MAX_PAGES,
+    max_page_points: float = DEFAULT_MAX_PAGE_POINTS,
+    max_render_pixels: int | None = None,
     min_chars: int = MIN_BORN_DIGITAL_CHARS,
-) -> PdfKind:
-    """Classifies a checked PDF as ``born_digital`` when its embedded text reaches ``min_chars``
-    non-whitespace characters, else ``scan``."""
-    check_pdf(
+) -> tuple[Checked, PdfKind]:
+    """Checks ``data`` once and classifies it as ``born_digital`` or ``scan``, capping scans
+    at ``SCAN_MAX_RENDER_PIXELS`` when ``max_render_pixels`` is ``None``."""
+    checked, total_pixels = _check_pdf_with_pixels(
         data,
         max_bytes=max_bytes,
         max_pages=max_pages,
@@ -207,6 +264,7 @@ def detect_pdf_kind(
     document = _open(data)
     try:
         non_ws_chars = 0
+        kind: PdfKind = "scan"
         for page in document:
             try:
                 textpage = page.get_textpage()
@@ -218,10 +276,39 @@ def detect_pdf_kind(
                 page.close()
             non_ws_chars += sum(1 for ch in page_text if not ch.isspace())
             if non_ws_chars >= min_chars:
-                return "born_digital"
-        return "scan"
+                kind = "born_digital"
+                break
     finally:
         document.close()
+
+    if kind == "scan" and max_render_pixels is None and total_pixels > SCAN_MAX_RENDER_PIXELS:
+        raise Refused(
+            f"the pages are too large together (more than {SCAN_MAX_RENDER_PIXELS:,} "
+            f"pixels to read at {RENDER_DPI} dpi)"
+        )
+    return checked, kind
+
+
+def detect_pdf_kind(
+    data: bytes,
+    *,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    max_pages: int = DEFAULT_MAX_PAGES,
+    max_page_points: float = DEFAULT_MAX_PAGE_POINTS,
+    max_render_pixels: int | None = None,
+    min_chars: int = MIN_BORN_DIGITAL_CHARS,
+) -> PdfKind:
+    """Classifies a checked PDF as ``born_digital`` when its embedded text reaches ``min_chars``
+    non-whitespace characters, else ``scan``."""
+    _, kind = check_pdf_and_kind(
+        data,
+        max_bytes=max_bytes,
+        max_pages=max_pages,
+        max_page_points=max_page_points,
+        max_render_pixels=max_render_pixels,
+        min_chars=min_chars,
+    )
+    return kind
 
 
 def _is_ole_encrypted_ooxml(data: bytes) -> bool:
@@ -248,7 +335,7 @@ def check_xlsx(
     data: bytes,
     *,
     max_bytes: int = DEFAULT_MAX_BYTES,
-    max_uncompressed_bytes: int = DEFAULT_MAX_UNCOMPRESSED_BYTES,
+    max_uncompressed_bytes: int | None = None,
     max_zip_ratio: float = DEFAULT_MAX_ZIP_RATIO,
     max_zip_entries: int = DEFAULT_MAX_ZIP_ENTRIES,
     max_sheets: int = DEFAULT_MAX_SHEETS,
@@ -260,7 +347,12 @@ def check_xlsx(
     if not data:
         raise Refused("the file is empty")
     if len(data) > max_bytes:
-        raise TooLarge(f"the file passes the size cap of {max_bytes // (1024 * 1024)} MB")
+        raise TooLarge(f"the file passes the size cap of {format_mb(max_bytes)} MB")
+    eff_uncompressed = (
+        xlsx_max_uncompressed_bytes(max_bytes)
+        if max_uncompressed_bytes is None
+        else max_uncompressed_bytes
+    )
     if _is_ole_encrypted_ooxml(data):
         raise Refused("encrypted or password-protected spreadsheets are not accepted")
     if not data.startswith(ZIP_SIGNATURE):
@@ -287,14 +379,14 @@ def check_xlsx(
             if "xl/workbook.xml" not in lower_names:
                 raise Refused("the file is not an .xlsx workbook (missing xl/workbook.xml)")
             already_decompressed = 0
-            remaining_budget = max_uncompressed_bytes
+            remaining_budget = eff_uncompressed
             for info in infolist:
                 try:
                     entry_bytes = read_bounded_zip_entry(
                         zf,
                         info,
                         remaining_budget,
-                        max_uncompressed_bytes=max_uncompressed_bytes,
+                        max_uncompressed_bytes=eff_uncompressed,
                         compressed_archive_bytes=len(data),
                         already_decompressed_bytes=already_decompressed,
                         max_zip_ratio=max_zip_ratio,
@@ -322,7 +414,7 @@ def check_xlsx(
             data,
             max_rows=max_rows,
             max_cols=max_cols,
-            max_uncompressed_bytes=max_uncompressed_bytes,
+            max_uncompressed_bytes=eff_uncompressed,
             max_zip_ratio=max_zip_ratio,
         )
     except ValueError as e:

@@ -31,7 +31,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
@@ -40,8 +40,16 @@ from traceq.ai.port import Request, Response
 from traceq.documents import VERSIONS, CorpusDocument, OcrUnavailable
 from traceq.documents.cache import IngestCache
 from traceq.documents.package import DATASET
+from traceq.documents.xlsx import xlsx_max_uncompressed_bytes
 from traceq.review.draft import DRAFT_STAGE_VERSION, draft_edition, draft_requests
 from traceq.runs.run import INGEST_DIR, run
+from traceq.uploads.os_limits import (
+    JobHandle,
+    WorkerResourceLimitExceeded,
+    WorkerResourceLimits,
+    classify_abnormal_exit,
+    create_job_object,
+)
 from traceq.uploads.store import Job
 
 log = logging.getLogger("traceq.uploads")
@@ -62,6 +70,31 @@ DEFAULT_RATE_LIMIT_REQUESTS = 10
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60.0
 MAX_RATE_LIMIT_REQUESTS = 10_000
 MAX_RATE_LIMIT_WINDOW_SECONDS = 86_400.0
+DEFAULT_UPLOAD_MAX_MB = 10
+MAX_UPLOAD_MAX_MB = 250
+DEFAULT_UPLOAD_MAX_PAGES = 40
+MAX_UPLOAD_MAX_PAGES = 1000
+DEFAULT_VAULT_MAX_PDF_MB = 25
+MAX_VAULT_MAX_PDF_MB = 250
+DEFAULT_VAULT_MAX_XLSX_MB = 10
+MAX_VAULT_MAX_XLSX_MB = 50
+DEFAULT_VAULT_MAX_TEXT_PAGES = 100
+MAX_VAULT_MAX_TEXT_PAGES = 1000
+DEFAULT_VAULT_MAX_SCAN_PAGES = 40
+MAX_VAULT_MAX_SCAN_PAGES = 500
+DEFAULT_VAULT_MAX_RUN_PAGES = 150
+MAX_VAULT_MAX_RUN_PAGES = 2000
+
+_UPPER_INT_BOUNDS: tuple[tuple[str, int], ...] = (
+    ("max_bytes", MAX_UPLOAD_MAX_MB * 1024 * 1024),
+    ("max_pages", MAX_UPLOAD_MAX_PAGES),
+    ("max_pdf_bytes", MAX_VAULT_MAX_PDF_MB * 1024 * 1024),
+    ("max_xlsx_bytes", MAX_VAULT_MAX_XLSX_MB * 1024 * 1024),
+    ("max_text_pages", MAX_VAULT_MAX_TEXT_PAGES),
+    ("max_scan_pages", MAX_VAULT_MAX_SCAN_PAGES),
+    ("max_run_pages", MAX_VAULT_MAX_RUN_PAGES),
+    ("rate_limit_requests", MAX_RATE_LIMIT_REQUESTS),
+)
 
 
 def _money(name: str, value: float, upper: float) -> None:
@@ -92,13 +125,13 @@ class UploadSettings:
     live: Callable[[], LLM] | None = None
     package_version: str = "0.2.0"
     language: str = "id"
-    max_bytes: int = 10 * 1024 * 1024
-    max_pages: int = 40
-    max_pdf_bytes: int = 25 * 1024 * 1024
-    max_xlsx_bytes: int = 10 * 1024 * 1024
-    max_text_pages: int = 100
-    max_scan_pages: int = 40
-    max_run_pages: int = 150
+    max_bytes: int = DEFAULT_UPLOAD_MAX_MB * 1024 * 1024
+    max_pages: int = DEFAULT_UPLOAD_MAX_PAGES
+    max_pdf_bytes: int = DEFAULT_VAULT_MAX_PDF_MB * 1024 * 1024
+    max_xlsx_bytes: int = DEFAULT_VAULT_MAX_XLSX_MB * 1024 * 1024
+    max_text_pages: int = DEFAULT_VAULT_MAX_TEXT_PAGES
+    max_scan_pages: int = DEFAULT_VAULT_MAX_SCAN_PAGES
+    max_run_pages: int = DEFAULT_VAULT_MAX_RUN_PAGES
     job_deadline_seconds: float = DEFAULT_JOB_DEADLINE_SECONDS
     """How long a job may take from ``started_at``, ingest and import included; it should be
     longer than the live adapter's own batch deadline, so that deadline fires first."""
@@ -111,6 +144,7 @@ class UploadSettings:
     max_reserved_usd_per_user: float = DEFAULT_MAX_RESERVED_USD_PER_USER
     rate_limit_requests: int = DEFAULT_RATE_LIMIT_REQUESTS
     rate_limit_window_seconds: float = DEFAULT_RATE_LIMIT_WINDOW_SECONDS
+    worker_limits: WorkerResourceLimits = field(default_factory=WorkerResourceLimits)
 
     def __post_init__(self) -> None:
         """Refuses a setting that would fail later as a 500 (or never refuse at all): a
@@ -161,10 +195,13 @@ class UploadSettings:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise ValueError(f"{name} must be a positive whole number, not {value!r}")
-        if self.rate_limit_requests > MAX_RATE_LIMIT_REQUESTS:
+        for name, upper in _UPPER_INT_BOUNDS:
+            value = getattr(self, name)
+            if value > upper:
+                raise ValueError(f"{name} must be at most {upper}, not {value!r}")
+        if not isinstance(cast(object, self.worker_limits), WorkerResourceLimits):
             raise ValueError(
-                f"rate_limit_requests must be at most {MAX_RATE_LIMIT_REQUESTS},"
-                f" not {self.rate_limit_requests!r}"
+                f"worker_limits must be WorkerResourceLimits, not {self.worker_limits!r}"
             )
 
     @property
@@ -472,6 +509,9 @@ class PackageRunner:
                             package_recordings=live_recordings(settings),
                             package_recordings_reads=(settings.package_recordings,),
                             draft_rev=eff_draft_rev,
+                            xlsx_max_uncompressed_bytes=xlsx_max_uncompressed_bytes(
+                                settings.max_xlsx_bytes
+                            ),
                             **run_kwargs,
                         )
                     else:
@@ -484,6 +524,9 @@ class PackageRunner:
                             live=meter,
                             max_usd=float(job.reserved_usd),
                             recordings_reads=(settings.recordings,),
+                            xlsx_max_uncompressed_bytes=xlsx_max_uncompressed_bytes(
+                                settings.max_xlsx_bytes
+                            ),
                         )
                     return RunResult(
                         str(out.metadata["run_id"]), float(out.metadata["live_cost_usd"])
@@ -562,6 +605,10 @@ _ALLOWED_ENV_KEYS: tuple[str, ...] = (
     "LANG",
     "LC_ALL",
     "TZ",
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "TORCH_NUM_THREADS",
 )
 
 _ERROR_CLASSES: dict[str, type[Exception]] = {
@@ -572,6 +619,8 @@ _ERROR_CLASSES: dict[str, type[Exception]] = {
     "ValueError": ValueError,
     "TimeoutError": TimeoutError,
     "LLMError": LLMError,
+    "WorkerResourceLimitExceeded": WorkerResourceLimitExceeded,
+    "MemoryError": WorkerResourceLimitExceeded,
 }
 
 _TAIL_BYTES = 16 * 1024
@@ -598,12 +647,14 @@ def write_json_atomic(path: Path, payload: dict[str, Any], *, private: bool = Fa
         raise
 
 
-def _child_env(live_enabled: bool) -> dict[str, str]:
+def _child_env(live_enabled: bool, limits: WorkerResourceLimits | None = None) -> dict[str, str]:
     """Allowlisted environment for the isolated upload child process (no DB URLs or server
     secrets); ``ANTHROPIC_API_KEY`` is forwarded only when ``live_enabled`` is true."""
     env = {k: v for k in _ALLOWED_ENV_KEYS if (v := os.environ.get(k)) is not None}
     if live_enabled and (api_key := os.environ.get("ANTHROPIC_API_KEY")) is not None:
         env["ANTHROPIC_API_KEY"] = api_key
+    if limits is not None:
+        env.update(limits.thread_env_overrides())
     return env
 
 
@@ -715,6 +766,7 @@ class SubprocessRunner:
         self._lock = threading.Lock()
         self._closing = False
         self._active: subprocess.Popen[Any] | None = None
+        self._active_job: JobHandle | None = None
         self._lingering: list[subprocess.Popen[Any]] = []
 
     def wait_idle(self, timeout: float) -> bool:
@@ -735,6 +787,10 @@ class SubprocessRunner:
         with self._lock:
             self._closing = True
             active = self._active
+            active_job = self._active_job
+        if active_job is not None:
+            with contextlib.suppress(OSError):
+                active_job.terminate(1)
         if active is not None:
             exited = _terminate_process_tree(active, self._grace_seconds)
             if not exited:
@@ -810,6 +866,8 @@ class SubprocessRunner:
                 "meter_path": str(meter_path),
                 "result_path": str(result_path),
                 "live_enabled": live_enabled,
+                "os_limits": settings.worker_limits.to_dict(),
+                "xlsx_max_uncompressed_bytes": xlsx_max_uncompressed_bytes(settings.max_xlsx_bytes),
                 "settings": {
                     "equipment": settings.equipment,
                     "store": str(settings.store),
@@ -821,56 +879,86 @@ class SubprocessRunner:
                     "package_version": settings.package_version,
                     "language": settings.language,
                     "batch_deadline_seconds": settings.batch_deadline_seconds,
+                    "max_xlsx_bytes": settings.max_xlsx_bytes,
                 },
             }
             write_json_atomic(spec_path, spec, private=True)
 
-            proc: subprocess.Popen[Any] | None = None
-            with output_log.open("wb") as log_file, self._lock:
-                if self._closing:
-                    raise RunFailed(
-                        RuntimeError("upload runner is shutting down"),
-                        cost_usd=0.0,
-                        batch_sent=False,
-                    )
-                popen_kwargs: dict[str, Any] = {
-                    "stdin": subprocess.DEVNULL,
-                    "stdout": log_file,
-                    "stderr": subprocess.STDOUT,
-                    "env": _child_env(live_enabled),
-                }
-                if os.name == "nt":
-                    popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-                else:
-                    popen_kwargs["start_new_session"] = True
-                proc = subprocess.Popen([*self._command, str(spec_path)], **popen_kwargs)
-                self._active = proc
-
-            assert proc is not None
             try:
-                proc.wait(timeout=left)
-            except subprocess.TimeoutExpired as exc:
-                exited = _terminate_process_tree(proc, self._grace_seconds)
-                with self._lock:
-                    if self._active is proc:
-                        self._active = None
-                    if not exited:
-                        self._lingering.append(proc)
-                tail = _read_tail(output_log)
-                if tail:
-                    log.warning("upload job %s timed out; subprocess output:\n%s", job.id, tail)
-                batch_sent, cost_usd = _read_meter(meter_path)
-                raise RunFailed(
-                    TimeoutError(
-                        f"the upload job passed its deadline of {settings.job_deadline_seconds:g} s"
-                    ),
-                    cost_usd=cost_usd,
-                    batch_sent=batch_sent,
-                ) from exc
+                job_obj = create_job_object(settings.worker_limits)
+            except OSError as exc:
+                raise RunFailed(exc, cost_usd=0.0, batch_sent=False) from exc
 
-            with self._lock:
-                if self._active is proc:
-                    self._active = None
+            proc: subprocess.Popen[Any] | None = None
+            try:
+                with output_log.open("wb") as log_file, self._lock:
+                    if self._closing:
+                        raise RunFailed(
+                            RuntimeError("upload runner is shutting down"),
+                            cost_usd=0.0,
+                            batch_sent=False,
+                        )
+                    popen_kwargs: dict[str, Any] = {
+                        "stdin": subprocess.DEVNULL,
+                        "stdout": log_file,
+                        "stderr": subprocess.STDOUT,
+                        "env": _child_env(live_enabled, settings.worker_limits),
+                    }
+                    if sys.platform == "win32":
+                        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+                    else:
+                        popen_kwargs["start_new_session"] = True
+                    spawned = subprocess.Popen([*self._command, str(spec_path)], **popen_kwargs)
+                    proc = spawned
+                    if job_obj is not None:
+                        try:
+                            job_obj.assign(spawned)
+                        except Exception as exc:
+                            _terminate_process_tree(spawned, self._grace_seconds)
+                            raise RunFailed(exc, cost_usd=0.0, batch_sent=False) from exc
+                        except BaseException:
+                            _terminate_process_tree(spawned, self._grace_seconds)
+                            raise
+                    self._active = spawned
+                    self._active_job = job_obj
+
+                peak_mem: int | None = None
+                try:
+                    spawned.wait(timeout=left)
+                except subprocess.TimeoutExpired as exc:
+                    if job_obj is not None:
+                        with contextlib.suppress(OSError):
+                            job_obj.terminate(1)
+                    exited = _terminate_process_tree(spawned, self._grace_seconds)
+                    with self._lock:
+                        if self._active is spawned:
+                            self._active = None
+                        if self._active_job is job_obj:
+                            self._active_job = None
+                        if not exited:
+                            self._lingering.append(spawned)
+                    tail = _read_tail(output_log)
+                    if tail:
+                        log.warning("upload job %s timed out; subprocess output:\n%s", job.id, tail)
+                    batch_sent, cost_usd = _read_meter(meter_path)
+                    raise RunFailed(
+                        TimeoutError(
+                            f"the upload job passed its deadline of"
+                            f" {settings.job_deadline_seconds:g} s"
+                        ),
+                        cost_usd=cost_usd,
+                        batch_sent=batch_sent,
+                    ) from exc
+                if job_obj is not None:
+                    peak_mem = job_obj.peak_memory_bytes()
+            finally:
+                with self._lock:
+                    if proc is not None and self._active is proc:
+                        self._active = None
+                    if job_obj is not None and self._active_job is job_obj:
+                        self._active_job = None
+                if job_obj is not None:
+                    job_obj.close()
 
             try:
                 raw_res = json.loads(result_path.read_text(encoding="utf-8"))
@@ -880,12 +968,22 @@ class SubprocessRunner:
                     log.error(
                         "upload job %s exited (%s) without result.json; subprocess output:\n%s",
                         job.id,
-                        proc.returncode,
+                        spawned.returncode,
                         tail,
                     )
                 batch_sent, cost_usd = _read_meter(meter_path)
+                resource_exc = classify_abnormal_exit(
+                    spawned.returncode,
+                    settings.worker_limits,
+                    peak_memory_bytes=peak_mem,
+                )
+                cause: Exception = (
+                    resource_exc
+                    if resource_exc is not None
+                    else RuntimeError(f"upload subprocess exited with code {spawned.returncode}")
+                )
                 raise RunFailed(
-                    RuntimeError(f"upload subprocess exited with code {proc.returncode}"),
+                    cause,
                     cost_usd=cost_usd,
                     batch_sent=batch_sent,
                 ) from exc

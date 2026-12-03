@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import traceback
@@ -11,20 +12,18 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
-from traceq.ai import PriceTable
-from traceq.audit import Actor
-from traceq.runs.run import run
-from traceq.uploads.runner import (
-    Metered,
-    UploadSettings,
-    live_recordings,
-    write_json_atomic,
-    write_package,
+from traceq.uploads.os_limits import (
+    WorkerResourceLimits,
+    apply_posix_limits,
+    classify_child_exception,
 )
-from traceq.uploads.store import Job
+
+run: Any = None
+"""Module-level hook for tests that monkeypatch ``job_runner.run``; populated lazily at runtime
+after ``apply_posix_limits()`` has run."""
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, apply_limits: bool = False) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) != 1:
         print("usage: python -m traceq.uploads.job_runner SPEC_JSON", file=sys.stderr)
@@ -36,6 +35,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     meter_path = Path(str(spec["meter_path"]))
     result_path = Path(str(spec["result_path"]))
 
+    if apply_limits:
+        limits = WorkerResourceLimits.from_dict(cast(dict[str, Any] | None, spec.get("os_limits")))
+        apply_posix_limits(limits)
+
+    from traceq.ai import PriceTable
+    from traceq.audit import Actor
+    from traceq.documents.xlsx import xlsx_max_uncompressed_bytes
+    from traceq.runs.run import run as run_pipeline
+    from traceq.uploads.runner import (
+        DEFAULT_VAULT_MAX_XLSX_MB,
+        Metered,
+        UploadSettings,
+        live_recordings,
+        write_json_atomic,
+        write_package,
+    )
+    from traceq.uploads.store import Job
+
+    run_fn: Any = run if run is not None else run_pipeline
+
+    max_xlsx_bytes = int(s_raw.get("max_xlsx_bytes", DEFAULT_VAULT_MAX_XLSX_MB * 1024 * 1024))
     settings = UploadSettings(
         equipment=None if s_raw.get("equipment") is None else str(s_raw["equipment"]),
         store=Path(str(s_raw["store"])),
@@ -47,6 +67,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         package_version=str(s_raw["package_version"]),
         language=str(s_raw["language"]),
         batch_deadline_seconds=float(s_raw["batch_deadline_seconds"]),
+        max_xlsx_bytes=max_xlsx_bytes,
+    )
+    eff_xlsx_max_uncompressed = int(
+        spec.get("xlsx_max_uncompressed_bytes", xlsx_max_uncompressed_bytes(max_xlsx_bytes))
     )
     job = Job(
         id=int(job_raw["id"]),
@@ -97,7 +121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 draft_size_bytes=int(draft_meta.get("size_bytes", job.size_bytes)),
                 draft_pages=int(draft_meta.get("pages", job.pages)),
             )
-            out = run(
+            out = run_fn(
                 corpus_dir,
                 Path(str(spec["runs"])),
                 settings.recordings,
@@ -112,9 +136,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 allow_live_equipment_with_package=bool(
                     spec.get("allow_live_equipment_with_package", False)
                 ),
+                xlsx_max_uncompressed_bytes=eff_xlsx_max_uncompressed,
             )
         else:
-            out = run(
+            out = run_fn(
                 corpus_dir,
                 Path(str(spec["runs"])),
                 live_recordings(settings),
@@ -123,6 +148,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 live=meter,
                 max_usd=float(job.reserved_usd),
                 recordings_reads=(settings.recordings,),
+                xlsx_max_uncompressed_bytes=eff_xlsx_max_uncompressed,
             )
         write_json_atomic(
             result_path,
@@ -134,13 +160,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 0
     except Exception as e:
-        traceback.print_exc(file=sys.stderr)
+        with contextlib.suppress(OSError):
+            traceback.print_exc(file=sys.stderr)
+        mapped = classify_child_exception(e)
+        error_type = mapped[0] if mapped is not None else type(e).__name__
+        error_message = mapped[1] if mapped is not None else str(e)
         write_json_atomic(
             result_path,
             {
                 "ok": False,
-                "error_type": type(e).__name__,
-                "error_message": str(e),
+                "error_type": error_type,
+                "error_message": error_message,
                 "batch_sent": meter is not None and meter.batch_sent,
                 "cost_usd": 0.0 if meter is None else meter.cost_usd,
             },
@@ -149,4 +179,4 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(apply_limits=True))

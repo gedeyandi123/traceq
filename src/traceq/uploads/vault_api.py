@@ -393,7 +393,13 @@ def create_vault_router(
         if raw_ct not in allowed_cts:
             raise HTTPException(415, "send a PDF or XLSX file as the request body")
 
-        max_stream = max(conf.max_pdf_bytes, conf.max_xlsx_bytes)
+        xlsx_ct = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        if raw_ct == "application/pdf":
+            max_stream = conf.max_pdf_bytes
+        elif raw_ct == xlsx_ct:
+            max_stream = conf.max_xlsx_bytes
+        else:
+            max_stream = max(conf.max_pdf_bytes, conf.max_xlsx_bytes)
         declared = request.headers.get("content-length")
         if declared is not None and declared.isdigit() and int(declared) > max_stream:
             raise HTTPException(413, "the file passes the size cap")
@@ -413,7 +419,6 @@ def create_vault_router(
             except checks.Refused as exc:
                 raise HTTPException(422, str(exc)) from exc
 
-            xlsx_ct = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             is_xlsx = raw_ct == xlsx_ct or (
                 raw_ct == "application/octet-stream" and data.startswith(checks.ZIP_SIGNATURE)
             )
@@ -423,17 +428,21 @@ def create_vault_router(
                     doc_format: VaultDocFormat = "xlsx"
                     suffix = ".xlsx"
                 else:
-                    max_pdf_pages = max(conf.max_text_pages, conf.max_scan_pages)
-                    checked = checks.check_pdf(
-                        data, max_bytes=conf.max_pdf_bytes, max_pages=max_pdf_pages
-                    )
-                    doc_format = (
-                        "scan"
-                        if force_ocr
-                        else checks.detect_pdf_kind(
-                            data, max_bytes=conf.max_pdf_bytes, max_pages=max_pdf_pages
+                    if force_ocr:
+                        checked = checks.check_pdf(
+                            data,
+                            max_bytes=conf.max_pdf_bytes,
+                            max_pages=conf.max_scan_pages,
+                            max_render_pixels=checks.SCAN_MAX_RENDER_PIXELS,
                         )
-                    )
+                        doc_format = "scan"
+                    else:
+                        max_pdf_pages = max(conf.max_text_pages, conf.max_scan_pages)
+                        checked, doc_format = checks.check_pdf_and_kind(
+                            data,
+                            max_bytes=conf.max_pdf_bytes,
+                            max_pages=max_pdf_pages,
+                        )
                     if doc_format == "scan":
                         if not is_ocr_available():
                             raise HTTPException(

@@ -40,6 +40,7 @@ from traceq.proposals.store import import_run
 from traceq.rounds import register_import
 from traceq.runs.api import find_run
 from traceq.uploads import store
+from traceq.uploads.os_limits import WorkerResourceLimitExceeded
 from traceq.uploads.runner import RunFailed, Runner, RunResult
 
 log = logging.getLogger("traceq.uploads")
@@ -54,6 +55,9 @@ FAILURE_MESSAGES: dict[type[Exception], str] = {
     ValueError: "the run could not read this draft; the server log has the detail",
     TimeoutError: (
         "reading this draft took longer than the server allows for one upload; it was stopped"
+    ),
+    WorkerResourceLimitExceeded: (
+        "reading this draft exceeded the server's worker resource limit; it was stopped"
     ),
 }
 """What the page shows of a failure, one fixed text per kind: the error's own text may hold a

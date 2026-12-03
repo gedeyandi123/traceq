@@ -332,4 +332,33 @@ describe("EquipmentVaultView", () => {
     );
     expect(screen.queryByText(/Dokumen run berasal dari impor korpus/i)).toBeNull();
   });
+
+  test("formats fractional and whole MiB vault upload limits cleanly", () => {
+    const { unmount } = render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+        <EquipmentVaultView
+          initial={makeVault({
+            max_pdf_bytes: Math.round(1.5 * 1024 * 1024),
+            max_xlsx_bytes: 512 * 1024,
+          })}
+          mayDecide
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText(/Maksimal 1,5 MB \(PDF\) \/ 0,5 MB \(XLSX\)/)).toBeDefined();
+    unmount();
+
+    render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+        <EquipmentVaultView
+          initial={makeVault({
+            max_pdf_bytes: 25 * 1024 * 1024,
+            max_xlsx_bytes: 10 * 1024 * 1024,
+          })}
+          mayDecide
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText(/Maksimal 25 MB \(PDF\) \/ 10 MB \(XLSX\)/)).toBeDefined();
+  });
 });

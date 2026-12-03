@@ -3,7 +3,22 @@ import { describe, expect, it } from "vitest";
 import type { AttemptVersionView, ExecutionRowView } from "@/api/client";
 import { formatAttemptValue } from "@/components/ExecutionRowDrawer";
 import { formatValue } from "@/components/RequiredObservedUnit";
-import { formatExactNumber } from "./formatNumber";
+import { formatExactNumber, formatMegabytes } from "./formatNumber";
+
+describe("formatMegabytes", () => {
+  it("keeps exact integer strings for whole MiB values", () => {
+    expect(formatMegabytes(10 * 1024 * 1024)).toBe("10");
+    expect(formatMegabytes(25 * 1024 * 1024)).toBe("25");
+    expect(formatMegabytes(250 * 1024 * 1024)).toBe("250");
+  });
+
+  it("formats fractional and sub-1 MB limits without truncating to 0", () => {
+    expect(formatMegabytes(Math.round(1.5 * 1024 * 1024))).toBe("1,5");
+    expect(formatMegabytes(512 * 1024)).toBe("0,5");
+    expect(formatMegabytes(1000)).toBe("<0,01");
+    expect(formatMegabytes(0)).toBe("0");
+  });
+});
 
 describe("formatExactNumber", () => {
   it("preserves exact significant decimals without 3-digit rounding", () => {
