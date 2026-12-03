@@ -449,6 +449,59 @@ def test_detect_pdf_kind_distinguishes_born_digital_and_scan() -> None:
         detect_pdf_kind(_born_digital_pdf(), max_bytes=50)
 
 
+def test_detect_pdf_kind_allows_large_born_digital_over_100_pages_but_rejects_scan_bomb() -> None:
+    from pypdf import PdfWriter
+
+    # 120 A4-ish blank pages (>400M px total) -> classified as scan -> refused at 400M scan cap
+    scan_writer = PdfWriter()
+    for _ in range(120):
+        scan_writer.add_blank_page(width=595, height=842)
+    scan_buf = io.BytesIO()
+    scan_writer.write(scan_buf)
+    with pytest.raises(Refused, match="400,000,000"):
+        detect_pdf_kind(scan_buf.getvalue(), max_pages=120)
+
+    # Same 120-page pixel budget with embedded text (>32 non-ws chars) -> born_digital -> accepted!
+    source = (
+        "#set page(width: 595pt, height: 842pt)\n"
+        "#for i in range(119) [\n"
+        "  URS-001: Chamber temperature shall remain between 2.0 and 8.0 C. #pagebreak()\n"
+        "]\n"
+        "URS-001: Final page verification text.\n"
+    )
+    born_120 = typst.compile(source.encode("utf-8"))
+    assert detect_pdf_kind(born_120, max_pages=120) == "born_digital"
+
+
+def test_xlsx_max_uncompressed_bytes_syncs_across_check_and_read_xlsx(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from traceq.documents import xlsx as xlsx_mod
+    from traceq.documents.xlsx import xlsx_max_uncompressed_bytes
+
+    assert xlsx_max_uncompressed_bytes(10 * 1024 * 1024) == 50 * 1024 * 1024
+    assert xlsx_max_uncompressed_bytes(25 * 1024 * 1024) == 125 * 1024 * 1024
+    assert xlsx_max_uncompressed_bytes(50 * 1024 * 1024) == 250 * 1024 * 1024
+
+    data = _xlsx_bytes(sheets=1)
+    seen_caps: list[int] = []
+    orig_bounds = xlsx_mod.check_active_bounds
+
+    def spy_bounds(*args: Any, **kwargs: Any) -> None:
+        seen_caps.append(int(kwargs["max_uncompressed_bytes"]))
+        orig_bounds(*args, **kwargs)
+
+    monkeypatch.setattr(checks, "check_active_bounds", spy_bounds)
+    monkeypatch.setattr(xlsx_mod, "check_active_bounds", spy_bounds)
+
+    # Default max_bytes=25 MB -> check_xlsx scales uncompressed cap to 125 MB
+    check_xlsx(data, max_bytes=25 * 1024 * 1024)
+    path = tmp_path / "sample.xlsx"
+    path.write_bytes(data)
+    read_xlsx(path, max_uncompressed_bytes=xlsx_max_uncompressed_bytes(25 * 1024 * 1024))
+    assert seen_caps == [125 * 1024 * 1024, 125 * 1024 * 1024]
+
+
 # --- 5. Post-PR #517 Hardening (UTF-16 DTD, rels worksheet paths, ZIP entry cap) ---------
 
 
@@ -519,3 +572,233 @@ def test_xlsx_and_docx_check_reject_excessive_zip_entries() -> None:
         check_xlsx(data, max_zip_entries=10)
     with pytest.raises(Refused, match=r"entries"):
         checks.check_not_docx(data, max_zip_entries=10)
+
+
+# --- 6. Epic #544 Audit Hardening (DoS, discovery bypasses, prolog DTDs, styles cap) ---
+
+
+def test_xlsx_oversized_cell_col_and_row_refs_fail_fast(tmp_path: Path) -> None:
+    base = _xlsx_bytes(sheets=1)
+    huge_col = "A" * 200_000
+
+    # 1. Empty cell with huge column letters (previously bypassed max_cols and hit O(N^2) CPU)
+    empty_huge_col_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<sheetData><row r="1"><c r="{huge_col}1"/></row></sheetData></worksheet>'
+    )
+    t0 = time.perf_counter()
+    with pytest.raises(Refused) as exc_info:
+        check_xlsx(_patch_xlsx_sheet_xml(base, empty_huge_col_xml))
+    assert (time.perf_counter() - t0) < 1.0
+    assert "int_max_str_digits" not in str(exc_info.value)
+
+    # 2. Non-empty cell with >7 col letters (must NOT fall back to current_col += 1)
+    nonempty_over7_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetData><row r="2"><c r="AAAAAAAA2" t="inlineStr"><is><t>x</t></is></c></row>'
+        "</sheetData></worksheet>"
+    )
+    with pytest.raises(Refused):
+        check_xlsx(_patch_xlsx_sheet_xml(base, nonempty_over7_xml))
+
+    # 3. >12-digit row ref on <row r> and 5000-digit row ref on <c r> (no stdlib error leak)
+    huge_row_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetData><row r="9999999999999"/></sheetData></worksheet>'
+    )
+    with pytest.raises(Refused) as exc_row:
+        check_xlsx(_patch_xlsx_sheet_xml(base, huge_row_xml))
+    assert "int_max_str_digits" not in str(exc_row.value)
+
+    huge_digit_cell_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<sheetData><row r="1"><c r="A{"9" * 5000}"/></row></sheetData></worksheet>'
+    )
+    t1 = time.perf_counter()
+    with pytest.raises(Refused) as exc_cell:
+        check_xlsx(_patch_xlsx_sheet_xml(base, huge_digit_cell_xml))
+    assert (time.perf_counter() - t1) < 1.0
+    assert "int_max_str_digits" not in str(exc_cell.value)
+
+    far_path = tmp_path / "huge_col.xlsx"
+    far_path.write_bytes(_patch_xlsx_sheet_xml(base, empty_huge_col_xml))
+    t2 = time.perf_counter()
+    with pytest.raises(ValueError):
+        read_xlsx(far_path)
+    assert (time.perf_counter() - t2) < 1.0
+
+
+def test_xlsx_worksheet_rels_normalization_external_and_case_collision(tmp_path: Path) -> None:
+    base = _xlsx_bytes(sheets=1)
+    far_row_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetData><row r="5001"><c r="A5001" t="inlineStr"><is><t>far</t></is></c></row>'
+        "</sheetData></worksheet>"
+    )
+
+    # 1. Relative ./ and .. targets in workbook.xml.rels
+    for rel_target, zip_member in (
+        ("worksheets/../custom/sheet1.xml", "xl/custom/sheet1.xml"),
+        ("./custom/sheet1.xml", "xl/custom/sheet1.xml"),
+        ("../custom/sheet1.xml", "custom/sheet1.xml"),
+    ):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(base), "r") as zin, zipfile.ZipFile(buf, "w") as zout:
+            for item in zin.infolist():
+                if item.filename == "xl/worksheets/sheet1.xml":
+                    zout.writestr(zip_member, far_row_xml.encode("utf-8"))
+                elif item.filename == "xl/_rels/workbook.xml.rels":
+                    rels = (
+                        zin.read(item.filename)
+                        .decode("utf-8")
+                        .replace("/xl/worksheets/sheet1.xml", rel_target)
+                    )
+                    zout.writestr(item, rels.encode("utf-8"))
+                else:
+                    zout.writestr(item, zin.read(item.filename))
+        payload = buf.getvalue()
+        with pytest.raises(Refused, match=r"row 5001.*cap is 5000"):
+            check_xlsx(payload, max_rows=5000)
+        p = tmp_path / f"rel_{abs(hash(rel_target))}.xlsx"
+        p.write_bytes(payload)
+        with pytest.raises(ValueError, match=r"row 5001"):
+            read_xlsx(p, max_rows=5000)
+
+    # 2. Non-default workbook part declared in [Content_Types].xml
+    buf_ct = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(base), "r") as zin, zipfile.ZipFile(buf_ct, "w") as zout:
+        for item in zin.infolist():
+            if item.filename == "[Content_Types].xml":
+                ct = (
+                    zin.read(item.filename)
+                    .decode("utf-8")
+                    .replace("/xl/workbook.xml", "/custom/wb.xml")
+                )
+                zout.writestr(item, ct.encode("utf-8"))
+            elif item.filename == "xl/workbook.xml":
+                wb_bytes = zin.read(item.filename)
+                zout.writestr(item, wb_bytes)  # decoy
+                zout.writestr("custom/wb.xml", wb_bytes)
+            elif item.filename == "xl/_rels/workbook.xml.rels":
+                rels = (
+                    zin.read(item.filename)
+                    .decode("utf-8")
+                    .replace("/xl/worksheets/sheet1.xml", "sheets/s1.xml")
+                )
+                zout.writestr("custom/_rels/wb.xml.rels", rels.encode("utf-8"))
+            elif item.filename == "xl/worksheets/sheet1.xml":
+                zout.writestr("custom/sheets/s1.xml", far_row_xml.encode("utf-8"))
+            else:
+                zout.writestr(item, zin.read(item.filename))
+    with pytest.raises(Refused, match=r"row 5001.*cap is 5000"):
+        check_xlsx(buf_ct.getvalue(), max_rows=5000)
+
+    # 3. TargetMode="External" on worksheet rels is refused
+    buf_ext = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(base), "r") as zin, zipfile.ZipFile(buf_ext, "w") as zout:
+        for item in zin.infolist():
+            if item.filename == "xl/_rels/workbook.xml.rels":
+                rels = (
+                    zin.read(item.filename)
+                    .decode("utf-8")
+                    .replace(
+                        'Target="/xl/worksheets/sheet1.xml"',
+                        'Target="/xl/worksheets/sheet1.xml" TargetMode="External"',
+                    )
+                )
+                zout.writestr(item, rels.encode("utf-8"))
+            else:
+                zout.writestr(item, zin.read(item.filename))
+    with pytest.raises(Refused, match=r"(?i)external"):
+        check_xlsx(buf_ext.getvalue())
+
+    # 4. Duplicate case-insensitive ZIP member paths are refused by check_xlsx & checked by bounds
+    buf_dup = io.BytesIO()
+    benign_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        "<sheetData/></worksheet>"
+    )
+    with zipfile.ZipFile(io.BytesIO(base), "r") as zin, zipfile.ZipFile(buf_dup, "w") as zout:
+        for item in zin.infolist():
+            if item.filename == "xl/worksheets/sheet1.xml":
+                zout.writestr("xl/worksheets/sheet1.xml", far_row_xml.encode("utf-8"))
+                zout.writestr("xl/worksheets/SHEET1.xml", benign_xml.encode("utf-8"))
+            else:
+                zout.writestr(item, zin.read(item.filename))
+    with pytest.raises(Refused, match=r"(?i)duplicate"):
+        check_xlsx(buf_dup.getvalue(), max_rows=5000)
+    dup_path = tmp_path / "dup.xlsx"
+    dup_path.write_bytes(buf_dup.getvalue())
+    with pytest.raises(ValueError, match=r"row 5001"):
+        read_xlsx(dup_path, max_rows=5000)
+
+
+def test_xlsx_dtd_bypasses_utf16_padded_utf32_and_non_xml_entry() -> None:
+    base = _xlsx_bytes(sheets=1)
+    dtd_decl_xml = (
+        '<?xml version="1.0"?>'
+        '<!DOCTYPE worksheet [<!ENTITY xxe "boom">]>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        "<sheetData/></worksheet>"
+    )
+    dtd_no_decl_xml = (
+        '<!DOCTYPE worksheet [<!ENTITY xxe "boom">]>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        "<sheetData/></worksheet>"
+    )
+
+    # 1. Un-BOM'd UTF-16-LE DTD preceded by 100 UTF-16 spaces (200 bytes > 64-byte head)
+    padded_utf16 = (b" \x00" * 100) + dtd_no_decl_xml.encode("utf-16-le")
+    # 2. Un-BOM'd UTF-32-LE and UTF-32-BE, plus BOM'd UTF-32-LE
+    unbom_utf32_le = dtd_decl_xml.encode("utf-32-le")
+    unbom_utf32_be = dtd_decl_xml.encode("utf-32-be")
+    bom_utf32_le = b"\xff\xfe\x00\x00" + dtd_decl_xml.encode("utf-32-le")
+
+    for payload in (padded_utf16, unbom_utf32_le, unbom_utf32_be, bom_utf32_le):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(base), "r") as zin, zipfile.ZipFile(buf, "w") as zout:
+            for item in zin.infolist():
+                if item.filename == "xl/worksheets/sheet1.xml":
+                    zout.writestr(item, payload)
+                else:
+                    zout.writestr(item, zin.read(item.filename))
+        with pytest.raises(Refused, match=r"DTD"):
+            check_xlsx(buf.getvalue())
+
+    # 3. Non-.xml entry padded with >64 KiB spaces (spans multiple chunks) before <!DOCTYPE ...>
+    buf_nonxml = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(base), "r") as zin, zipfile.ZipFile(buf_nonxml, "w") as zout:
+        for item in zin.infolist():
+            zout.writestr(item, zin.read(item.filename))
+        zout.writestr(
+            "xl/sharedStrings.dat",
+            (b" " * (80 * 1024)) + dtd_no_decl_xml.encode("utf-8"),
+        )
+    with pytest.raises(Refused, match=r"DTD"):
+        check_xlsx(buf_nonxml.getvalue())
+
+
+def test_xlsx_oversized_styles_xml_is_refused_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    base = _xlsx_bytes(sheets=1)
+    monkeypatch.setattr(checks, "_MAX_STYLES_XML_BYTES", 64 * 1024)
+    padded_styles = (
+        b'<?xml version="1.0" encoding="UTF-8"?>'
+        b'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        + b" " * (96 * 1024)
+        + b"</styleSheet>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(base), "r") as zin, zipfile.ZipFile(buf, "w") as zout:
+        for item in zin.infolist():
+            if item.filename == "xl/styles.xml":
+                zout.writestr(item, padded_styles)
+            else:
+                zout.writestr(item, zin.read(item.filename))
+    with pytest.raises(Refused, match=r"(?i)styles\.xml|safety cap"):
+        check_xlsx(buf.getvalue())

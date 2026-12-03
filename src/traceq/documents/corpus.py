@@ -50,6 +50,7 @@ class Corpus:
     equipment: str
     documents: tuple[CorpusDocument, ...]
     cache: IngestCache = field(default_factory=lambda: IngestCache(None), repr=False)
+    xlsx_max_uncompressed_bytes: int = xlsx.DEFAULT_MAX_UNCOMPRESSED_BYTES
     _ingested: dict[tuple[str, int], Ingested] = field(
         default_factory=dict[tuple[str, int], Ingested], repr=False
     )
@@ -61,6 +62,8 @@ class Corpus:
         equipment: str | None = None,
         cache: Path | None = None,
         cache_reads: Sequence[Path] = (),
+        *,
+        xlsx_max_uncompressed_bytes: int = xlsx.DEFAULT_MAX_UNCOMPRESSED_BYTES,
     ) -> Corpus:
         """Read ``root/manifest.json``. ``equipment`` may be omitted when the corpus holds
         exactly one Equipment. ``cache``: the ingest cache directory (none: nothing kept);
@@ -92,6 +95,7 @@ class Corpus:
             equipment=equipment,
             documents=docs,
             cache=IngestCache(cache, reads=cache_reads),
+            xlsx_max_uncompressed_bytes=xlsx_max_uncompressed_bytes,
         )
 
     def current(self, doc_type: str) -> list[CorpusDocument]:
@@ -135,7 +139,13 @@ class Corpus:
             else:
                 t0 = time.perf_counter()
                 if doc.format == "xlsx":
-                    pages, engine = xlsx.read_xlsx(doc.path), xlsx.ENGINE
+                    pages, engine = (
+                        xlsx.read_xlsx(
+                            doc.path,
+                            max_uncompressed_bytes=self.xlsx_max_uncompressed_bytes,
+                        ),
+                        xlsx.ENGINE,
+                    )
                 else:
                     pages, engine = pdf.read_pdf(doc.path), pdf.ENGINE
                 per_page = round((time.perf_counter() - t0) / max(len(pages), 1), 2)

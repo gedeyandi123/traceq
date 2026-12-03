@@ -35,6 +35,7 @@ from traceq.identity import Principal
 from traceq.runs.run import INGEST_DIR, PIPELINE_VERSION
 from traceq.traceability.pipeline import segment_request
 from traceq.uploads import checks, store
+from traceq.uploads.rate_limit import PostgresRateLimiter, enforce_rate_limit
 from traceq.uploads.runner import (
     UploadSettings,
     has_draft_recording,
@@ -310,7 +311,7 @@ def create_vault_router(
     principal: Callable[..., Any],
     settings: UploadSettings | None,
     *,
-    rate_limiter: Any | None,
+    rate_limiter: PostgresRateLimiter | None,
     view_job: Callable[[store.Job], UploadJobView],
 ) -> APIRouter:
     router = APIRouter()
@@ -374,6 +375,9 @@ def create_vault_router(
     ) -> VaultDocumentView:
         """Uploads a PDF or XLSX reference document into the Equipment's Reference Vault."""
         conf = scoped(who, equipment, require_decider=True)
+        await run_in_threadpool(
+            enforce_rate_limit, rate_limiter, issuer=who.issuer, subject=who.subject
+        )
         if doc_type not in VAULT_DOC_TYPES:
             raise HTTPException(422, f"unsupported doc_type {doc_type!r}")
         raw_ct = request.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -388,16 +392,14 @@ def create_vault_router(
         }
         if raw_ct not in allowed_cts:
             raise HTTPException(415, "send a PDF or XLSX file as the request body")
-        if rate_limiter is not None:
-            retry_after = rate_limiter.check((who.subject, who.issuer))
-            if retry_after is not None:
-                raise HTTPException(
-                    429,
-                    "too many upload requests; try again later",
-                    headers={"Retry-After": str(retry_after)},
-                )
 
-        max_stream = max(conf.max_pdf_bytes, conf.max_xlsx_bytes)
+        xlsx_ct = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        if raw_ct == "application/pdf":
+            max_stream = conf.max_pdf_bytes
+        elif raw_ct == xlsx_ct:
+            max_stream = conf.max_xlsx_bytes
+        else:
+            max_stream = max(conf.max_pdf_bytes, conf.max_xlsx_bytes)
         declared = request.headers.get("content-length")
         if declared is not None and declared.isdigit() and int(declared) > max_stream:
             raise HTTPException(413, "the file passes the size cap")
@@ -417,7 +419,6 @@ def create_vault_router(
             except checks.Refused as exc:
                 raise HTTPException(422, str(exc)) from exc
 
-            xlsx_ct = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             is_xlsx = raw_ct == xlsx_ct or (
                 raw_ct == "application/octet-stream" and data.startswith(checks.ZIP_SIGNATURE)
             )
@@ -427,17 +428,21 @@ def create_vault_router(
                     doc_format: VaultDocFormat = "xlsx"
                     suffix = ".xlsx"
                 else:
-                    max_pdf_pages = max(conf.max_text_pages, conf.max_scan_pages)
-                    checked = checks.check_pdf(
-                        data, max_bytes=conf.max_pdf_bytes, max_pages=max_pdf_pages
-                    )
-                    doc_format = (
-                        "scan"
-                        if force_ocr
-                        else checks.detect_pdf_kind(
-                            data, max_bytes=conf.max_pdf_bytes, max_pages=max_pdf_pages
+                    if force_ocr:
+                        checked = checks.check_pdf(
+                            data,
+                            max_bytes=conf.max_pdf_bytes,
+                            max_pages=conf.max_scan_pages,
+                            max_render_pixels=checks.SCAN_MAX_RENDER_PIXELS,
                         )
-                    )
+                        doc_format = "scan"
+                    else:
+                        max_pdf_pages = max(conf.max_text_pages, conf.max_scan_pages)
+                        checked, doc_format = checks.check_pdf_and_kind(
+                            data,
+                            max_bytes=conf.max_pdf_bytes,
+                            max_pages=max_pdf_pages,
+                        )
                     if doc_format == "scan":
                         if not is_ocr_available():
                             raise HTTPException(
@@ -595,6 +600,7 @@ def create_vault_router(
     ) -> UploadJobView:
         """Queues a unified Vault Analysis job over the Equipment's Reference Vault."""
         conf = scoped(who, equipment, require_decider=True)
+        enforce_rate_limit(rate_limiter, issuer=who.issuer, subject=who.subject)
         actor = Actor(subject=who.subject, issuer=who.issuer, name=who.name)
         ceiling = store.usd(conf.budget_usd)
         try:

@@ -159,7 +159,7 @@ Output is written to `heldout-out/<TAG>/<UTC timestamp>.log` (gitignored); only 
 uv run traceq serve [--runs runs] [--corpus dist/t0-2026-06-01] [--issuer URL --database URL --audience traceq --role-claim roles]
 ```
 
-Without `--issuer` and `--database`, serves read-only run endpoints (never reads scorer reports). With both, enables all authenticated PostgreSQL-backed routes (imports, decisions, drafts, review rounds, pre-review & qualification PDF exports, protocols, executions, deviations, equipment registry, and `/audit`).
+Without `--issuer` and `--database`, serves read-only run endpoints (never reads scorer reports). With both, enables all authenticated PostgreSQL-backed routes (imports, decisions, drafts, review rounds, pre-review & qualification PDF exports, protocols, executions, deviations, equipment registry, and `/audit`). Upload size/page caps, worker OS resource limits, and rate-limiter settings are configurable via `--upload-max-mb`, `--upload-max-pages`, `--upload-vault-max-*`, `--upload-worker-max-*`, `--upload-worker-threads`, `--upload-rate-limit-requests`, and `--upload-rate-limit-window-seconds` (see [`docs/pilot-readiness.md`](pilot-readiness.md) items 11–12).
 
 ### Web UI (`web/`)
 

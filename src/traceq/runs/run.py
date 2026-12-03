@@ -62,6 +62,7 @@ from typing import Any
 from traceq.ai import LLM, Budget, Call, Described, OneAtATime, PriceTable, Recorder
 from traceq.ai.port import Request, Response, Sent, sha256
 from traceq.documents import Corpus, IngestCache, Ingested, ReviewPackage
+from traceq.documents.xlsx import DEFAULT_MAX_UNCOMPRESSED_BYTES
 from traceq.protocols import PROMPTS as DRAFT_PROMPTS
 from traceq.protocols import draft
 from traceq.review import PROMPTS as REVIEW_PROMPTS
@@ -275,6 +276,7 @@ def run(
     deadline_seconds: float | None = None,
     recordings_reads: Sequence[Path] = (),
     allow_live_equipment_with_package: bool = False,
+    xlsx_max_uncompressed_bytes: int = DEFAULT_MAX_UNCOMPRESSED_BYTES,
 ) -> RunOutput:
     """``now``: the start time the run id and ``created`` carry. ``clock``: what the run's
     duration is measured with. ``review_package``: a released Review Package directory for
@@ -314,6 +316,7 @@ def run(
         equipment,
         cache=store / INGEST_DIR,
         cache_reads=tuple(r / INGEST_DIR for r in reads),
+        xlsx_max_uncompressed_bytes=xlsx_max_uncompressed_bytes,
     )
     if package is not None:
         package.check_fits(corpus_dir, corpus.equipment)

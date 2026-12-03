@@ -435,3 +435,16 @@ test("in-workspace mode shows demo preset helper buttons, protocol-locked 409 al
   const lockedAlert = await screen.findByRole("alert");
   expect(lockedAlert.textContent).toMatch(/Protokol yang sudah diajukan atau disetujui/);
 });
+
+test("displays fractional and whole MiB upload caps without truncating sub-1 MB caps to 0", () => {
+  const { unmount } = view({ ...initial(), max_bytes: 512 * 1024 });
+  expect(screen.getByText(/Maksimal 0,5 MB/)).toBeTruthy();
+  unmount();
+
+  const { unmount: unmountTiny } = view({ ...initial(), max_bytes: 1000 });
+  expect(screen.getByText(/Maksimal <0,01 MB/)).toBeTruthy();
+  unmountTiny();
+
+  view({ ...initial(), max_bytes: 10 * 1024 * 1024 });
+  expect(screen.getByText(/Maksimal 10 MB/)).toBeTruthy();
+});

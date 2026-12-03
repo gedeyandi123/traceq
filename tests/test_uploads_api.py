@@ -1909,12 +1909,205 @@ def test_upload_route_rate_limit_returns_429_with_retry_after_and_recovers(
         assert r3.status_code == 429
         assert r3.headers.get("retry-after") == "20"
 
+        # 4th rejected request must not extend lockout
+        now[0] = 25.0
+        r4 = c.post(
+            "/equipment/TP-201/drafts",
+            headers={**alice, "content-type": "text/plain"},
+            content=b"not-a-pdf",
+        )
+        assert r4.status_code == 429
+        assert r4.headers.get("retry-after") == "15"
+
         # Another user is not rate-limited
         assert upload(c, bob, pdf(1, "b1")).status_code == 202
 
         # After first timestamp expires (t=40.1), alice can upload again
         now[0] = 40.1
         assert upload(c, alice, pdf(1, "r3")).status_code == 202
+
+
+@pytest.mark.db
+def test_postgres_rate_limiter_shared_across_instances_no_lockout_extension_and_cleanup(
+    runs: Path,
+    settings: UploadSettings,
+    demo_issuer: DemoIssuer,
+    fresh_database: Databases,
+) -> None:
+    from fastapi import FastAPI
+    from sqlalchemy import create_engine
+
+    from traceq.identity import Verifier
+    from traceq.identity.http import authenticate
+    from traceq.uploads.api import create_router
+    from traceq.uploads.rate_limit import PostgresRateLimiter
+
+    now = [1000.0]
+    capped = replace(
+        settings,
+        max_open_jobs_per_user=10,
+        rate_limit_requests=2,
+        rate_limit_window_seconds=30.0,
+    )
+    eng_a = create_engine(fresh_database.app)
+    eng_b = create_engine(fresh_database.app)
+    try:
+        verifier = Verifier(IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience))
+        principal = authenticate(verifier)
+        app_a = FastAPI()
+        app_a.include_router(
+            create_router(eng_a, principal, capped, rate_limit_clock=lambda: now[0])
+        )
+        app_b = FastAPI()
+        app_b.include_router(
+            create_router(eng_b, principal, capped, rate_limit_clock=lambda: now[0])
+        )
+        alice = _decider_headers(demo_issuer, "alice")
+        bob = _decider_headers(demo_issuer, "bob")
+
+        with TestClient(app_a) as client_a, TestClient(app_b) as client_b:
+            assert upload(client_a, alice, pdf(1, "inst-a-1")).status_code == 202
+            now[0] = 1005.0
+            assert upload(client_b, alice, pdf(1, "inst-b-2")).status_code == 202
+
+            with engine(fresh_database.owner).connect() as conn:
+                before_row = (
+                    conn.execute(
+                        text(
+                            "SELECT hits, updated_at FROM public.upload_rate_limits"
+                            " WHERE issuer = :iss AND subject = 'alice'"
+                        ),
+                        {"iss": demo_issuer.url},
+                    )
+                    .mappings()
+                    .one()
+                )
+
+            # Rejected requests on either instance return 429 and do NOT mutate hits/updated_at
+            now[0] = 1010.0
+            r_a = upload(client_a, alice, pdf(1, "inst-a-3"))
+            assert r_a.status_code == 429
+            assert r_a.headers.get("retry-after") == "20"
+
+            now[0] = 1015.0
+            r_b = upload(client_b, alice, pdf(1, "inst-b-4"))
+            assert r_b.status_code == 429
+            assert r_b.headers.get("retry-after") == "15"
+
+            with engine(fresh_database.owner).connect() as conn:
+                after_row = (
+                    conn.execute(
+                        text(
+                            "SELECT hits, updated_at FROM public.upload_rate_limits"
+                            " WHERE issuer = :iss AND subject = 'alice'"
+                        ),
+                        {"iss": demo_issuer.url},
+                    )
+                    .mappings()
+                    .one()
+                )
+            assert after_row["hits"] == before_row["hits"]
+            assert after_row["updated_at"] == before_row["updated_at"]
+
+            # Another user is unaffected across both instances
+            assert upload(client_b, bob, pdf(1, "bob-1")).status_code == 202
+
+            # Lockout expires at t=1030.1 (from original hit at t=1000.0)
+            now[0] = 1030.1
+            assert upload(client_b, alice, pdf(1, "inst-b-ok")).status_code == 202
+
+            # Advancing > 3600s on a new user triggers bounded cleanup of stale alice/bob buckets
+            now[0] = 5000.0
+            charlie = _decider_headers(demo_issuer, "charlie")
+            assert upload(client_a, charlie, pdf(1, "charlie-cleanup")).status_code == 202
+
+            with engine(fresh_database.owner).connect() as conn:
+                subjects = set(
+                    conn.execute(
+                        text("SELECT subject FROM public.upload_rate_limits WHERE issuer = :iss"),
+                        {"iss": demo_issuer.url},
+                    ).scalars()
+                )
+            assert subjects == {"charlie"}
+
+        # Production default (clock=None -> p_now=NULL -> Postgres clock_timestamp()) works cleanly
+        prod_limiter = PostgresRateLimiter(eng_a, 1, 60.0)
+        assert prod_limiter.check(issuer="https://prod.example", subject="u1") is None
+        retry = prod_limiter.check(issuer="https://prod.example", subject="u1")
+        assert retry is not None and 1 <= retry <= 60
+    finally:
+        eng_a.dispose()
+        eng_b.dispose()
+
+
+@pytest.mark.db
+def test_postgres_rate_limiter_concurrent_bursts_do_not_deadlock_or_exceed_limit(
+    fresh_database: Databases,
+) -> None:
+    from traceq.uploads.rate_limit import PostgresRateLimiter
+
+    limiter = PostgresRateLimiter(engine(fresh_database.app), 5, 60.0)
+
+    def _hit(idx: int) -> int | None:
+        subject = "burst-alice" if idx < 16 else "burst-bob"
+        return limiter.check(issuer="https://issuer.example", subject=subject)
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        results = list(pool.map(_hit, range(19)))
+
+    alice_results = results[:16]
+    bob_results = results[16:]
+    assert alice_results.count(None) == 5
+    alice_rejected = [r for r in alice_results if r is not None]
+    assert len(alice_rejected) == 11
+    assert all(isinstance(r, int) and r >= 1 for r in alice_rejected)
+    assert bob_results == [None, None, None]
+
+
+@pytest.mark.db
+def test_postgres_rate_limiter_fails_closed_with_503_on_db_error(
+    runs: Path,
+    settings: UploadSettings,
+    demo_issuer: DemoIssuer,
+    fresh_database: Databases,
+) -> None:
+    from fastapi import FastAPI
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.exc import OperationalError
+
+    from traceq.identity import Verifier
+    from traceq.identity.http import authenticate
+    from traceq.uploads.api import create_router
+
+    failing_eng = create_engine(fresh_database.app)
+
+    def _fail_rate_limit(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+        if "check_upload_rate_limit" in statement:
+            raise OperationalError(statement, {}, RuntimeError("rate limiter DB down"))
+
+    event.listen(failing_eng, "before_cursor_execute", _fail_rate_limit)
+    try:
+        verifier = Verifier(IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience))
+        app = FastAPI()
+        app.include_router(create_router(failing_eng, authenticate(verifier), settings))
+        decider = _decider_headers(demo_issuer, "alice")
+
+        with TestClient(app) as c:
+            r_draft = upload(c, decider, pdf(1, "fail-closed"))
+            assert r_draft.status_code == 503
+
+            r_vault_doc = c.post(
+                "/equipment/TP-201/vault/documents?doc_type=urs&language=id",
+                content=pdf(1, "vault-fail-closed"),
+                headers={**decider, **PDF},
+            )
+            assert r_vault_doc.status_code == 503
+
+            r_vault_analyze = c.post("/equipment/TP-201/vault/analyze", headers=decider)
+            assert r_vault_analyze.status_code == 503
+    finally:
+        event.remove(failing_eng, "before_cursor_execute", _fail_rate_limit)
+        failing_eng.dispose()
 
 
 # --- Separate worker DB role & run_id FK (#480) -------------------------------------------
@@ -2105,3 +2298,125 @@ def test_reserve_uses_shared_equipment_lock_and_saves_blob_outside_transaction(
     resp = upload(client, decider, pdf(1, "lock-and-blob"))
     assert resp.status_code == 202
     assert events == ["save_blob", "accept"]
+
+
+@pytest.mark.db
+def test_migration_0033_roundtrip_rbac_and_registry_indexes(fresh_database: Databases) -> None:
+    from sqlalchemy.exc import ProgrammingError
+
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(traceq_db.__file__).parent / "migrations"))
+    cfg.attributes["url"] = fresh_database.owner
+
+    expected_registry_indexes = {
+        "review_round_events_round_id_desc_idx",
+        "review_rounds_equipment_round_desc_idx",
+        "protocol_events_protocol_id_desc_idx",
+        "assembled_protocols_equipment_id_desc_idx",
+        "execution_events_execution_id_desc_idx",
+        "execution_deviation_events_deviation_id_desc_idx",
+        "report_exports_qual_execution_id_desc_idx",
+    }
+
+    all_expected_indexes = sorted(expected_registry_indexes | {"upload_rate_limits_updated_at_idx"})
+
+    # Downgrade to 0032 removes table, function, and all 7 indexes cleanly.
+    command.downgrade(cfg, "0032")
+    with engine(fresh_database.owner).connect() as conn:
+        assert (
+            conn.execute(text("SELECT to_regclass('public.upload_rate_limits')")).scalar_one()
+            is None
+        )
+        fn_exists = conn.execute(
+            text(
+                "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
+                " WHERE n.nspname = 'public' AND p.proname = 'check_upload_rate_limit'"
+            )
+        ).scalar_one()
+        assert fn_exists == 0
+        remaining_indexes = set(
+            conn.execute(
+                text(
+                    "SELECT indexname FROM pg_indexes"
+                    " WHERE schemaname = 'public' AND indexname = ANY(:names)"
+                ),
+                {"names": all_expected_indexes},
+            ).scalars()
+        )
+        assert remaining_indexes == set()
+
+    # Re-upgrade to head recreates everything cleanly.
+    command.upgrade(cfg, "head")
+
+    with engine(fresh_database.owner).connect() as conn:
+        reloptions = conn.execute(
+            text(
+                "SELECT reloptions FROM pg_class WHERE oid = 'public.upload_rate_limits'::regclass"
+            )
+        ).scalar_one()
+        assert reloptions is not None and "fillfactor=70" in reloptions
+
+        fn = (
+            conn.execute(
+                text(
+                    "SELECT p.prosecdef, pg_get_userbyid(p.proowner) AS owner, p.proconfig"
+                    " FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
+                    " WHERE n.nspname = 'public' AND p.proname = 'check_upload_rate_limit'"
+                )
+            )
+            .mappings()
+            .one()
+        )
+        assert fn["prosecdef"] is True
+        assert fn["owner"] == "traceq_owner"
+        assert fn["proconfig"] is not None
+        assert any("search_path=pg_catalog, public, pg_temp" in item for item in fn["proconfig"])
+
+        present_indexes = {
+            row["indexname"]: row["indexdef"]
+            for row in conn.execute(
+                text(
+                    "SELECT indexname, indexdef FROM pg_indexes"
+                    " WHERE schemaname = 'public' AND indexname = ANY(:names)"
+                ),
+                {"names": all_expected_indexes},
+            )
+            .mappings()
+            .all()
+        }
+        assert set(present_indexes) == (
+            expected_registry_indexes | {"upload_rate_limits_updated_at_idx"}
+        )
+        assert "qualification" in present_indexes["report_exports_qual_execution_id_desc_idx"]
+
+    # traceq_app may EXECUTE check_upload_rate_limit, but has zero direct table privileges.
+    with transaction(engine(fresh_database.app)) as session:
+        retry_after = session.execute(
+            text("SELECT public.check_upload_rate_limit('iss', 'sub', 5, 60.0)")
+        ).scalar_one()
+        assert retry_after is None
+
+    for stmt in (
+        "SELECT * FROM public.upload_rate_limits",
+        "INSERT INTO public.upload_rate_limits (issuer, subject, hits, updated_at)"
+        " VALUES ('i', 's', '{}'::timestamptz[], clock_timestamp())",
+        "UPDATE public.upload_rate_limits SET updated_at = clock_timestamp()",
+        "DELETE FROM public.upload_rate_limits",
+    ):
+        with (
+            pytest.raises(ProgrammingError, match="permission denied"),
+            transaction(engine(fresh_database.app)) as session,
+        ):
+            session.execute(text(stmt))
+
+    # traceq_worker and traceq_auditor have zero access to both the function and the table.
+    for role_url in (fresh_database.worker, fresh_database.auditor):
+        for stmt in (
+            "SELECT public.check_upload_rate_limit('iss', 'sub', 5, 60.0)",
+            "SELECT * FROM public.upload_rate_limits",
+        ):
+            with (
+                pytest.raises(ProgrammingError, match="permission denied"),
+                transaction(engine(role_url)) as session,
+            ):
+                session.execute(text(stmt))

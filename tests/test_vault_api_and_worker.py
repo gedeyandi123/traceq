@@ -118,6 +118,7 @@ def vault_settings(tmp_path: Path) -> UploadSettings:
         max_run_pages=6,
         analysis_estimate_per_page_usd=0.02,
         max_reserved_usd_per_user=0.50,
+        rate_limit_requests=50,
         live=_never_live,
     )
 
@@ -448,6 +449,42 @@ def test_vault_document_upload_guards_formats_caps_and_singleton_revisions(
     r_over_cap = client.post("/equipment/MX-10/vault/analyze", headers=decider)
     assert r_over_cap.status_code == 422
     assert "6" in r_over_cap.json()["detail"]
+
+    # force_ocr=true immediately enforces max_scan_pages=3 (before checking max_text_pages=5)
+    r_forced_over = client.post(
+        "/equipment/MX-10/vault/documents?doc_type=sat&language=en&doc_id=SAT-MX10-OVER&force_ocr=true",
+        content=born_digital_pdf("SAT-forced-over", pages=4),
+        headers={**decider, **PDF_CT},
+    )
+    assert r_forced_over.status_code == 422
+
+    # Explicit XLSX Content-Type enforces max_xlsx_bytes (1 MB) even when max_pdf_bytes is 2 MB
+    r_xlsx_over = client.post(
+        "/equipment/MX-10/vault/documents?doc_type=risk_assessment&language=id&doc_id=RA-BIG",
+        content=b"PK\x03\x04" + b"\x00" * (1 * 1024 * 1024 + 64),
+        headers={**decider, **XLSX_CT},
+    )
+    assert r_xlsx_over.status_code == 413
+
+    # Normal PDF upload checks PDF only once (no duplicate check_pdf call)
+    from traceq.uploads import checks as uploads_checks
+
+    pdf_check_calls = 0
+    orig_check_with_pixels = uploads_checks._check_pdf_with_pixels
+
+    def spy_check(*args: Any, **kwargs: Any) -> Any:
+        nonlocal pdf_check_calls
+        pdf_check_calls += 1
+        return orig_check_with_pixels(*args, **kwargs)
+
+    monkeypatch.setattr(uploads_checks, "_check_pdf_with_pixels", spy_check)
+    r_once = client.post(
+        "/equipment/MX-10/vault/documents?doc_type=datasheet&language=en&doc_id=DS-MX10",
+        content=born_digital_pdf("DS-1", pages=1),
+        headers={**decider, **PDF_CT},
+    )
+    assert r_once.status_code == 201, r_once.text
+    assert pdf_check_calls == 1
 
 
 @pytest.mark.db
@@ -1130,6 +1167,79 @@ def test_vault_upload_rate_limiter_runs_before_body_validation_and_draft_guard(
     )
     assert r_draft.status_code == 409
     assert "unanalyzed" in r_draft.json()["detail"].lower()
+
+
+@pytest.mark.db
+def test_vault_analyze_is_rate_limited_and_shares_window_with_vault_documents(
+    tmp_path: Path,
+    runs_dir: Path,
+    fresh_database: Databases,
+    demo_issuer: DemoIssuer,
+) -> None:
+    identity = IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience)
+    settings = UploadSettings(
+        store=tmp_path / "uploads",
+        corpus=tmp_path / "empty-corpus",
+        recordings=tmp_path / "empty-rec",
+        package_recordings=tmp_path / "empty-pkg-rec",
+        model="claude-haiku-5-5",
+        equipment="TP-201",
+        budget_usd=1.0,
+        rate_limit_requests=2,
+        rate_limit_window_seconds=60.0,
+        live=lambda: _StubLive(),
+    )
+    settings.corpus.mkdir()
+    settings.recordings.mkdir()
+    settings.package_recordings.mkdir()
+    (settings.corpus / "manifest.json").write_text(
+        json.dumps({"version": "0.2.0", "equipment": [], "documents": []}),
+        encoding="utf-8",
+    )
+    client = TestClient(
+        create_app(
+            runs_dir,
+            corpus=None,
+            identity=identity,
+            database=fresh_database.app,
+            uploads=settings,
+        )
+    )
+    decider = bearer(token(demo_issuer, decider=True))
+    assert (
+        client.post(
+            "/equipment",
+            json={"tag": "TP-201", "name": "Mixer"},
+            headers=decider,
+        ).status_code
+        == 201
+    )
+
+    # 1st request: vault/documents (consumes 1 of 2)
+    r_doc = client.post(
+        "/equipment/TP-201/vault/documents?doc_type=urs&language=id",
+        content=born_digital_pdf("URS-RL", pages=1),
+        headers={**decider, **PDF_CT},
+    )
+    assert r_doc.status_code == 201
+
+    # 2nd request: vault/analyze (consumes 2 of 2)
+    r_an1 = client.post("/equipment/TP-201/vault/analyze", headers=decider)
+    assert r_an1.status_code == 202
+
+    # 3rd request: vault/analyze is rate-limited (429 + Retry-After) and queues nothing
+    r_an2 = client.post("/equipment/TP-201/vault/analyze", headers=decider)
+    assert r_an2.status_code == 429
+    retry_after = r_an2.headers.get("retry-after")
+    assert retry_after is not None and int(retry_after) >= 1
+
+    # 4th request: drafts shares the exact same Postgres bucket and also gets 429
+    r_draft = client.post(
+        "/equipment/TP-201/drafts",
+        content=born_digital_pdf("Draft-RL", pages=1),
+        headers={**decider, **PDF_CT},
+    )
+    assert r_draft.status_code == 429
 
 
 class _StubLive:
