@@ -331,3 +331,100 @@ def test_the_committed_openapi_schema_is_current() -> None:
     """``web/openapi.json`` feeds the generated TypeScript client; regenerate with
     ``npm run openapi`` then ``npm run generate`` in ``web/``."""
     assert json.loads(OPENAPI.read_text(encoding="utf-8")) == openapi_schema()
+
+
+def test_scan_runs_caches_per_file_and_invalidates_on_edit_add_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+    import shutil
+
+    from traceq.runs import api as runs_api
+
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()
+
+    def _write_run(run_id: str, created: str, model: str) -> Path:
+        folder = runs_dir / run_id
+        folder.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "run_id": run_id,
+            "created": created,
+            "corpus": {"equipment": "TP-201"},
+            "model": model,
+            "mode": "replay",
+            "pipeline_version": "0.2.0",
+        }
+        p = folder / "run.json"
+        p.write_text(json.dumps(payload), encoding="utf-8")
+        return p
+
+    p1 = _write_run("20261201T100000Z-r1", "2026-12-01T10:00:00Z", "model-a")
+    _write_run("20261201T110000Z-r2", "2026-12-01T11:00:00Z", "model-b")
+
+    reads: list[Path] = []
+    real_read_served = runs_api.read_served
+
+    def _spy_read_served(path: Path) -> Any:
+        reads.append(path)
+        return real_read_served(path)
+
+    monkeypatch.setattr(runs_api, "read_served", _spy_read_served)
+
+    # 1. Cold scan reads both run.json files and returns newest first.
+    first = runs_api.scan_runs(runs_dir)
+    assert [r.run_id for r in first] == ["20261201T110000Z-r2", "20261201T100000Z-r1"]
+    assert len(reads) == 2
+
+    # 2. Warm scan hits cache with zero file reads.
+    reads.clear()
+    second = runs_api.scan_runs(runs_dir)
+    assert second == first
+    assert reads == []
+
+    # 3. Editing r1/run.json invalidates only r1 and prunes old stat key.
+    st_before = p1.stat()
+    _write_run("20261201T100000Z-r1", "2026-12-01T10:00:00Z", "model-a-v2")
+    os.utime(p1, ns=(st_before.st_atime_ns, st_before.st_mtime_ns + 5_000_000_000))
+    reads.clear()
+    edited = runs_api.scan_runs(runs_dir)
+    assert len(reads) == 1 and reads[0].resolve() == p1.resolve()
+    by_id = {r.run_id: r for r in edited}
+    assert by_id["20261201T100000Z-r1"].model == "model-a-v2"
+    old_r1_key = (
+        str(p1.resolve()),
+        st_before.st_mtime_ns,
+        st_before.st_size,
+        st_before.st_ino,
+    )
+    assert old_r1_key not in runs_api._run_summary_cache  # pyright: ignore[reportPrivateUsage]
+
+    # 4. Adding r3 reads only r3.
+    p3 = _write_run("20261201T120000Z-r3", "2026-12-01T12:00:00Z", "model-c")
+    reads.clear()
+    added = runs_api.scan_runs(runs_dir)
+    assert len(reads) == 1 and reads[0].resolve() == p3.resolve()
+    assert [r.run_id for r in added] == [
+        "20261201T120000Z-r3",
+        "20261201T110000Z-r2",
+        "20261201T100000Z-r1",
+    ]
+
+    # 5. Deleting r2 reads zero files and prunes r2's cache entry.
+    r2_dir = runs_dir / "20261201T110000Z-r2"
+    r2_json = (r2_dir / "run.json").resolve()
+    shutil.rmtree(r2_dir)
+    reads.clear()
+    deleted = runs_api.scan_runs(runs_dir)
+    assert reads == []
+    assert [r.run_id for r in deleted] == ["20261201T120000Z-r3", "20261201T100000Z-r1"]
+    assert all(
+        k[0] != str(r2_json)
+        for k in runs_api._run_summary_cache  # pyright: ignore[reportPrivateUsage]
+    )
+
+    # 6. Bounded LRU eviction caps total cached entries.
+    monkeypatch.setattr(runs_api, "_RUN_SUMMARY_CACHE_MAX", 2)
+    _write_run("20261201T130000Z-r4", "2026-12-01T13:00:00Z", "model-d")
+    runs_api.scan_runs(runs_dir)
+    assert len(runs_api._run_summary_cache) <= 2  # pyright: ignore[reportPrivateUsage]

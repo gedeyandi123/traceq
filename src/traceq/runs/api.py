@@ -20,7 +20,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import stat
+import threading
+from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
@@ -132,17 +136,73 @@ def run_summary(path: Path) -> RunSummary:
     )
 
 
+_RUN_SUMMARY_CACHE_MAX = 4096
+type _RunSummaryCacheKey = tuple[str, int, int, int]
+_run_summary_cache_lock = threading.Lock()
+_run_summary_cache: OrderedDict[_RunSummaryCacheKey, RunSummary] = OrderedDict()
+
+
 def scan_runs(runs: Path) -> list[RunSummary]:
-    """Every run folder, newest first."""
-    found = (
-        [
-            run_summary(p)
-            for p in runs.iterdir()
-            if _RUN_ID.match(p.name) and (p / RUN_FILE).is_file()
+    """Every run folder, newest first, with a bounded per-file stat/mtime cache."""
+    runs_resolved = runs.resolve()
+    if not runs_resolved.is_dir():
+        with _run_summary_cache_lock:
+            stale = [k for k in _run_summary_cache if Path(k[0]).parent.parent == runs_resolved]
+            for k in stale:
+                del _run_summary_cache[k]
+        return []
+
+    found: list[RunSummary] = []
+    live_keys: set[_RunSummaryCacheKey] = set()
+    try:
+        with os.scandir(runs_resolved) as entries:
+            candidates = [
+                Path(entry.path)
+                for entry in entries
+                if _RUN_ID.match(entry.name) and entry.is_dir()
+            ]
+    except OSError:
+        return []
+
+    for run_dir in candidates:
+        run_json = run_dir / RUN_FILE
+        try:
+            st = run_json.stat()
+        except OSError:
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            continue
+        key: _RunSummaryCacheKey = (
+            str(run_json.resolve()),
+            st.st_mtime_ns,
+            st.st_size,
+            st.st_ino,
+        )
+        live_keys.add(key)
+        with _run_summary_cache_lock:
+            cached = _run_summary_cache.get(key)
+            if cached is not None:
+                _run_summary_cache.move_to_end(key)
+        if cached is not None:
+            found.append(cached)
+            continue
+        summary = run_summary(run_dir)
+        with _run_summary_cache_lock:
+            _run_summary_cache[key] = summary
+            _run_summary_cache.move_to_end(key)
+            while len(_run_summary_cache) > _RUN_SUMMARY_CACHE_MAX:
+                _run_summary_cache.popitem(last=False)
+        found.append(summary)
+
+    with _run_summary_cache_lock:
+        stale = [
+            k
+            for k in _run_summary_cache
+            if Path(k[0]).parent.parent == runs_resolved and k not in live_keys
         ]
-        if runs.is_dir()
-        else []
-    )
+        for k in stale:
+            del _run_summary_cache[k]
+
     return sorted(found, key=lambda r: r.created, reverse=True)
 
 

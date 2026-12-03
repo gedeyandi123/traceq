@@ -118,6 +118,7 @@ def vault_settings(tmp_path: Path) -> UploadSettings:
         max_run_pages=6,
         analysis_estimate_per_page_usd=0.02,
         max_reserved_usd_per_user=0.50,
+        rate_limit_requests=50,
         live=_never_live,
     )
 
@@ -1130,6 +1131,79 @@ def test_vault_upload_rate_limiter_runs_before_body_validation_and_draft_guard(
     )
     assert r_draft.status_code == 409
     assert "unanalyzed" in r_draft.json()["detail"].lower()
+
+
+@pytest.mark.db
+def test_vault_analyze_is_rate_limited_and_shares_window_with_vault_documents(
+    tmp_path: Path,
+    runs_dir: Path,
+    fresh_database: Databases,
+    demo_issuer: DemoIssuer,
+) -> None:
+    identity = IdentitySettings(issuer=demo_issuer.url, audience=demo_issuer.audience)
+    settings = UploadSettings(
+        store=tmp_path / "uploads",
+        corpus=tmp_path / "empty-corpus",
+        recordings=tmp_path / "empty-rec",
+        package_recordings=tmp_path / "empty-pkg-rec",
+        model="claude-haiku-5-5",
+        equipment="TP-201",
+        budget_usd=1.0,
+        rate_limit_requests=2,
+        rate_limit_window_seconds=60.0,
+        live=lambda: _StubLive(),
+    )
+    settings.corpus.mkdir()
+    settings.recordings.mkdir()
+    settings.package_recordings.mkdir()
+    (settings.corpus / "manifest.json").write_text(
+        json.dumps({"version": "0.2.0", "equipment": [], "documents": []}),
+        encoding="utf-8",
+    )
+    client = TestClient(
+        create_app(
+            runs_dir,
+            corpus=None,
+            identity=identity,
+            database=fresh_database.app,
+            uploads=settings,
+        )
+    )
+    decider = bearer(token(demo_issuer, decider=True))
+    assert (
+        client.post(
+            "/equipment",
+            json={"tag": "TP-201", "name": "Mixer"},
+            headers=decider,
+        ).status_code
+        == 201
+    )
+
+    # 1st request: vault/documents (consumes 1 of 2)
+    r_doc = client.post(
+        "/equipment/TP-201/vault/documents?doc_type=urs&language=id",
+        content=born_digital_pdf("URS-RL", pages=1),
+        headers={**decider, **PDF_CT},
+    )
+    assert r_doc.status_code == 201
+
+    # 2nd request: vault/analyze (consumes 2 of 2)
+    r_an1 = client.post("/equipment/TP-201/vault/analyze", headers=decider)
+    assert r_an1.status_code == 202
+
+    # 3rd request: vault/analyze is rate-limited (429 + Retry-After) and queues nothing
+    r_an2 = client.post("/equipment/TP-201/vault/analyze", headers=decider)
+    assert r_an2.status_code == 429
+    retry_after = r_an2.headers.get("retry-after")
+    assert retry_after is not None and int(retry_after) >= 1
+
+    # 4th request: drafts shares the exact same Postgres bucket and also gets 429
+    r_draft = client.post(
+        "/equipment/TP-201/drafts",
+        content=born_digital_pdf("Draft-RL", pages=1),
+        headers={**decider, **PDF_CT},
+    )
+    assert r_draft.status_code == 429
 
 
 class _StubLive:

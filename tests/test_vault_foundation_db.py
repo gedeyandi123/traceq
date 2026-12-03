@@ -575,3 +575,422 @@ def test_worker_import_autoregisters_equipment_and_list_equipment_batches_querie
     assert by_eq["ZERO-08"]["name"] == "Zero Run Unit 8"
     assert by_eq["WK-101"]["run_count"] == 1
     assert by_eq["WK-101"]["name"] == "WK-101"
+
+
+@pytest.mark.db
+def test_list_equipment_scale_50_equipment_constant_queries_and_parity(
+    runs: Path,
+    demo_issuer: DemoIssuer,
+    fresh_database: Databases,
+) -> None:
+    from datetime import UTC, datetime
+
+    client = TestClient(configured(runs, demo_issuer, fresh_database))
+    reader = bearer(token(demo_issuer, decider=False))
+    owner_db = engine(fresh_database.owner)
+    app_db = engine(fresh_database.app)
+
+    now_iso = datetime.now(UTC).isoformat()
+    sub_hash = "a" * 64
+    exec_hash = "b" * 64
+    snap_hash = "c" * 64
+    pdf_hash = "d" * 64
+
+    with transaction(owner_db) as session:
+        for idx in range(1, 51):
+            tag = f"SCALE-{idx:02d}"
+            eq_id = session.execute(
+                text(
+                    "INSERT INTO equipment (tag, subject, issuer, name)"
+                    " VALUES (:tag, 's1', 'i1', 'Alice') RETURNING id"
+                ),
+                {"tag": tag},
+            ).scalar_one()
+            session.execute(
+                text(
+                    "INSERT INTO equipment_events"
+                    " (equipment_id, name, category, notes, reason, subject, issuer, actor_name)"
+                    " VALUES"
+                    " (:eq_id, :n1, 'Direct Impact', 'n1', NULL, 's1', 'i1', 'Alice'),"
+                    " (:eq_id, :n2, 'Sterilization', 'n2', 'Updated name', 's1', 'i1', 'Alice')"
+                ),
+                {"eq_id": eq_id, "n1": f"Unit {idx}", "n2": f"Unit {idx} Final"},
+            )
+            session.execute(
+                text(
+                    "INSERT INTO vault_documents"
+                    " (equipment, doc_id, rev, doc_type, format, language, scope, sha256,"
+                    "  size_bytes, pages, subject, issuer, name)"
+                    " VALUES"
+                    " (:tag, :urs_id, 0, 'urs', 'born_digital', 'id', 'equipment',"
+                    "  :sha_u, 100, 2, 's1', 'i1', 'Alice'),"
+                    " (:tag, :ds_id, 0, 'datasheet', 'born_digital', 'en', 'equipment',"
+                    "  :sha_d, 100, 1, 's1', 'i1', 'Alice')"
+                ),
+                {
+                    "tag": tag,
+                    "urs_id": f"URS-{tag}",
+                    "ds_id": f"DS-{tag}",
+                    "sha_u": f"{idx:064x}",
+                    "sha_d": f"{idx + 1000:064x}",
+                },
+            )
+
+            r1 = f"20261201T01{idx:02d}00Z-s1"
+            r2 = f"20261201T02{idx:02d}00Z-s2"
+            for rid in (r1, r2):
+                session.execute(
+                    text(
+                        "INSERT INTO imported_runs"
+                        " (run_id, equipment, created, model, mode, pipeline_version,"
+                        "  prompts, documents, completeness)"
+                        " VALUES (:rid, :tag, now(), 'm', 'replay', '0.2.0', '{}'::jsonb,"
+                        "  '[]'::jsonb, '{\"urs\": []}'::jsonb)"
+                    ),
+                    {"rid": rid, "tag": tag},
+                )
+            rnd1 = session.execute(
+                text(
+                    "INSERT INTO review_rounds (equipment, round_number, run_id)"
+                    " VALUES (:tag, 1, :rid) RETURNING id"
+                ),
+                {"tag": tag, "rid": r1},
+            ).scalar_one()
+            rnd2 = session.execute(
+                text(
+                    "INSERT INTO review_rounds (equipment, round_number, run_id, previous_round_id)"
+                    " VALUES (:tag, 2, :rid, :prev) RETURNING id"
+                ),
+                {"tag": tag, "rid": r2, "prev": rnd1},
+            ).scalar_one()
+            session.execute(
+                text(
+                    "INSERT INTO review_round_events"
+                    " (round_id, event, reason, subject, issuer, name)"
+                    " VALUES"
+                    " (:r1, 'opened', NULL, 's1', 'i1', 'Alice'),"
+                    " (:r2, 'opened', NULL, 's1', 'i1', 'Alice'),"
+                    " (:r2, 'ready_for_protocol', NULL, 's1', 'i1', 'Alice')"
+                ),
+                {"r1": rnd1, "r2": rnd2},
+            )
+
+            if idx <= 10:
+                # Protocol 1 approved + in_progress execution (2 open devs, 1 closed),
+                # PLUS newer Protocol 2 started (Draft, unexecuted).
+                p1 = session.execute(
+                    text(
+                        "INSERT INTO assembled_protocols (equipment, run_id)"
+                        " VALUES (:tag, :rid) RETURNING id"
+                    ),
+                    {"tag": tag, "rid": r1},
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "INSERT INTO protocol_events"
+                        " (protocol_id, event, reason, subject, issuer, name,"
+                        "  frozen_copy, copy_hash)"
+                        " VALUES"
+                        " (:pid, 'started', NULL, 's1', 'i1', 'Alice', NULL, NULL)"
+                    ),
+                    {"pid": p1},
+                )
+                sub_ev_id = session.execute(
+                    text(
+                        "INSERT INTO protocol_events"
+                        " (protocol_id, event, reason, subject, issuer, name,"
+                        "  frozen_copy, copy_hash)"
+                        " VALUES"
+                        " (:pid, 'submitted', NULL, 's1', 'i1', 'Alice', '{}'::jsonb, :ch)"
+                        " RETURNING id"
+                    ),
+                    {"pid": p1, "ch": sub_hash},
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "INSERT INTO protocol_events"
+                        " (protocol_id, event, reason, subject, issuer, name,"
+                        "  frozen_copy, copy_hash)"
+                        " VALUES"
+                        " (:pid, 'approved', NULL, 's2', 'i1', 'Dewi', NULL, NULL)"
+                    ),
+                    {"pid": p1},
+                )
+                ex1 = session.execute(
+                    text(
+                        "INSERT INTO protocol_executions"
+                        " (protocol_id, submission_event_id, submission_hash)"
+                        " VALUES (:pid, :sev, :ch) RETURNING id"
+                    ),
+                    {"pid": p1, "sev": sub_ev_id, "ch": sub_hash},
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "INSERT INTO execution_events"
+                        " (execution_id, event, subject, issuer, name)"
+                        " VALUES (:eid, 'started', 's1', 'i1', 'Alice')"
+                    ),
+                    {"eid": ex1},
+                )
+                for dev_num, ev_list in (
+                    (1, ("opened",)),
+                    (2, ("opened", "submitted")),
+                    (3, ("opened", "closed")),
+                ):
+                    dev_id = session.execute(
+                        text(
+                            "INSERT INTO execution_deviations"
+                            " (execution_id, deviation_number, requirement, cause, description,"
+                            "  subject, issuer, name)"
+                            " VALUES (:eid, :dnum, :req, 'manual', 'desc', 's1', 'i1', 'Alice')"
+                            " RETURNING id"
+                        ),
+                        {"eid": ex1, "dnum": dev_num, "req": f"R-{dev_num}"},
+                    ).scalar_one()
+                    for dev_ev in ev_list:
+                        session.execute(
+                            text(
+                                "INSERT INTO execution_deviation_events"
+                                " (deviation_id, event, reason, subject, issuer, name)"
+                                " VALUES (:did, :ev, NULL, 's1', 'i1', 'Alice')"
+                            ),
+                            {"did": dev_id, "ev": dev_ev},
+                        )
+
+                p2 = session.execute(
+                    text(
+                        "INSERT INTO assembled_protocols (equipment, run_id)"
+                        " VALUES (:tag, :rid) RETURNING id"
+                    ),
+                    {"tag": tag, "rid": r2},
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "INSERT INTO protocol_events"
+                        " (protocol_id, event, reason, subject, issuer, name,"
+                        "  frozen_copy, copy_hash)"
+                        " VALUES"
+                        " (:pid, 'started', NULL, 's1', 'i1', 'Alice', NULL, NULL)"
+                    ),
+                    {"pid": p2},
+                )
+            elif idx <= 20:
+                # Approved protocol + completed execution + qualification report export.
+                p1 = session.execute(
+                    text(
+                        "INSERT INTO assembled_protocols (equipment, run_id)"
+                        " VALUES (:tag, :rid) RETURNING id"
+                    ),
+                    {"tag": tag, "rid": r2},
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "INSERT INTO protocol_events"
+                        " (protocol_id, event, reason, subject, issuer, name,"
+                        "  frozen_copy, copy_hash)"
+                        " VALUES (:pid, 'started', NULL, 's1', 'i1', 'Alice', NULL, NULL)"
+                    ),
+                    {"pid": p1},
+                )
+                sub_ev_id = session.execute(
+                    text(
+                        "INSERT INTO protocol_events"
+                        " (protocol_id, event, reason, subject, issuer, name,"
+                        "  frozen_copy, copy_hash)"
+                        " VALUES"
+                        " (:pid, 'submitted', NULL, 's1', 'i1', 'Alice', '{}'::jsonb, :ch)"
+                        " RETURNING id"
+                    ),
+                    {"pid": p1, "ch": sub_hash},
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "INSERT INTO protocol_events"
+                        " (protocol_id, event, reason, subject, issuer, name,"
+                        "  frozen_copy, copy_hash)"
+                        " VALUES (:pid, 'approved', NULL, 's2', 'i1', 'Dewi', NULL, NULL)"
+                    ),
+                    {"pid": p1},
+                )
+                ex1 = session.execute(
+                    text(
+                        "INSERT INTO protocol_executions"
+                        " (protocol_id, submission_event_id, submission_hash)"
+                        " VALUES (:pid, :sev, :ch) RETURNING id"
+                    ),
+                    {"pid": p1, "sev": sub_ev_id, "ch": sub_hash},
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "INSERT INTO execution_events"
+                        " (execution_id, event, subject, issuer, name)"
+                        " VALUES"
+                        " (:eid, 'started', 's1', 'i1', 'Alice'),"
+                        " (:eid, 'completed', 's1', 'i1', 'Alice')"
+                    ),
+                    {"eid": ex1},
+                )
+                snap_payload = {
+                    "generated_at": now_iso,
+                    "equipment": tag,
+                    "run_id": r2,
+                    "protocol_id": p1,
+                    "execution_id": ex1,
+                    "revision_number": 1,
+                    "protocol_submission_hash": sub_hash,
+                    "execution_copy_hash": exec_hash,
+                    "completed_at": now_iso,
+                    "completer_name": "Alice",
+                    "approver_name": "Dewi",
+                    "approver_subject": "s2",
+                    "approver_issuer": "i1",
+                    "approval_note": "Approved",
+                    "technical_conclusion": "qualified",
+                    "counts": {
+                        "iq_total": 1,
+                        "iq_passed": 1,
+                        "iq_failed": 0,
+                        "oq_total": 1,
+                        "oq_passed": 1,
+                        "oq_failed": 0,
+                        "unsplit_total": 0,
+                        "unsplit_passed": 0,
+                        "unsplit_failed": 0,
+                        "vendor_reference_count": 0,
+                        "total_rows": 2,
+                        "total_deviations": 0,
+                    },
+                }
+                session.execute(
+                    text(
+                        "INSERT INTO report_exports"
+                        " (round_id, execution_id, report_kind, subject, issuer, name,"
+                        "  snapshot_json, snapshot_hash, pdf_sha256, template_version,"
+                        "  typst_version)"
+                        " VALUES"
+                        " (NULL, :eid, 'qualification', 's2', 'i1', 'Dewi',"
+                        "  CAST(:snap AS jsonb), :sh, :ph, '3.0.0', '0.15.2')"
+                    ),
+                    {
+                        "eid": ex1,
+                        "snap": json.dumps(snap_payload),
+                        "sh": snap_hash,
+                        "ph": pdf_hash,
+                    },
+                )
+            elif idx == 21:
+                # SCALE-21: older protocol+execution WITH events, plus newer eventless
+                # protocol & execution rows that must NOT shadow the older rows.
+                p_old = session.execute(
+                    text(
+                        "INSERT INTO assembled_protocols (equipment, run_id)"
+                        " VALUES (:tag, :rid) RETURNING id"
+                    ),
+                    {"tag": tag, "rid": r1},
+                ).scalar_one()
+                sub_ev_id = session.execute(
+                    text(
+                        "INSERT INTO protocol_events"
+                        " (protocol_id, event, reason, subject, issuer, name,"
+                        "  frozen_copy, copy_hash)"
+                        " VALUES"
+                        " (:pid, 'submitted', NULL, 's1', 'i1', 'Alice', '{}'::jsonb, :ch)"
+                        " RETURNING id"
+                    ),
+                    {"pid": p_old, "ch": sub_hash},
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "INSERT INTO protocol_events"
+                        " (protocol_id, event, reason, subject, issuer, name,"
+                        "  frozen_copy, copy_hash)"
+                        " VALUES (:pid, 'approved', NULL, 's2', 'i1', 'Dewi', NULL, NULL)"
+                    ),
+                    {"pid": p_old},
+                )
+                ex_old = session.execute(
+                    text(
+                        "INSERT INTO protocol_executions"
+                        " (protocol_id, submission_event_id, submission_hash)"
+                        " VALUES (:pid, :sev, :ch) RETURNING id"
+                    ),
+                    {"pid": p_old, "sev": sub_ev_id, "ch": sub_hash},
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "INSERT INTO execution_events"
+                        " (execution_id, event, subject, issuer, name)"
+                        " VALUES (:eid, 'started', 's1', 'i1', 'Alice')"
+                    ),
+                    {"eid": ex_old},
+                )
+                # Newer eventless protocol & execution rows:
+                p_empty = session.execute(
+                    text(
+                        "INSERT INTO assembled_protocols (equipment, run_id)"
+                        " VALUES (:tag, :rid) RETURNING id"
+                    ),
+                    {"tag": tag, "rid": r2},
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "INSERT INTO protocol_executions"
+                        " (protocol_id, submission_event_id, submission_hash)"
+                        " VALUES (:pid, :sev, :ch)"
+                    ),
+                    {"pid": p_empty, "sev": sub_ev_id, "ch": sub_hash},
+                )
+
+    # Warm up RoleObservationRecorder cache so steady-state query count excludes one-time INSERT.
+    warm = client.get("/equipment", headers=reader)
+    assert warm.status_code == 200
+
+    statements: list[str] = []
+
+    def _count_sql(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+        if not statement.lstrip().upper().startswith(("BEGIN", "COMMIT", "ROLLBACK")):
+            statements.append(statement)
+
+    event.listen(app_db, "before_cursor_execute", _count_sql)
+    try:
+        resp = client.get("/equipment", headers=reader)
+    finally:
+        event.remove(app_db, "before_cursor_execute", _count_sql)
+
+    assert resp.status_code == 200
+    assert len(statements) <= 7, (
+        f"expected <= 7 batched queries, got {len(statements)}: {statements}"
+    )
+
+    by_eq = {item["equipment"]: item for item in resp.json()}
+    assert len(by_eq) >= 50
+
+    for idx in range(1, 11):
+        tag = f"SCALE-{idx:02d}"
+        item = by_eq[tag]
+        assert item["name"] == f"Unit {idx} Final"
+        assert item["vault_document_count"] == 2
+        assert item["has_urs"] is True
+        assert item["latest_round"]["round_number"] == 2
+        assert item["latest_round"]["status"] == "ready_for_protocol"
+        # Newer Draft protocol from r2, while latest_execution still reports r1 with 2 open devs.
+        assert item["latest_protocol"]["run_id"] == f"20261201T02{idx:02d}00Z-s2"
+        assert item["latest_protocol"]["status"] == "draft"
+        assert item["latest_execution"]["run_id"] == f"20261201T01{idx:02d}00Z-s1"
+        assert item["latest_execution"]["status"] == "in_progress"
+        assert item["latest_execution"]["open_deviations"] == 2
+
+    for idx in range(11, 21):
+        tag = f"SCALE-{idx:02d}"
+        item = by_eq[tag]
+        assert item["latest_protocol"]["status"] == "approved"
+        assert item["latest_execution"]["status"] == "completed"
+        assert item["latest_execution"]["open_deviations"] == 0
+        assert item["latest_qualification_report"]["revision_number"] == 1
+        assert item["latest_qualification_report"]["technical_conclusion"] == "qualified"
+
+    s21 = by_eq["SCALE-21"]
+    assert s21["latest_protocol"]["run_id"] == "20261201T012100Z-s1"
+    assert s21["latest_protocol"]["status"] == "approved"
+    assert s21["latest_execution"]["run_id"] == "20261201T012100Z-s1"
+    assert s21["latest_execution"]["status"] == "in_progress"

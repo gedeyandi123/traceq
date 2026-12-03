@@ -14,11 +14,8 @@ No ``from __future__ import annotations``: FastAPI reads the annotations naming 
 per-application dependency (``principal``), a local name, at definition time.
 """
 
-import math
-import threading
-import time
-from collections import deque
 from collections.abc import Callable
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal, cast
 
@@ -41,6 +38,7 @@ from traceq.db.vault_queries import (
 )
 from traceq.identity import Principal
 from traceq.uploads import checks, store
+from traceq.uploads.rate_limit import PostgresRateLimiter, enforce_rate_limit
 from traceq.uploads.runner import UploadSettings, draft_doc_id, has_draft_recording
 from traceq.uploads.schemas import JobStatus, UploadJobView, UploadModel
 from traceq.uploads.vault_api import create_vault_router
@@ -87,77 +85,20 @@ def _view(j: store.Job) -> UploadJobView:
     )
 
 
-class _RateLimiter:
-    """Thread-safe, per-process sliding-window rate limiter keyed by ``(subject, issuer)``.
-
-    Rejected requests are not recorded so retries do not extend a lockout. Expired buckets are
-    swept across the map periodically (and on capacity) to bound memory growth.
-    """
-
-    def __init__(
-        self,
-        limit: int,
-        window_seconds: float,
-        *,
-        clock: Callable[[], float] = time.monotonic,
-        max_buckets: int = 10_000,
-    ) -> None:
-        self._limit = limit
-        self._window = window_seconds
-        self._clock = clock
-        self._max_buckets = max_buckets
-        self._lock = threading.Lock()
-        self._buckets: dict[tuple[str, str], deque[float]] = {}
-        self._last_sweep = clock()
-
-    def _sweep_locked(self, cutoff: float) -> None:
-        empty: list[tuple[str, str]] = []
-        for k, bucket in self._buckets.items():
-            while bucket and bucket[0] <= cutoff:
-                bucket.popleft()
-            if not bucket:
-                empty.append(k)
-        for k in empty:
-            del self._buckets[k]
-
-    def check(self, key: tuple[str, str]) -> int | None:
-        """Returns ``None`` if allowed (and records the request), or ``Retry-After`` seconds
-        (at least 1) if the rate limit is exceeded."""
-        now = self._clock()
-        cutoff = now - self._window
-        with self._lock:
-            if now - self._last_sweep >= self._window or len(self._buckets) >= self._max_buckets:
-                self._sweep_locked(cutoff)
-                self._last_sweep = now
-            bucket = self._buckets.get(key)
-            if bucket is None:
-                if len(self._buckets) >= self._max_buckets:
-                    oldest_key = min(self._buckets, key=lambda k: self._buckets[k][-1])
-                    del self._buckets[oldest_key]
-                bucket = deque[float]()
-                self._buckets[key] = bucket
-            else:
-                while bucket and bucket[0] <= cutoff:
-                    bucket.popleft()
-            if len(bucket) >= self._limit:
-                return max(1, math.ceil(bucket[0] + self._window - now))
-            bucket.append(now)
-            return None
-
-
 def create_router(
     db: Engine | None,
     principal: Callable[..., Principal],
     settings: UploadSettings | None,
     *,
-    rate_limit_clock: Callable[[], float] = time.monotonic,
+    rate_limit_clock: Callable[[], float | datetime] | None = None,
 ) -> APIRouter:
     """``settings``: none when uploads are not configured; the routes then answer 404."""
     router = APIRouter()
     limiter = (
         None
-        if settings is None
-        else _RateLimiter(
+        if settings is None or db is None
+        else PostgresRateLimiter(
+            db,
             settings.rate_limit_requests,
             settings.rate_limit_window_seconds,
             clock=rate_limit_clock,
@@ -316,19 +257,16 @@ def create_router(
         bytes already uploaded for the Equipment (409), or has no recording as the revision it
         would be and the live budget does not cover reading it live (402)."""
         conf = scoped(who, equipment)
-        if limiter is not None:
-            retry_after = limiter.check((who.subject, who.issuer))
-            if retry_after is not None:
-                raise HTTPException(
-                    429,
-                    "too many upload requests; try again later",
-                    headers={"Retry-After": str(retry_after)},
-                )
+        await run_in_threadpool(enforce_rate_limit, limiter, issuer=who.issuer, subject=who.subject)
         if conf.equipment is not None:
             canonical_eq = conf.equipment
         else:
-            with transaction(database()) as session:
-                canonical_eq = resolve_equipment(session, conf, equipment)
+
+            def _resolve() -> str:
+                with transaction(database()) as session:
+                    return resolve_equipment(session, conf, equipment)
+
+            canonical_eq = await run_in_threadpool(_resolve)
         if (
             request.headers.get("content-type", "").split(";")[0].strip().lower()
             != "application/pdf"

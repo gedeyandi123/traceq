@@ -215,7 +215,7 @@ def create_router(runs: Path, db: Engine | None, principal: Callable[..., Princi
                     at=ev_at,
                 )
 
-            # 2. Protocols + latest event (1 batched query)
+            # 2. Latest Protocol + latest event per Equipment (1 batched query)
             latest_proto_ev = (
                 select(
                     PROTOCOL_EVENTS.c.protocol_id,
@@ -236,32 +236,27 @@ def create_router(runs: Path, db: Engine | None, principal: Callable[..., Princi
                         latest_proto_ev.c.at.label("ev_at"),
                     )
                     .select_from(
-                        PROTOCOLS.outerjoin(
+                        PROTOCOLS.join(
                             latest_proto_ev, latest_proto_ev.c.protocol_id == PROTOCOLS.c.id
                         )
                     )
-                    .order_by(PROTOCOLS.c.id.desc())
+                    .ext(distinct_on(PROTOCOLS.c.equipment))
+                    .order_by(PROTOCOLS.c.equipment, PROTOCOLS.c.id.desc())
                 )
                 .mappings()
                 .all()
             )
-            proto_meta_by_id: dict[int, tuple[str, str]] = {}
             for pr in proto_rows:
-                pid = int(pr["id"])
                 eq = str(pr["equipment"])
-                run_id = str(pr["run_id"])
-                proto_meta_by_id[pid] = (eq, run_id)
-                if eq in latest_proto_by_eq or pr["ev_event"] is None:
-                    continue
                 p_status = assembly_lifecycle.STATUS_AFTER[pr["ev_event"]]
                 latest_proto_by_eq[eq] = LatestProtocolSummary(
-                    id=pid,
-                    run_id=run_id,
+                    id=int(pr["id"]),
+                    run_id=str(pr["run_id"]),
                     status=p_status,
                     at=pr["ev_at"],
                 )
 
-            # 3. Executions + latest event + open deviations (at most 2 batched queries)
+            # 3. Latest Execution + latest event + open deviations (at most 2 batched queries)
             latest_exec_ev = (
                 select(
                     EXECUTION_EVENTS.c.execution_id,
@@ -277,34 +272,35 @@ def create_router(runs: Path, db: Engine | None, principal: Callable[..., Princi
                     select(
                         EXECUTIONS.c.id,
                         EXECUTIONS.c.protocol_id,
+                        PROTOCOLS.c.equipment,
+                        PROTOCOLS.c.run_id,
                         latest_exec_ev.c.event.label("ev_event"),
                         latest_exec_ev.c.at.label("ev_at"),
                     )
                     .select_from(
-                        EXECUTIONS.outerjoin(
+                        EXECUTIONS.join(PROTOCOLS, PROTOCOLS.c.id == EXECUTIONS.c.protocol_id).join(
                             latest_exec_ev, latest_exec_ev.c.execution_id == EXECUTIONS.c.id
                         )
                     )
-                    .order_by(EXECUTIONS.c.id.desc())
+                    .ext(distinct_on(PROTOCOLS.c.equipment))
+                    .order_by(PROTOCOLS.c.equipment, EXECUTIONS.c.id.desc())
                 )
                 .mappings()
                 .all()
             )
-            exec_meta_by_id: dict[int, tuple[str, int, str]] = {}
             pending_exec_by_eq: dict[
                 str, tuple[int, int, str, execution_lifecycle.Status, datetime]
             ] = {}
             for er in exec_rows:
-                eid = int(er["id"])
-                pid = int(er["protocol_id"])
-                if pid not in proto_meta_by_id:
-                    continue
-                eq, run_id = proto_meta_by_id[pid]
-                exec_meta_by_id[eid] = (eq, pid, run_id)
-                if eq in pending_exec_by_eq or er["ev_event"] is None:
-                    continue
+                eq = str(er["equipment"])
                 e_status = execution_lifecycle.STATUS_AFTER[er["ev_event"]]
-                pending_exec_by_eq[eq] = (eid, pid, run_id, e_status, er["ev_at"])
+                pending_exec_by_eq[eq] = (
+                    int(er["id"]),
+                    int(er["protocol_id"]),
+                    str(er["run_id"]),
+                    e_status,
+                    er["ev_at"],
+                )
 
             open_devs_by_eid: dict[int, int] = {}
             if pending_exec_by_eq:
