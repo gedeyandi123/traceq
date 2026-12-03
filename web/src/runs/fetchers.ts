@@ -3,6 +3,7 @@ import { cache } from "react";
 import {
   api,
   fetchAuditTrail,
+  type AccessReviewListResponse,
   type AuditTrailFetchResult,
   type AuditTrailQuery,
   type DecisionCounts,
@@ -250,6 +251,32 @@ export async function fetchAuditTrailServer(
   if (session === null) return { kind: "unauthorized" };
   return fetchAuditTrail(query, await bearerHeaders());
 }
+
+export type AccessReviewListFetchResult =
+  | { kind: "ok"; data: AccessReviewListResponse }
+  | { kind: "unauthorized" }
+  | { kind: "unavailable" };
+
+/** Deduplicated per-request fetch for immutable Access Review exports (`GET /audit/access-reviews`). */
+export const fetchAccessReviewExports = cache(
+  async (beforeId?: number): Promise<AccessReviewListFetchResult> => {
+    const session = await currentSession();
+    if (session === null) return { kind: "unauthorized" };
+    try {
+      const res = await api.GET("/audit/access-reviews", {
+        params: {
+          query: beforeId !== undefined ? { before_id: beforeId } : {},
+        },
+        headers: await bearerHeaders(),
+      });
+      if (res.data) return { kind: "ok", data: res.data };
+      if (res.response.status === 401) return { kind: "unauthorized" };
+      return { kind: "unavailable" };
+    } catch {
+      return { kind: "unavailable" };
+    }
+  },
+);
 
 export type EquipmentVaultFetchResult =
   | { kind: "ok"; data: VaultView }

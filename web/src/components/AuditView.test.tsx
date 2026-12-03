@@ -105,11 +105,13 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
     filters: { actor: "Ayu", record_type: "proposal" },
   });
 
-  // ADR 0007 honest info banner
-  expect(screen.getByText("Perlindungan append-only basis data (ADR 0007)")).toBeDefined();
+  // ADR 0007 honest info banner + Phase 3 hash-chain integrity bar
+  expect(screen.getByText("Perlindungan append-only & rantai hash basis data (ADR 0007)")).toBeDefined();
   expect(
-    screen.getByText(/Rantai hash dan verifikasi eksternal Tahap 3 belum dibangun/),
+    screen.getByText(/trigger rantai hash SHA-256 aktif \(audit_trail_hash_chain\)/),
   ).toBeDefined();
+  expect(screen.getByText("Integritas Rantai Hash (Postgres)")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Periksa integritas rantai hash" })).toBeDefined();
 
   // Filter bar preserves active values
   const form = screen.getByRole("form", { name: "Filter audit trail" });
@@ -123,11 +125,11 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
   );
 
   // Rows render with WIB timestamp (2026-11-16T09:30:00Z -> 16/11/2026 16.30 WIB)
-  expect(screen.getByText("16/11/2026 16.30 WIB")).toBeDefined();
+  const table = screen.getByRole("table");
+  expect(within(table).getByText("16/11/2026 16.30 WIB")).toBeDefined();
   expect(screen.getByText("Ayu Kartika Sari")).toBeDefined();
   expect(screen.getByText("demo-0001")).toBeDefined();
   // Humanized Indonesian GMP labels with raw technical codes preserved in title
-  const table = screen.getByRole("table");
   const actionBadge = within(table).getByText("Keputusan dicatat");
   expect(actionBadge.getAttribute("title")).toBe("decision recorded");
   const recordTypeCell = within(table).getByText("Usulan");
@@ -159,8 +161,39 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
   expect(within(dialog).getByText("Detail Entri Audit #42")).toBeDefined();
   expect(within(dialog).getByText("http://127.0.0.1:9000")).toBeDefined();
   expect(within(dialog).getByText("decision recorded")).toBeDefined();
+  expect(within(dialog).getByText("#42 · v1")).toBeDefined();
+  expect(within(dialog).getByText("b".repeat(64))).toBeDefined();
+  expect(within(dialog).getByText("a".repeat(64))).toBeDefined();
+  expect(within(dialog).getAllByRole("button", { name: "Salin hash" }).length).toBeGreaterThanOrEqual(2);
   expect(within(dialog).getByText(/"class": "covered"/)).toBeDefined();
   expect(within(dialog).getByText(/"class": "gap"/)).toBeDefined();
+});
+
+test("localizes access review signed action and access_review record_type", () => {
+  renderAuditView({
+    kind: "ok",
+    page: {
+      ...samplePage,
+      items: [
+        {
+          ...samplePage.items[0]!,
+          id: 43,
+          action: "access review signed",
+          record_type: "access_review",
+          record_id: "9",
+        },
+      ],
+    },
+    filters: {},
+  });
+
+  const table = screen.getByRole("table");
+  expect(within(table).getByText("Tinjauan akses pengguna ditandatangani").getAttribute("title")).toBe(
+    "access review signed",
+  );
+  expect(within(table).getByText("Tinjauan Akses Pengguna").getAttribute("title")).toBe(
+    "access_review",
+  );
 });
 
 test("renders back-to-newest pagination link when before_id is active and empty state when no items", () => {
