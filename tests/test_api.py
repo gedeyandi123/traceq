@@ -480,7 +480,9 @@ def test_scan_runs_skips_vanished_run_on_toctou_and_prunes_symlinks(
     external_target = tmp_path / "external_run"
     external_target.mkdir()
     (external_target / "run.json").write_text(
-        (r2 / "run.json").read_text(encoding="utf-8").replace("r2", "r_ext"),
+        (r2 / "run.json")
+        .read_text(encoding="utf-8")
+        .replace("20261201T110000Z-r2", "20261201T120000Z-rext"),
         encoding="utf-8",
     )
     link_path = runs_dir / "20261201T120000Z-rext"
