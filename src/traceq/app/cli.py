@@ -13,6 +13,9 @@ Usage::
         [--uploads DIR --upload-equipment TAG --recordings DIR --package-recordings DIR
             [--model M] [--upload-budget-usd 0]]
     traceq uploads cancel ID --by NAME [--database URL]   # else $TRACEQ_DATABASE_URL
+    traceq audit export-head (--checkpoint-dir DIR | --s3-bucket BUCKET --s3-endpoint URL)
+        [--instance-label LABEL] [--force] [--json]
+    traceq audit verify [--checkpoint-dir DIR | --s3-bucket BUCKET --s3-endpoint URL] [--json]
     traceq demo-issuer [--port 9000] [--audience traceq] [--role-claim roles]
 
 Without ``--live`` every LLM call is replayed from ``--recordings`` and nothing is sent.
@@ -96,6 +99,10 @@ import math
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from traceq.audit.sinks import ChainHeadSink, S3ObjectLockSink
 
 from traceq.ai import LLM, BudgetExceeded, LLMError, MissingRecording
 from traceq.ai.pabrik_settings import API_KEY_ENV as PABRIK_KEY_ENV
@@ -115,8 +122,247 @@ UPLOAD_BATCH_DEADLINE_SECONDS = DEFAULT_BATCH_DEADLINE_SECONDS
 
 
 DATABASE_ENV = "TRACEQ_DATABASE_URL"
+AUDIT_DATABASE_ENV = "TRACEQ_AUDIT_DATABASE_URL"
 WORKER_DATABASE_ENV = "TRACEQ_WORKER_DATABASE_URL"
+S3_ACCESS_KEY_ENV = "TRACEQ_S3_ACCESS_KEY_ID"
+S3_SECRET_KEY_ENV = "TRACEQ_S3_SECRET_ACCESS_KEY"
+S3_SESSION_TOKEN_ENV = "TRACEQ_S3_SESSION_TOKEN"
 """The environment variable ``traceq uploads cancel`` reads the database URL from."""
+
+
+def _s3_env_secrets() -> tuple[str | None, ...]:
+    return (
+        os.environ.get(S3_ACCESS_KEY_ENV),
+        os.environ.get(S3_SECRET_KEY_ENV),
+        os.environ.get(S3_SESSION_TOKEN_ENV),
+    )
+
+
+def _audit_db_url() -> str:
+    return (
+        os.environ.get(AUDIT_DATABASE_ENV, "").strip() or os.environ.get(DATABASE_ENV, "").strip()
+    )
+
+
+def _add_s3_sink_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--s3-endpoint", help="S3-compatible endpoint URL (https:// required)")
+    parser.add_argument("--s3-region", default="us-east-1", help="S3 signing region")
+    parser.add_argument("--s3-prefix", default="", help="optional object key prefix")
+    parser.add_argument(
+        "--s3-lock-mode",
+        choices=("COMPLIANCE", "GOVERNANCE"),
+        default="COMPLIANCE",
+        help="S3 Object Lock retention mode (default: COMPLIANCE)",
+    )
+    parser.add_argument(
+        "--s3-retention-days",
+        type=int,
+        default=365,
+        help="S3 Object Lock retention duration in days (default: 365)",
+    )
+    parser.add_argument(
+        "--s3-virtual-hosted",
+        action="store_true",
+        help="use virtual-hosted-style S3 URLs instead of path-style",
+    )
+    parser.add_argument(
+        "--s3-allow-insecure-loopback",
+        action="store_true",
+        help="allow http:// only for 127.0.0.1/localhost during local testing",
+    )
+
+
+def _build_audit_sink(
+    args: argparse.Namespace,
+) -> tuple[ChainHeadSink | None, S3ObjectLockSink | None]:
+    """Return ``(sink, closable_s3_sink)`` from parsed CLI options and env vars."""
+    from traceq.audit.sinks import LocalCheckpointSink, S3ObjectLockSink, SigV4Credentials
+
+    if args.checkpoint_dir is not None:
+        return LocalCheckpointSink(args.checkpoint_dir), None
+
+    if args.s3_bucket is not None:
+        access_key = os.environ.get(S3_ACCESS_KEY_ENV, "").strip()
+        secret_key = os.environ.get(S3_SECRET_KEY_ENV, "").strip()
+        session_token = os.environ.get(S3_SESSION_TOKEN_ENV, "").strip() or None
+        if not access_key or not secret_key:
+            raise ValueError(
+                f"S3 sink requires {S3_ACCESS_KEY_ENV} and {S3_SECRET_KEY_ENV} in environment"
+            )
+        if not args.s3_endpoint:
+            raise ValueError("--s3-bucket requires --s3-endpoint")
+        creds = SigV4Credentials(
+            access_key_id=access_key,
+            secret_access_key=secret_key,
+            session_token=session_token,
+        )
+        s3_sink = S3ObjectLockSink(
+            endpoint_url=args.s3_endpoint,
+            bucket=args.s3_bucket,
+            region=args.s3_region,
+            credentials=creds,
+            prefix=args.s3_prefix,
+            object_lock_mode=args.s3_lock_mode,
+            retention_days=args.s3_retention_days,
+            path_style=not args.s3_virtual_hosted,
+            allow_insecure_loopback=args.s3_allow_insecure_loopback,
+        )
+        return s3_sink, s3_sink
+
+    return None, None
+
+
+def _audit_export_head(args: argparse.Namespace) -> int:
+    import json
+
+    from sqlalchemy import create_engine, make_url
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session
+
+    from traceq.audit.chain import format_utc_timestamp
+    from traceq.audit.sigv4 import scrub_secrets
+    from traceq.audit.sinks import CheckpointError, export_chain_head
+
+    url = _audit_db_url()
+    if not url:
+        print(
+            f"traceq audit export-head: set {AUDIT_DATABASE_ENV} or {DATABASE_ENV}",
+            file=sys.stderr,
+        )
+        return 2
+
+    secrets = _s3_env_secrets()
+    s3_to_close: S3ObjectLockSink | None = None
+    db_engine = None
+    try:
+        sink, s3_to_close = _build_audit_sink(args)
+        if sink is None:
+            raise ValueError("either --checkpoint-dir or --s3-bucket is required")
+    except (CheckpointError, ValueError) as exc:
+        print(
+            f"traceq audit export-head: {scrub_secrets(str(exc), secrets)}",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        db_engine = create_engine(make_url(url))
+        with Session(db_engine) as session, session.begin():
+            res = export_chain_head(
+                session,
+                sink,
+                instance_label=args.instance_label,
+                force=args.force,
+                statement_timeout_ms=args.statement_timeout_ms,
+            )
+    except (CheckpointError, ValueError, SQLAlchemyError) as exc:
+        print(
+            f"traceq audit export-head: {scrub_secrets(str(exc), secrets)}",
+            file=sys.stderr,
+        )
+        return 2
+    finally:
+        if s3_to_close is not None:
+            s3_to_close.close()
+        if db_engine is not None:
+            db_engine.dispose()
+
+    if args.json:
+        payload: dict[str, object] = {
+            "exported": res.exported,
+            "skipped_reason": res.skipped_reason,
+            "location": res.location,
+            "checkpoint": None if res.checkpoint is None else res.checkpoint.to_dict(),
+        }
+        print(json.dumps(payload, sort_keys=True))
+    elif res.exported and res.checkpoint is not None:
+        cp = res.checkpoint
+        print(
+            f"exported checkpoint {cp.checkpoint_seq} (chain_seq={cp.chain_seq}, "
+            f"exported_at={format_utc_timestamp(cp.exported_at)}, location={res.location})"
+        )
+    else:
+        print(f"skipped: {res.skipped_reason}")
+    return 0
+
+
+def _audit_verify(args: argparse.Namespace) -> int:
+    import json
+
+    from sqlalchemy import create_engine, make_url
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session
+
+    from traceq.audit.sigv4 import scrub_secrets
+    from traceq.audit.sinks import CheckpointError, verify_chain_with_checkpoints
+
+    url = _audit_db_url()
+    if not url:
+        print(
+            f"traceq audit verify: set {AUDIT_DATABASE_ENV} or {DATABASE_ENV}",
+            file=sys.stderr,
+        )
+        return 2
+
+    secrets = _s3_env_secrets()
+    s3_to_close: S3ObjectLockSink | None = None
+    db_engine = None
+    try:
+        sink, s3_to_close = _build_audit_sink(args)
+    except (CheckpointError, ValueError) as exc:
+        print(
+            f"traceq audit verify: {scrub_secrets(str(exc), secrets)}",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        db_engine = create_engine(make_url(url))
+        with Session(db_engine) as session, session.begin():
+            res = verify_chain_with_checkpoints(
+                session,
+                sink,
+                batch_size=args.batch_size,
+                statement_timeout_ms=args.statement_timeout_ms,
+            )
+    except (CheckpointError, ValueError, SQLAlchemyError) as exc:
+        print(
+            f"traceq audit verify: {scrub_secrets(str(exc), secrets)}",
+            file=sys.stderr,
+        )
+        return 2
+    finally:
+        if s3_to_close is not None:
+            s3_to_close.close()
+        if db_engine is not None:
+            db_engine.dispose()
+
+    if args.json:
+        payload: dict[str, object] = {
+            "valid": res.valid,
+            "checked_rows": res.db_result.checked_rows,
+            "head_chain_seq": res.db_result.head_chain_seq,
+            "head_entry_hash": res.db_result.head_entry_hash,
+            "first_broken_seq": res.db_result.first_broken_seq,
+            "off_db_checked": res.off_db_checked,
+            "checkpoints_checked": res.checkpoints_checked,
+            "max_checkpoint_seq": res.max_checkpoint_seq,
+            "max_checkpoint_chain_seq": res.max_checkpoint_chain_seq,
+            "failure_reason": res.failure_reason,
+        }
+        print(json.dumps(payload, sort_keys=True))
+    elif res.valid:
+        suffix = (
+            f"; off-DB checkpoints verified={res.checkpoints_checked}" if res.off_db_checked else ""
+        )
+        print(
+            f"verified {res.db_result.checked_rows} audit_trail entries "
+            f"(head_chain_seq={res.db_result.head_chain_seq}{suffix})"
+        )
+    else:
+        print(f"traceq audit verify failed: {res.failure_reason}", file=sys.stderr)
+
+    return 0 if res.valid else 2
 
 
 def _os_user() -> str:
@@ -305,7 +551,43 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--port", type=int, default=9000)
     i.add_argument("--audience", default="traceq")
     i.add_argument("--role-claim", default="roles")
+
+    audit_parser = commands.add_parser(
+        "audit", help="export and independently verify audit_trail hash-chain checkpoints"
+    )
+    audit_commands = audit_parser.add_subparsers(dest="audit_command", required=True)
+
+    exp = audit_commands.add_parser(
+        "export-head",
+        help="export the current audit_trail chain head to an off-DB checkpoint sink",
+    )
+    exp_sink = exp.add_mutually_exclusive_group(required=True)
+    exp_sink.add_argument("--checkpoint-dir", type=Path, help="local/dev checkpoint directory")
+    exp_sink.add_argument("--s3-bucket", help="S3 Object Lock bucket name")
+    _add_s3_sink_args(exp)
+    exp.add_argument("--instance-label", default="default", help="instance label in checkpoints")
+    exp.add_argument("--force", action="store_true", help="export even if chain_seq is unchanged")
+    exp.add_argument("--statement-timeout-ms", type=int, help="Postgres statement timeout in ms")
+    exp.add_argument("--json", action="store_true", help="emit machine-readable JSON output")
+
+    ver = audit_commands.add_parser(
+        "verify",
+        help="verify the in-DB audit_trail hash chain and optional off-DB checkpoints",
+    )
+    ver_sink = ver.add_mutually_exclusive_group(required=False)
+    ver_sink.add_argument("--checkpoint-dir", type=Path, help="local/dev checkpoint directory")
+    ver_sink.add_argument("--s3-bucket", help="S3 Object Lock bucket name")
+    _add_s3_sink_args(ver)
+    ver.add_argument("--batch-size", type=int, default=1000, help="DB verification batch size")
+    ver.add_argument("--statement-timeout-ms", type=int, help="Postgres statement timeout in ms")
+    ver.add_argument("--json", action="store_true", help="emit machine-readable JSON output")
+
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+
+    if args.command == "audit":
+        if args.audit_command == "export-head":
+            return _audit_export_head(args)
+        return _audit_verify(args)
 
     if args.command == "demo-issuer":
         import uvicorn
