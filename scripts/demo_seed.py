@@ -722,7 +722,7 @@ def _resolve_draft_protocol_rows(
     ).json()
 
 
-def _ensure_submitted_protocol(
+def _ensure_draft_protocol(
     client: Any,
     api_url: str,
     run_id: str,
@@ -730,6 +730,7 @@ def _ensure_submitted_protocol(
     *,
     from_draft: bool = False,
 ) -> dict[str, Any]:
+    """Ensures a Protocol exists for ``run_id`` with draft steps/rows or acceptances ready."""
     imp = client.post(f"{api_url}/runs/{run_id}/import", headers=ayu)
     imp.raise_for_status()
 
@@ -759,6 +760,20 @@ def _ensure_submitted_protocol(
             proto = _resolve_draft_protocol_rows(client, api_url, protocol_id, proto, ayu)
         else:
             proto = _shape_acceptances(client, api_url, protocol_id, proto, ayu)
+    return proto
+
+
+def _ensure_submitted_protocol(
+    client: Any,
+    api_url: str,
+    run_id: str,
+    ayu: dict[str, str],
+    *,
+    from_draft: bool = False,
+) -> dict[str, Any]:
+    proto = _ensure_draft_protocol(client, api_url, run_id, ayu, from_draft=from_draft)
+    if proto["status"] == "draft":
+        protocol_id = int(proto["id"])
         draft_hash = proto.get("draft_hash")
         if not draft_hash:
             raise RuntimeError(
@@ -816,10 +831,10 @@ def _run_stale_pin(
     *,
     idp: str = "demo",
 ) -> dict[str, Any]:
-    """Uploads rev0, submits a Protocol pinned to rev0 without approving, then uploads rev1."""
+    """Uploads rev0, starts a draft Protocol pinned to rev0, then uploads rev1."""
     del issuer_url, idp  # signature reserved for symmetric stage runners
     rev0_run_id = _upload_draft_pdf(client, api_url, equipment, rev0_pdf, ayu)
-    _ensure_submitted_protocol(client, api_url, rev0_run_id, ayu, from_draft=True)
+    _ensure_draft_protocol(client, api_url, rev0_run_id, ayu, from_draft=True)
     rev1_run_id = _upload_draft_pdf(client, api_url, equipment, rev1_pdf, ayu)
     proto = _checked(
         client.get(f"{api_url}/runs/{rev0_run_id}/protocol", headers=ayu),
