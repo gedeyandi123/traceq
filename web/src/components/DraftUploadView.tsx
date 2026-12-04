@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { DemoPresetsView, DraftUploads, UploadJobView } from "@/api/client";
 import { Alert } from "@/components/ui/Alert";
 import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
-import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
+import { FileInput } from "@/components/ui/FileInput";
 import { Button, DataTable, buttonClasses, EmptyState } from "@/components/ui/ui";
 import { DEFAULT_POLL_DEADLINE_MS, useJobPolling } from "@/hooks/useJobPolling";
 import { formatMegabytes } from "@/lib/formatNumber";
@@ -219,12 +219,10 @@ export function DraftUploadView({
           <label htmlFor="draft-file" className="text-xs font-semibold text-ink">
             {t("fileLabel")}
           </label>
-          <input
+          <FileInput
             id="draft-file"
             ref={input}
-            type="file"
             accept="application/pdf,.pdf"
-            className={FIELD_BASE_CLASS}
           />
           <p className="m-0 text-[11px] text-ink-muted">
             {t("limits", {
@@ -277,7 +275,9 @@ export function DraftUploadView({
       )}
 
       <div>
-        <EvidenceLabelPill kind="devOnly">{t("devOnly")}</EvidenceLabelPill>
+        <EvidenceLabelPill kind="devOnly" variant="notice">
+          {t("devOnly")}
+        </EvidenceLabelPill>
       </div>
 
       {problem !== null && (

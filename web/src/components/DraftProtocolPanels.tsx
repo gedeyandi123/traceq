@@ -17,10 +17,15 @@ import type { Acceptance } from "@/protocol/form";
 import type { ProtocolControls } from "./AssembledProtocolView";
 import type { DecisionView } from "./Decisions";
 import { FindingDecisionPanel } from "./FindingDecisionPanel";
-import { localizeDropReason } from "./localizeReasons";
+import {
+  localizeDraftFindingDetail,
+  localizeDropReason,
+  localizeFindingType,
+} from "./localizeReasons";
 import { formatWhen } from "./formatWhen";
 import { formatValue } from "./MatrixTable";
 import { EditDraftForm } from "./TestStepForms";
+import { Disclosure } from "./ui/Disclosure";
 import { EvidenceLabelPill } from "./ui/EvidenceLabelPill";
 import { FIELD_BASE_CLASS } from "./ui/FormControls";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
@@ -105,10 +110,33 @@ export function DraftSourcePanel({ t, protocol }: { t: T; protocol: ProtocolView
   if (!source) return null;
   const latest = protocol.latest_draft_rev ?? source.rev;
   const behind = latest > source.rev;
+
+  if (protocol.status !== "draft" && !behind) {
+    return (
+      <Disclosure
+        title={t("draftFlow.source.title")}
+        meta={`${source.doc} rev ${source.rev}`}
+        defaultOpen={false}
+        tone="surface"
+        className="[&>summary]:py-1.5"
+      >
+        <div className="space-y-1 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="m-0 break-all text-ink tabular-nums" data-testid="draft-source-line">
+              {t("draftFlow.source.line", { doc: source.doc, rev: source.rev, hash: source.sha256 })}
+            </p>
+            <DraftLabels t={t} />
+          </div>
+          <p className="m-0 text-[11px] text-ink-muted">{t("draftFlow.source.pinned")}</p>
+        </div>
+      </Disclosure>
+    );
+  }
+
   return (
     <section
       aria-labelledby="protocol-draft-source"
-      className="space-y-2 rounded-lg border border-border bg-surface p-4 shadow-xs"
+      className="space-y-1.5 rounded-lg border border-border bg-surface px-3.5 py-2.5 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
@@ -120,13 +148,15 @@ export function DraftSourcePanel({ t, protocol }: { t: T; protocol: ProtocolView
         </h2>
         <DraftLabels t={t} />
       </div>
-      <p className="m-0 text-xs break-all text-ink tabular-nums" data-testid="draft-source-line">
-        {t("draftFlow.source.line", { doc: source.doc, rev: source.rev, hash: source.sha256 })}
-      </p>
-      <p className="m-0 text-xs text-ink-muted">{t("draftFlow.source.pinned")}</p>
-      <p className="m-0 text-xs text-ink-muted tabular-nums">
-        {t("draftFlow.source.latest", { latest })}
-      </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-xs">
+        <p className="m-0 break-all text-ink tabular-nums" data-testid="draft-source-line">
+          {t("draftFlow.source.line", { doc: source.doc, rev: source.rev, hash: source.sha256 })}
+        </p>
+        <p className="m-0 text-ink-muted tabular-nums">
+          {t("draftFlow.source.latest", { latest })}
+        </p>
+      </div>
+      <p className="m-0 text-[11px] text-ink-muted">{t("draftFlow.source.pinned")}</p>
       {behind && (
         <div
           data-testid="draft-behind"
@@ -290,7 +320,7 @@ export function DraftStepsPanel({
               {e.step.description && <p className="m-0 text-ink">{e.step.description}</p>}
               {e.step.not_read && (
                 <p className="m-0 text-ink-muted">
-                  {t("draftFlow.steps.notRead", { why: localizeDropReason(ui, ui, e.step.not_read) })}
+                  {t("draftFlow.steps.notRead", { why: localizeDropReason(ui, e.step.not_read) })}
                 </p>
               )}
               {e.mappings.length > 0 && (
@@ -539,6 +569,7 @@ function Finding({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const d = useTranslations("draft");
+  const ui = useTranslations("ui");
   const accepted = f.proposal.decisions[0]?.decision === "accepted";
   const needsReason = accepted && !row.changed;
   return (
@@ -548,7 +579,9 @@ function Finding({
     >
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-fail">{d(`types.${f.finding.type}`)}</span>
+          <span className="text-xs font-bold text-fail">
+            {localizeFindingType(ui, f.finding.type)}
+          </span>
           {f.finding.label && <NotReviewedLabel t={t} />}
         </div>
         {f.finding.test_step && (
@@ -556,8 +589,8 @@ function Finding({
             {t("draftFlow.findings.location", { step: f.finding.test_step })}
           </div>
         )}
-        <p lang="en" className="m-0 text-xs leading-relaxed text-ink">
-          {f.finding.detail}
+        <p className="m-0 text-xs leading-relaxed text-ink">
+          {localizeDraftFindingDetail(ui, d, f.finding)}
         </p>
         <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
           {f.finding.citations.map((c, i) => (

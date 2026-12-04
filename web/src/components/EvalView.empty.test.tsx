@@ -19,7 +19,7 @@ test("a run without scores reads as not scored yet, with no rates and no gate", 
   show(null);
 
   expect(screen.getByText("Belum ada hasil evaluasi")).toBeDefined();
-  expect(screen.getByText(/Run ini belum dinilai/)).toBeDefined();
+  expect(screen.getByText(/Analisis ini belum dinilai/)).toBeDefined();
   expect(screen.queryAllByRole("row")).toHaveLength(0);
   expect(screen.queryByText(/Gerbang fabrikasi/)).toBeNull();
 });

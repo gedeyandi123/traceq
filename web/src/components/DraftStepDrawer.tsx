@@ -6,7 +6,13 @@ import { useTranslations } from "next-intl";
 import type { Cite, DraftFindingView, DraftTestStep, ProtocolDraftView as Draft } from "@/api/client";
 import type { DecisionView } from "@/components/Decisions";
 import { FindingDecisionPanel } from "@/components/FindingDecisionPanel";
-import { localizeNotComparedReason } from "@/components/localizeReasons";
+import { formatPrinted } from "@/components/formatPrinted";
+import {
+  localizeDraftFindingDetail,
+  localizeDropReason,
+  localizeFindingType,
+  localizeNotComparedReason,
+} from "@/components/localizeReasons";
 import { formatStepLabel } from "@/components/RequiredObservedUnit";
 import { DirtyGuardBanner } from "@/components/ui/DirtyGuardBanner";
 import { Drawer } from "@/components/ui/Drawer";
@@ -18,43 +24,7 @@ type T = ReturnType<typeof useTranslations<"draft">>;
 type VendorDoc = Draft["vendor_documents"][number];
 type Comparator = DraftTestStep["traced"][number]["comparators"][number];
 
-const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 3 });
-
-/** A value as code read it from the print, in a few characters. */
-export function formatPrinted(t: T, v: DraftTestStep["traced"][number]["urs_limit"] & object): string {
-  switch (v.type) {
-    case "range": {
-      if (v.min != null && v.max != null) {
-        return `${number.format(v.min)}–${number.format(v.max)} ${v.unit}`;
-      }
-      if (v.min != null) {
-        return t(v.min_exclusive ? "values.above" : "values.atLeast", {
-          min: number.format(v.min),
-          unit: v.unit,
-        });
-      }
-      return t(v.max_exclusive ? "values.below" : "values.atMost", {
-        max: number.format(v.max ?? 0),
-        unit: v.unit,
-      });
-    }
-    case "number":
-      return `${number.format(v.value)} ${v.unit}`;
-    case "tolerance":
-      return t("values.tolerance", {
-        nominal: number.format(v.nominal),
-        unit: v.unit,
-        tolerance: number.format(v.tolerance),
-        toleranceUnit: v.tolerance_unit,
-      });
-    case "text":
-      return v.value;
-    case "ambiguous":
-      return t("values.ambiguous", {
-        readings: v.readings.map((r) => number.format(r)).join(" / "),
-      });
-  }
-}
+export { formatPrinted };
 
 /** A citation into the draft: opens the PDF citation modal at the cited page. */
 export function DraftCite({ cite, runId }: { cite: Cite; runId: string }) {
@@ -137,25 +107,23 @@ function DrawerComparators({
     return <p className="m-0 text-xs text-ink-muted">{t("noComparators")}</p>;
   }
 
+  const docsWithFacts = vendorDocs.filter((d) =>
+    step.traced.some((tr) => tr.comparators.some((c) => same(d)(c) && c.facts.length > 0)),
+  );
+  const docsWithoutFacts = vendorDocs.filter(
+    (d) => !step.traced.some((tr) => tr.comparators.some((c) => same(d)(c) && c.facts.length > 0)),
+  );
+
   return (
     <ul className="m-0 list-none space-y-2 p-0">
-      {vendorDocs.map((d) => {
-        const has = step.traced.some((tr) =>
-          tr.comparators.some((c) => same(d)(c) && c.facts.length > 0),
-        );
-        return (
-          <li key={`${d.doc}/${d.rev}`} className="rounded-md border border-border bg-sunken p-2.5 text-xs">
-            <div className="font-semibold text-ink">
-              {formatStepLabel(t(`vendorKinds.${d.kind}`), d.doc)}:
-            </div>
-            {has ? (
-              <Facts step={step} of={same(d)} runId={runId} />
-            ) : (
-              <div className="mt-0.5 text-ink-muted">{t("noComparators")}</div>
-            )}
-          </li>
-        );
-      })}
+      {docsWithFacts.map((d) => (
+        <li key={`${d.doc}/${d.rev}`} className="rounded-md border border-border bg-sunken p-2.5 text-xs">
+          <div className="font-semibold text-ink">
+            {formatStepLabel(t(`vendorKinds.${d.kind}`), d.doc)}:
+          </div>
+          <Facts step={step} of={same(d)} runId={runId} />
+        </li>
+      ))}
       {others.map((c) => (
         <li key={`${c.doc}/${c.rev}`} className="rounded-md border border-border bg-sunken p-2.5 text-xs">
           <div className="font-semibold text-ink">
@@ -164,6 +132,14 @@ function DrawerComparators({
           <Facts step={step} of={same(c)} runId={runId} />
         </li>
       ))}
+      {docsWithoutFacts.length > 0 && (
+        <li className="rounded-md border border-border bg-sunken/50 px-2.5 py-2 text-xs text-ink-muted">
+          {docsWithoutFacts
+            .map((d) => formatStepLabel(t(`vendorKinds.${d.kind}`), d.doc))
+            .join(" · ")}
+          : {t("noComparators")}
+        </li>
+      )}
     </ul>
   );
 }
@@ -259,7 +235,7 @@ export function DraftStepDrawer({
           </h3>
           {step.acceptance === null ? (
             <p className="m-0 text-xs font-medium text-warn">
-              {t("notRead", { reason: step.not_read ?? "" })}
+              {t("notRead", { reason: step.not_read ? localizeDropReason(ui, step.not_read) : "" })}
             </p>
           ) : (
             <div className="space-y-1.5">
@@ -327,7 +303,7 @@ export function DraftStepDrawer({
                   )}
                   {tr.not_parsed && (
                     <div className="text-ink-muted">
-                      {t("ursNotRead", { reason: tr.not_parsed })}
+                      {t("ursNotRead", { reason: localizeNotComparedReason(ui, tr.not_parsed) })}
                     </div>
                   )}
                   {tr.citation && (
@@ -368,14 +344,16 @@ export function DraftStepDrawer({
               >
                 <div className="space-y-1">
                   <div className="text-xs font-bold text-fail">
-                    {t(`types.${f.finding.type}`)}
+                    {localizeFindingType(ui, f.finding.type)}
                   </div>
                   {f.finding.label && (
                     <div>
                       <EvidenceLabelPill kind="notReviewed">{t("notReviewed")}</EvidenceLabelPill>
                     </div>
                   )}
-                  <p className="m-0 text-xs leading-relaxed text-ink">{f.finding.detail}</p>
+                  <p className="m-0 text-xs leading-relaxed text-ink">
+                    {localizeDraftFindingDetail(ui, t, f.finding)}
+                  </p>
                 </div>
                 <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
                   {f.finding.citations.map((c) => (

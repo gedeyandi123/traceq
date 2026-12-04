@@ -26,10 +26,14 @@ test("marks Audit Trail tab active with aria-current=page on /audit", () => {
   const trail = nav.getByRole("link", { name: "Audit Trail" });
   const review = nav.getByRole("link", { name: "Tinjauan Akses Pengguna" });
 
+  expect(nav.getByRole("link", { name: "Audit Trail" }).closest("nav")?.className).toContain(
+    "tq-tabs-scroll",
+  );
   expect(trail.getAttribute("href")).toBe("/audit");
   expect(review.getAttribute("href")).toBe("/audit/access-review");
   expect(trail.getAttribute("aria-current")).toBe("page");
   expect(trail.className).toContain("bg-accent-soft");
+  expect(trail.className).toContain("border-accent");
   expect(review.getAttribute("aria-current")).toBeNull();
 });
 

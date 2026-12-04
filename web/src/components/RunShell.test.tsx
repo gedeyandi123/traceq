@@ -38,6 +38,7 @@ const session: Session = {
 function renderShell(
   overrides: {
     run?: RunSummary;
+    equipmentRuns?: readonly RunSummary[];
     badges?: {
       matrix?: number;
       findings?: number;
@@ -54,6 +55,7 @@ function renderShell(
     <NextIntlClientProvider locale="id" messages={messages}>
       <RunShell
         run={overrides.run ?? run}
+        equipmentRuns={overrides.equipmentRuns}
         badges={overrides.badges}
         protocolStatus={overrides.protocolStatus}
         session={overrides.session === undefined ? session : overrides.session}
@@ -66,14 +68,13 @@ function renderShell(
   return { signOutAction };
 }
 
-test("renders unnumbered workflow & audit links, including Dokumen Acuan and optional Pra-Tinjauan Draf when review_package is absent", () => {
+test("renders 3-group workflow, diagnostic & global links, including Dokumen Acuan and optional Pra-Tinjauan Draf when review_package is absent", () => {
   mockSegment = null;
   renderShell({ badges: { matrix: 5, findings: 0 }, protocolStatus: "draft" });
 
-  const nav = screen.getByRole("navigation", { name: "Layar run" });
+  const nav = screen.getByRole("navigation", { name: "Layar analisis" });
   const links = within(nav).getAllByRole("link");
   expect(links.map((a) => a.getAttribute("href"))).toEqual([
-    "/equipment/TP-201/documents",
     "/runs/r7%20TP%2F201",
     "/runs/r7%20TP%2F201/findings",
     "/runs/r7%20TP%2F201/draft",
@@ -83,9 +84,11 @@ test("renders unnumbered workflow & audit links, including Dokumen Acuan and opt
     "/runs/r7%20TP%2F201/report",
     "/runs/r7%20TP%2F201/left-out",
     "/runs/r7%20TP%2F201/eval",
+    "/equipment/TP-201/documents",
+    "/runs",
     "/audit",
   ]);
-  expect(links[1]?.getAttribute("aria-current")).toBe("page");
+  expect(links[0]?.getAttribute("aria-current")).toBe("page");
   expect(within(nav).getByRole("link", { name: /Matriks & Triase/i }).textContent).toContain("5");
   const draftLink = within(nav).getByRole("link", { name: /Pra-Tinjauan Draf/i });
   expect(within(draftLink).getByText("Opsional").getAttribute("title")).toBe(
@@ -108,7 +111,7 @@ test("includes Pra-Tinjauan Draf badge and review_package metadata when review_p
     badges: { draft: 3 },
   });
 
-  const nav = screen.getByRole("navigation", { name: "Layar run" });
+  const nav = screen.getByRole("navigation", { name: "Layar analisis" });
   const draftLink = within(nav).getByRole("link", { name: /Pra-Tinjauan Draf/ });
   expect(draftLink.getAttribute("href")).toBe("/runs/r7%20TP%2F201/draft");
   expect(draftLink.getAttribute("aria-current")).toBe("page");
@@ -121,7 +124,7 @@ test("renders compact round badge in sidebar and blocker-aware protocol nextActi
   mockSegment = "rounds";
   renderShell({ badges: { roundBadge: { roundNumber: 2, status: "open" } } });
 
-  const nav = screen.getByRole("navigation", { name: "Layar run" });
+  const nav = screen.getByRole("navigation", { name: "Layar analisis" });
   const roundsLink = within(nav).getByRole("link", { name: /Dokumen & Ronde/ });
   expect(roundsLink.getAttribute("aria-current")).toBe("page");
   const roundPill = within(roundsLink).getByLabelText("R2 · Terbuka");
@@ -137,7 +140,7 @@ test("shows toReport CTA on execution segment when executionStatus is completed 
   mockSegment = "execution";
   renderShell({ badges: { executionStatus: "completed" } });
 
-  expect(screen.getByRole("link", { name: "Daftar Equipment" }).getAttribute("href")).toBe("/");
+  expect(screen.getByRole("link", { name: "Daftar Peralatan" }).getAttribute("href")).toBe("/");
   const reportLink = screen.getByRole("link", { name: "Ke Laporan" });
   expect(reportLink.getAttribute("href")).toBe("/runs/r7%20TP%2F201/report");
   expect(reportLink.className).toContain("bg-accent");
@@ -334,6 +337,8 @@ test("auto-collapses desktop sidebar to icon-rail (hiding section labels & brand
   const aside = screen.getByText("TraceQ").closest("aside");
   expect(aside?.className).toContain("w-64");
   expect(screen.getByText("Alur Kualifikasi").className).not.toContain("hidden");
+  expect(screen.getByText("Diagnostik Analisis").className).not.toContain("hidden");
+  expect(screen.getByText("Tautan Global").className).not.toContain("hidden");
 
   fireEvent.click(screen.getByRole("button", { name: "Buka drawer" }));
 
@@ -341,8 +346,49 @@ test("auto-collapses desktop sidebar to icon-rail (hiding section labels & brand
   expect(aside?.className).toContain("2xl:w-64");
   expect(screen.getByText("Alur Kualifikasi").className).toContain("hidden");
   expect(screen.getByText("Alur Kualifikasi").className).toContain("2xl:block");
+  expect(screen.getByText("Diagnostik Analisis").className).toContain("hidden");
+  expect(screen.getByText("Diagnostik Analisis").className).toContain("2xl:block");
+  expect(screen.getByText("Tautan Global").className).toContain("hidden");
+  expect(screen.getByText("Tautan Global").className).toContain("2xl:block");
   expect(screen.getByText("TraceQ").closest("a")?.className).toContain("hidden");
   expect(screen.getByText("TraceQ").closest("a")?.className).toContain("2xl:inline-flex");
   expect(screen.getByText("Dokumen Acuan").className).toContain("sr-only");
   expect(screen.getByText("Dokumen Acuan").className).toContain("2xl:not-sr-only");
+});
+
+test("RunContextBar renders compact static run label by default and run switcher dropdown when multiple runs exist (dropping stale ?selected=)", async () => {
+  mockSegment = "findings";
+  const { unmount } = render(
+    <NextIntlClientProvider locale="id" messages={messages}>
+      <RunShell run={run} equipmentRuns={[]} session={session} signOutAction={async () => {}}>
+        <div>Isi</div>
+      </RunShell>
+    </NextIntlClientProvider>,
+  );
+
+  const staticBadge = screen.getByText("r7 TP/201").closest("span.rounded")!;
+  expect(staticBadge.className).toContain("max-w-[160px]");
+  expect(staticBadge.className).toContain("sm:max-w-[220px]");
+  expect(screen.queryByRole("button", { name: /Ganti analisis/ })).toBeNull();
+  unmount();
+
+  const secondRun: RunSummary = {
+    run_id: "r8-tp201",
+    created: "2026-11-12T09:15:00Z",
+    equipment: "TP-201",
+    model: "claude-opus-5-5",
+    mode: "live",
+    pipeline_version: "1",
+  };
+  renderShell({ equipmentRuns: [run, secondRun] });
+
+  const switcherBtn = screen.getByRole("button", { name: "Ganti analisis (aktif: r7 TP/201)" });
+  expect(switcherBtn.className).toContain("max-w-[160px]");
+  expect(switcherBtn.className).toContain("sm:max-w-[220px]");
+  fireEvent.pointerDown(switcherBtn);
+  fireEvent.click(switcherBtn);
+
+  const otherLink = await screen.findByRole("menuitem", { name: /r8-tp201/ });
+  expect(otherLink.getAttribute("href")).toBe("/runs/r8-tp201/findings");
+  expect(otherLink.getAttribute("href")).not.toContain("selected=");
 });

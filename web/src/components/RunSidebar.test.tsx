@@ -43,7 +43,7 @@ function renderSidebar(
       </TooltipProvider>
     </NextIntlClientProvider>,
   );
-  return within(screen.getByRole("navigation", { name: "Layar run" }));
+  return within(screen.getByRole("navigation", { name: "Layar analisis" }));
 }
 
 test("collapsed links keep an accessible name: the label, plus the count when there is one", () => {
@@ -172,6 +172,31 @@ test("separates open (fail crimson) vs submitted (info sky) deviation indicators
   expect(submittedPill.className).toContain("text-info");
 });
 
+test("organizes sidebar into 3 groups with calm optional/unready styling and Tautan Global context-leave cues", () => {
+  const nav = renderSidebar(false, { matrix: 2, executionStatus: null }, "draft");
+
+  expect(nav.getByText("Alur Kualifikasi")).toBeDefined();
+  expect(nav.getByText("Diagnostik Analisis")).toBeDefined();
+  expect(nav.getByText("Tautan Global")).toBeDefined();
+
+  const draftLink = nav.getByRole("link", { name: /Pra-Tinjauan Draf/ });
+  expect(draftLink.getAttribute("data-stage-state")).toBe("optional");
+  expect(draftLink.className).toContain("font-normal");
+
+  const execLink = nav.getByRole("link", { name: /Eksekusi & Deviasi/ });
+  expect(execLink.getAttribute("data-stage-state")).toBe("unready");
+  expect(execLink.className).toContain("font-normal");
+
+  const reportLink = nav.getByRole("link", { name: /Laporan Kualifikasi/ });
+  expect(reportLink.getAttribute("data-stage-state")).toBe("unready");
+
+  for (const globalName of [/Dokumen Acuan/, /Riwayat Analisis/, /Audit Trail/]) {
+    const link = nav.getByRole("link", { name: globalName });
+    expect(link.getAttribute("title")).toContain("keluar dari ruang kerja analisis");
+    expect(link.querySelector("svg")).not.toBeNull();
+  }
+});
+
 test("enables tooltips when autoCollapsedForDrawer is true even when collapsed is false (UX-03)", () => {
   render(
     <NextIntlClientProvider locale="id" messages={messages}>
@@ -190,7 +215,7 @@ test("enables tooltips when autoCollapsedForDrawer is true even when collapsed i
     </NextIntlClientProvider>,
   );
 
-  const nav = within(screen.getByRole("navigation", { name: "Layar run" }));
+  const nav = within(screen.getByRole("navigation", { name: "Layar analisis" }));
   const matrixLink = nav.getByRole("link", { name: /Matriks & Triase/ });
   // Radix TooltipTrigger attaches data-state="closed" when wrapped in <Tooltip>
   expect(matrixLink.getAttribute("data-state")).toBe("closed");

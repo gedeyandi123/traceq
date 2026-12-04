@@ -65,13 +65,13 @@ export function PageHeader({
       : "m-0 text-lg font-bold text-ink";
   return (
     <div className={trailing !== undefined ? "flex flex-wrap items-start justify-between gap-3" : undefined}>
-      <div>
+      <div className="min-w-0 flex-1">
         <h1 className={titleClass}>{title}</h1>
         {lead !== undefined && (
           <p className="mt-1 mb-0 max-w-3xl text-sm text-ink-muted">{lead}</p>
         )}
       </div>
-      {trailing !== undefined && <div className="shrink-0">{trailing}</div>}
+      {trailing !== undefined && <div className="max-w-full min-w-0 shrink-0">{trailing}</div>}
     </div>
   );
 }
@@ -110,7 +110,7 @@ export function SectionHeading({
  * header share it. */
 export function ModeBadge({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-accent">
+    <span className="inline-flex items-center rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-accent">
       {children}
     </span>
   );

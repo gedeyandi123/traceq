@@ -5,7 +5,9 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import type { VaultView } from "@/api/client";
+import { localizeDocType } from "@/components/localizeReasons";
 import { Alert } from "@/components/ui/Alert";
+import { FileInput } from "@/components/ui/FileInput";
 import { FieldInput, FieldSelect } from "@/components/ui/FormControls";
 import { Button, SectionHeading } from "@/components/ui/ui";
 import { formatMegabytes } from "@/lib/formatNumber";
@@ -30,6 +32,7 @@ interface VaultUploadFormProps {
 /** Reference document upload form with client-side validation and multi-file retry queue. */
 export function VaultUploadForm({ vault, onUploaded }: VaultUploadFormProps) {
   const t = useTranslations("vault");
+  const ui = useTranslations("ui");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
@@ -272,16 +275,14 @@ export function VaultUploadForm({ vault, onUploaded }: VaultUploadFormProps) {
             <label htmlFor="vault-file-input" className="text-xs font-semibold text-ink">
               {t("fileLabel")}
             </label>
-            <input
+            <FileInput
               id="vault-file-input"
               ref={fileInputRef}
-              type="file"
               multiple
               accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               aria-describedby="vault-file-help"
               onChange={handleFilesSelected}
               disabled={uploadBusy}
-              className="w-full min-w-0 rounded-md border border-input-border bg-surface px-2.5 py-1.5 text-sm text-ink file:mr-3 file:rounded file:border-0 file:bg-sunken file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-ink"
             />
             <span id="vault-file-help" className="text-[11px] text-ink-muted">
               {t("fileHelp")}
@@ -300,7 +301,7 @@ export function VaultUploadForm({ vault, onUploaded }: VaultUploadFormProps) {
             >
               {DOC_TYPES.map((dt) => (
                 <option key={dt} value={dt}>
-                  {t(`docTypes.${dt}`)}
+                  {localizeDocType(ui, dt)}
                 </option>
               ))}
             </FieldSelect>

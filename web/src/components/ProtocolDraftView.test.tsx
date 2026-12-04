@@ -197,7 +197,11 @@ test("Drawer Prev/Next, useActionState accept/reject, and dirty-form guard work 
 
   fireEvent.click(screen.getByRole("button", { name: "OQ-03" }));
   const dialog = await screen.findByRole("dialog", { name: "OQ-03" });
-  expect(within(dialog).getByText(deviates.detail)).toBeDefined();
+  expect(
+    within(dialog).getByText(
+      "OQ-03 menerima ≤ 65 dB(A), yang ditolak oleh URS-TP201-020: persyaratannya adalah ≤ 60 dB(A).",
+    ),
+  ).toBeDefined();
 
   const accept = within(dialog).getByRole("button", { name: "Terima" }).closest("form")!;
   expect(within(accept).queryByRole("textbox")).toBeNull();
@@ -258,7 +262,11 @@ test("a run not imported shows the findings without decision state", async () =>
 
   fireEvent.click(screen.getByRole("button", { name: "OQ-03" }));
   const dialog = await screen.findByRole("dialog", { name: "OQ-03" });
-  expect(within(dialog).getByText(deviates.detail)).toBeDefined();
+  expect(
+    within(dialog).getByText(
+      "OQ-03 menerima ≤ 65 dB(A), yang ditolak oleh URS-TP201-020: persyaratannya adalah ≤ 60 dB(A).",
+    ),
+  ).toBeDefined();
   expect(within(dialog).queryByText("Belum diputuskan")).toBeNull();
   const findingsSection = within(dialog).getByRole("heading", { name: "Temuan" }).closest("section")!;
   const findingDraftCite = within(findingsSection).getByRole("button", { name: "OQ-TP201 rev 0, hlm. 2" });

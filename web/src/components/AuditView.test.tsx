@@ -105,8 +105,8 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
     filters: { actor: "Ayu", record_type: "proposal" },
   });
 
-  // ADR 0007 honest info banner + Phase 3 hash-chain integrity bar
-  expect(screen.getByText("Perlindungan append-only & rantai hash basis data (ADR 0007)")).toBeDefined();
+  // Honest info banner + Phase 3 hash-chain integrity bar
+  expect(screen.getByText("Perlindungan append-only & rantai hash basis data")).toBeDefined();
   expect(
     screen.getByText(/trigger rantai hash SHA-256 aktif \(audit_trail_hash_chain\)/),
   ).toBeDefined();
@@ -162,6 +162,7 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("Detail Entri Audit #42")).toBeDefined();
   expect(within(dialog).getByText("http://127.0.0.1:9000")).toBeDefined();
+  expect(within(dialog).getByText("Keputusan dicatat")).toBeDefined();
   expect(within(dialog).getByText("decision recorded")).toBeDefined();
   expect(within(dialog).getByText("#42 · v1")).toBeDefined();
   expect(within(dialog).getByText("b".repeat(64))).toBeDefined();
@@ -169,6 +170,55 @@ test("renders ADR 0007 info banner, filter form, rows with WIB timestamp, and op
   expect(within(dialog).getAllByRole("button", { name: "Salin hash" }).length).toBeGreaterThanOrEqual(2);
   expect(within(dialog).getByText(/"class": "covered"/)).toBeDefined();
   expect(within(dialog).getByText(/"class": "gap"/)).toBeDefined();
+});
+
+test("localizes upload_job actions, humanizes PERUBAHAN summary, and keeps <pre> JSON raw in AuditDetailDrawer", async () => {
+  renderAuditView({
+    kind: "ok",
+    page: {
+      ...samplePage,
+      items: [
+        {
+          ...samplePage.items[0]!,
+          id: 44,
+          action: "vault analysis succeeded",
+          record_type: "upload_job",
+          record_id: "88",
+          old_value: { status: "running" },
+          new_value: { status: "succeeded", equipment: "TP-201", job_kind: "vault_analysis" },
+        },
+        {
+          ...samplePage.items[0]!,
+          id: 45,
+          action: "draft upload failed",
+          record_type: "upload_job",
+          record_id: "89",
+          old_value: { status: "running" },
+          new_value: { status: "failed" },
+        },
+      ],
+    },
+    filters: {},
+  });
+
+  const table = screen.getByRole("table");
+  expect(within(table).getByText("Analisis Dokumen Acuan selesai").getAttribute("title")).toBe(
+    "vault analysis succeeded",
+  );
+  expect(within(table).getByText("Unggahan draf gagal").getAttribute("title")).toBe(
+    "draft upload failed",
+  );
+  expect(within(table).getAllByText("Pekerjaan Unggahan / Analisis")).toHaveLength(2);
+  expect(
+    within(table).getByText("status: Sedang berjalan → Selesai; peralatan: — → TP-201"),
+  ).toBeDefined();
+
+  const detailButtons = screen.getAllByRole("button", { name: "Detail JSON" });
+  fireEvent.click(detailButtons[0]!);
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("Analisis Dokumen Acuan selesai")).toBeDefined();
+  expect(within(dialog).getByText("Pekerjaan Unggahan / Analisis ·")).toBeDefined();
+  expect(within(dialog).getByText(/"job_kind": "vault_analysis"/)).toBeDefined();
 });
 
 test("localizes access review signed action and access_review record_type", () => {

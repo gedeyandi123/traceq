@@ -78,9 +78,14 @@ test("renders Check Findings and AI Findings in grouped split-pane, and Missing 
   expect(ai.getByText("Menunggu tinjauan")).toBeDefined();
   expect(ai.getByText(/DS-TP201/)).toBeDefined();
 
-  // First item is selected in the right inspection workspace by default
+  // First item is selected in the right inspection workspace by default (legacy fixture string falls back verbatim)
   const detail = within(screen.getByRole("region", { name: "Rincian" }));
   expect(detail.getByRole("heading", { name: "Di luar batas namun ditandai Lulus" })).toBeDefined();
+  expect(
+    detail.getByText(
+      "FAT-M-04: observed 52 dB(A) is outside the acceptance criterion <= 50 dB(A) but marked Pass",
+    ),
+  ).toBeDefined();
   const ruleBadge = detail.getByText("Aturan deterministik").closest("span.rounded-full")!;
   expect(ruleBadge.className).toContain("bg-accent-soft");
   expect(ruleBadge.className).not.toContain("bg-pass-soft");
@@ -91,9 +96,10 @@ test("renders Check Findings and AI Findings in grouped split-pane, and Missing 
   fireEvent.click(check.getByRole("button", { name: /Protokol vendor belum disetujui/ }));
   expect(detail.getByRole("button", { name: "SOP-VAL-002 rev 0, hlm. 1" })).toBeDefined();
 
-  // Clicking the AI finding switches the right workspace to advisory AI metadata
+  // Clicking the AI finding switches the right workspace to advisory AI metadata (detail stays verbatim)
   fireEvent.click(ai.getByRole("button", { name: /Data tidak konsisten/ }));
   expect(detail.getByRole("heading", { name: "Data tidak konsisten" })).toBeDefined();
+  expect(detail.getByText((fixture as Findings).ai_findings[0]!.detail)).toBeDefined();
   expect(detail.getByText(/claude-haiku-5-5/)).toBeDefined();
   expect(detail.getByRole("button", { name: "DS-TP201 rev 0, hlm. 1" })).toBeDefined();
 
@@ -151,6 +157,9 @@ test("an imported run shows each finding's decision state, inline decision forms
   fireEvent.click(ai.getByRole("button", { name: /Data tidak konsisten/ }));
   expect(detail.queryByText("Menunggu tinjauan")).toBeNull();
   expect(detail.getByText("Belum diputuskan")).toBeDefined();
+  // Left master list renders quiet CircleDashed icon rather than a bordered pill for undecided items
+  const aiButton = ai.getByRole("button", { name: /Data tidak konsisten/ });
+  expect(aiButton.querySelector("span.rounded-full")).toBeNull();
 
   // Accepting a first decision needs no reason; rejecting always does.
   const accept = detail.getByRole("button", { name: "Terima" }).closest("form")!;
@@ -256,8 +265,42 @@ test("redecide renders a single Reason for Change textbox without mirroring acro
 test("a run that is not imported shows read-only with pending and what deciding needs", () => {
   renderFindings({ access: { mode: "readOnly", why: "notImported" } });
 
-  expect(screen.getByText(/Hanya membaca: run ini belum diimpor/)).toBeDefined();
+  expect(screen.getByText(/Hanya membaca: analisis ini belum diimpor/)).toBeDefined();
   const ai = within(screen.getByRole("region", { name: "Temuan AI (saran)" }));
   expect(ai.getByText("Menunggu tinjauan")).toBeDefined();
   expect(screen.queryByRole("button", { name: /Terima|Tolak/ })).toBeNull();
+});
+
+test("localizes rules.py CheckFinding detail while keeping AI Finding detail verbatim", () => {
+  const base = fixture as Findings;
+  const checkFromRules: Findings = {
+    ...base,
+    check_findings: [
+      {
+        ...base.check_findings[0]!,
+        detail:
+          "FAT-M-04 records 52 dB(A) against an Acceptance Criterion of <= 50 dB(A) and is marked Pass; it is a failed result to raise as a Deviation.",
+      },
+    ],
+  };
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <FindingsView
+        findings={checkFromRules}
+        runId={RUN_ID}
+        decisions={{ access: { mode: "readOnly", why: "signedOut" } }}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  const detail = within(screen.getByRole("region", { name: "Rincian" }));
+  expect(
+    detail.getByText(
+      "FAT-M-04 mencatat 52 dB(A) terhadap Kriteria Penerimaan <= 50 dB(A) dan ditandai Lulus; ini adalah hasil gagal yang harus diangkat sebagai Deviasi.",
+    ),
+  ).toBeDefined();
+
+  const ai = within(screen.getByRole("region", { name: "Temuan AI (saran)" }));
+  fireEvent.click(ai.getByRole("button", { name: /Data tidak konsisten/ }));
+  expect(detail.getByText(base.ai_findings[0]!.detail)).toBeDefined();
 });

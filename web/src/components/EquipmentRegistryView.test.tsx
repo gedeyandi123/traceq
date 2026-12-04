@@ -108,6 +108,9 @@ describe("EquipmentRegistryView", () => {
       screen.getByRole("link", { name: /Memenuhi Syarat dengan Deviasi.*Rev 1/ }).getAttribute("href"),
     ).toBe("/runs/r5-tp201/report");
 
+    expect(screen.getByText("0 dokumen acuan")).toBeDefined();
+    expect(screen.getByText("0 analisis")).toBeDefined();
+    expect(screen.getByText("3 dokumen acuan")).toBeDefined();
     expect(screen.getByText("2027-11-25")).toBeDefined();
     expect(screen.getByText("Belum dijadwalkan")).toBeDefined();
     expect(screen.queryByRole("button", { name: /Daftarkan Equipment/ })).toBeNull();
@@ -128,7 +131,7 @@ describe("EquipmentRegistryView", () => {
       </NextIntlClientProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Daftarkan Equipment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Daftarkan Peralatan/ }));
     fireEvent.change(screen.getByLabelText(messages.equipment.fieldTag), {
       target: { value: "eq-501" },
     });
@@ -206,16 +209,16 @@ describe("EquipmentRegistryView", () => {
     });
   });
 
-  it("hides Unggah draf for non-deciders and gives Ubah Info unique accessible labels", () => {
+  it("omits competing Unggah draf link on Registry and gives Ubah Info unique accessible labels", () => {
     const items: EquipmentSummary[] = [
       {
         equipment: "TP-201",
         name: "Tablet Press 201",
         category: null,
         notes: null,
-        vault_document_count: 1,
+        vault_document_count: 0,
         has_urs: true,
-        run_count: 0,
+        run_count: 1,
         latest_run: null,
         latest_round: null,
         latest_protocol: null,
@@ -229,7 +232,7 @@ describe("EquipmentRegistryView", () => {
         <EquipmentRegistryView items={items} mayDecide={false} />
       </NextIntlClientProvider>,
     );
-    expect(screen.queryByRole("link", { name: messages.equipment.uploadLink })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Unggah draf" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Ubah Info/ })).toBeNull();
     unmount();
 
@@ -238,22 +241,26 @@ describe("EquipmentRegistryView", () => {
         <EquipmentRegistryView items={items} mayDecide />
       </NextIntlClientProvider>,
     );
-    expect(screen.getByRole("link", { name: messages.equipment.uploadLink })).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Unggah draf" })).toBeNull();
+    expect(
+      screen.getByText("0 dokumen acuan").getAttribute("title"),
+    ).toBe(messages.equipment.vaultEmptyImportedTitle);
     expect(
       screen.getByRole("button", { name: `${messages.equipment.editInfo} TP-201` }),
     ).toBeDefined();
   });
 
-  test("gates Unggah draf link on canUploadDraft capability and aligns tag regex with apiProxy (UX-11)", () => {
+  test("aligns header/body cell padding via DataTable and keeps tag regex matching apiProxy (UX-11)", () => {
     render(
       <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
-        <EquipmentRegistryView items={items} mayDecide canUploadDraft={false} />
+        <EquipmentRegistryView items={items} mayDecide />
       </NextIntlClientProvider>,
     );
 
-    expect(screen.queryByRole("link", { name: messages.equipment.uploadLink })).toBeNull();
+    const eqRowHeader = screen.getByRole("link", { name: /TP-201/ }).closest("th")!;
+    expect(eqRowHeader.className).not.toContain("px-4");
 
-    fireEvent.click(screen.getByRole("button", { name: /Daftarkan Equipment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Daftarkan Peralatan/ }));
     const tagInput = screen.getByLabelText(messages.equipment.fieldTag) as HTMLInputElement;
     expect(tagInput.getAttribute("pattern")).toBe("[0-9A-Za-z][0-9A-Za-z_-]{0,63}");
   });

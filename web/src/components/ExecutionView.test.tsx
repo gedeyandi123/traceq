@@ -120,7 +120,7 @@ test("when Protocol is Approved and no Execution exists, executor sees start but
 
   renderExecution(null, approved, false);
   expect(screen.queryByRole("button", { name: "Mulai eksekusi" })).toBeNull();
-  expect(screen.getByText(/tidak memiliki peran pelaksana/)).toBeDefined();
+  expect(screen.getByText(/tidak memiliki peran Pelaksana/)).toBeDefined();
 });
 
 test("renders started Execution with status, history, frozen rows in order, and known limits", async () => {
@@ -146,7 +146,7 @@ test("renders started Execution with status, history, frozen rows in order, and 
   expect(screen.getByText(/rentang eksklusif dan pita toleransi/)).toBeDefined();
   expect(
     screen.getByText(
-      "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007). Penyelesaian eksekusi dan penutupan ronde adalah status tercatat tanpa tanda tangan.",
+      "Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo. Penyelesaian eksekusi dan penutupan ronde adalah status tercatat tanpa tanda tangan.",
     ),
   ).toBeDefined();
   expect(screen.queryByText(/Konfirmasi dan penutupan adalah status tercatat/)).toBeNull();
@@ -221,8 +221,8 @@ test("executor sees Catat hasil button and opens Result form for range, one_of, 
   const presentRow = within(screen.getByTestId("exec-row-URS-TP201-030"));
   await user.click(presentRow.getByRole("button", { name: "Catat hasil" }));
   const presentDialog = await screen.findByRole("dialog");
-  expect(within(presentDialog).getByLabelText("Ada (Present)")).toBeDefined();
-  expect(within(presentDialog).getByLabelText("Tidak ada (Absent)")).toBeDefined();
+  expect(within(presentDialog).getByLabelText("Ada")).toBeDefined();
+  expect(within(presentDialog).getByLabelText("Tidak ada")).toBeDefined();
   await user.click(within(presentDialog).getByLabelText("Tidak dapat dilaksanakan"));
   expect(within(presentDialog).getByLabelText("Alasan tidak dapat dilaksanakan")).toBeDefined();
 });
@@ -490,7 +490,7 @@ test("executor sees manual deviation button and can open investigation form; app
   expect(await screen.findByText("Sensor terlepas.")).toBeDefined();
   expect(screen.getByRole("button", { name: "Tutup deviasi" })).toBeDefined();
   expect(screen.getByRole("button", { name: "Kembalikan ke Terbuka" })).toBeDefined();
-  expect(screen.queryByText(/bukan Tanda Tangan Elektronik(?! \(pra-Langkah 8\))/)).toBeNull();
+  expect(screen.queryByText(/bukan Tanda Tangan Elektronik(?! \(rekaman sebelumnya\))/)).toBeNull();
   expect(screen.queryByText(/Penutupan deviasi adalah status tercatat/)).toBeNull();
   await user.click(screen.getByRole("button", { name: "Tutup deviasi" }));
   expect((await screen.findByTestId("signature-signer")).textContent).toBe("Dewi Lestari(dewi)");
@@ -680,8 +680,8 @@ test("displays Witness status and restricts Konfirmasi sebagai Saksi by role and
   );
   expect(await screen.findByText("Dibatalkan oleh versi baru")).toBeDefined();
   expect(screen.getByText(/Disaksikan oleh Eko Prasetyo Wijaya/)).toBeDefined();
-  expect(screen.queryByText(/bukan Tanda Tangan Elektronik(?! \(pra-Langkah 8\))/)).toBeNull();
-  expect(screen.queryByText(/Status tercatat(?!, bukan Tanda Tangan Elektronik \(pra-Langkah 8\))/)).toBeNull();
+  expect(screen.queryByText(/bukan Tanda Tangan Elektronik(?! \(rekaman sebelumnya\))/)).toBeNull();
+  expect(screen.queryByText(/Status tercatat(?!, bukan Tanda Tangan Elektronik \(rekaman sebelumnya\))/)).toBeNull();
   expect(screen.getByText("Anda sudah mengonfirmasi versi ini.")).toBeDefined();
   expect(screen.queryByRole("button", { name: "Konfirmasi sebagai Saksi" })).toBeNull();
 });

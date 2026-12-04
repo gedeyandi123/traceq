@@ -125,52 +125,69 @@ export function EquipmentVaultView({
     }
   }
 
+  const showCorpusProvenance = vault.documents.length === 0 && runCount > 0;
   const showDemoHelper =
     mayDecide &&
     demoPreset?.enabled === true &&
     (vault.equipment === demoPreset.equipment || vault.documents.length === 0);
+  const hasHelperBanner = showDemoHelper && Boolean(demoPreset);
+
+  const corpusProvenanceBanner = showCorpusProvenance ? (
+    <Alert tone="info" title={t("corpusProvenanceTitle")} className="py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="m-0 min-w-0 flex-1 basis-56">{t("corpusProvenanceBody", { count: runCount })}</p>
+        {latestRunId && (
+          <Link
+            href={`/runs/${encodeURIComponent(latestRunId)}/rounds?tab=documents`}
+            className={buttonClasses("secondary", "sm", "shrink-0 no-underline")}
+          >
+            <span>{t("corpusProvenanceCta")}</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+    </Alert>
+  ) : null;
 
   return (
-    <div className="space-y-6">
-      {/* ADR 0001 Always-visible synthetic-data & Mode Cloud warning */}
-      <Alert tone="warn" title={t("cloudTitle")}>
-        {t("cloudNotice")}
-      </Alert>
-
-      {vault.protocol_locked && (
-        <Alert tone="warn" title={t("protocolLockedTitle")}>
-          {t("protocolLockedBody")}
+    <div className="space-y-5">
+      <div className="space-y-2">
+        {/* ADR 0001 Always-visible synthetic-data & Mode Cloud warning */}
+        <Alert tone="warn" title={t("cloudTitle")} className="py-2">
+          {t("cloudNotice")}
         </Alert>
-      )}
 
-      {vault.documents.length === 0 && runCount > 0 && (
-        <Alert tone="info" title={t("corpusProvenanceTitle")}>
-          <div className="space-y-2">
-            <p className="m-0">{t("corpusProvenanceBody", { count: runCount })}</p>
-            {latestRunId && (
-              <div>
-                <Link
-                  href={`/runs/${encodeURIComponent(latestRunId)}/rounds?tab=documents`}
-                  className={buttonClasses("secondary", "sm", "no-underline")}
-                >
-                  <span>{t("corpusProvenanceCta")}</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-            )}
+        {vault.protocol_locked && (
+          <Alert tone="warn" title={t("protocolLockedTitle")} className="py-2">
+            {t("protocolLockedBody")}
+          </Alert>
+        )}
+
+        {showCorpusProvenance && hasHelperBanner && demoPreset ? (
+          <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+            {corpusProvenanceBanner}
+            <VaultDemoPresetBanner
+              demoPreset={demoPreset}
+              currentEquipment={vault.equipment}
+              protocolLocked={vault.protocol_locked}
+              onLoaded={setVault}
+            />
           </div>
-        </Alert>
-      )}
-
-      {/* Demo Preset Helper (shown ONLY when GET /demo/presets reports enabled: true) */}
-      {showDemoHelper && demoPreset && (
-        <VaultDemoPresetBanner
-          demoPreset={demoPreset}
-          currentEquipment={vault.equipment}
-          protocolLocked={vault.protocol_locked}
-          onLoaded={setVault}
-        />
-      )}
+        ) : (
+          <>
+            {corpusProvenanceBanner}
+            {/* Demo Preset Helper (shown ONLY when GET /demo/presets reports enabled: true) */}
+            {hasHelperBanner && demoPreset && (
+              <VaultDemoPresetBanner
+                demoPreset={demoPreset}
+                currentEquipment={vault.equipment}
+                protocolLocked={vault.protocol_locked}
+                onLoaded={setVault}
+              />
+            )}
+          </>
+        )}
+      </div>
 
       {/* Upload Form (qualification-decider only) */}
       {mayDecide && <VaultUploadForm vault={vault} onUploaded={refreshVault} />}

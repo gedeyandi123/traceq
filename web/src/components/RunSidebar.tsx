@@ -2,12 +2,14 @@
 
 import {
   ArchiveX,
+  ArrowUpRight,
   Award,
   BarChart3,
   ClipboardCheck,
   FileSearch,
   FileWarning,
   FolderOpen,
+  History,
   Layers,
   PanelLeftClose,
   PanelLeftOpen,
@@ -54,6 +56,7 @@ export type RunNavKey =
   | "report"
   | "leftOut"
   | "eval"
+  | "runs"
   | "audit";
 
 export type RunSidebarBadges = {
@@ -84,6 +87,8 @@ type NavItem = {
   icon: typeof Table2;
   badge?: number;
   draftOptional?: boolean;
+  stageUnready?: boolean;
+  leavesRunContext?: boolean;
   roundBadge?: { roundNumber: number; status: RoundStatus } | null;
   protocolStatus?: ProtocolView["status"] | null;
   executionStatus?: ExecutionView["status"] | null;
@@ -113,12 +118,6 @@ function SidebarNavList({
   const base = `/runs/${encodeURIComponent(run.run_id)}`;
 
   const workflowItems: NavItem[] = [
-    {
-      key: "documents",
-      href: `/equipment/${encodeURIComponent(run.equipment)}/documents`,
-      label: t("documents"),
-      icon: FolderOpen,
-    },
     { key: "matrix", href: base, label: t("matrixTriage"), icon: Table2, badge: badges?.matrix },
     {
       key: "findings",
@@ -157,19 +156,44 @@ function SidebarNavList({
       executionStatus: badges?.executionStatus,
       openDeviations: badges?.openDeviations,
       submittedDeviations: badges?.submittedDeviations,
+      stageUnready: !badges?.executionStatus && protocolStatus !== "approved",
     },
     {
       key: "report",
       href: `${base}/report`,
       label: t("report"),
       icon: Award,
+      stageUnready: badges?.executionStatus !== "completed",
     },
   ];
 
-  const auditItems: NavItem[] = [
+  const diagnosticItems: NavItem[] = [
     { key: "leftOut", href: `${base}/left-out`, label: t("leftOut"), icon: ArchiveX },
     { key: "eval", href: `${base}/eval`, label: t("eval"), icon: BarChart3 },
-    { key: "audit", href: "/audit", label: t("auditTrail"), icon: ScrollText },
+  ];
+
+  const globalItems: NavItem[] = [
+    {
+      key: "documents",
+      href: `/equipment/${encodeURIComponent(run.equipment)}/documents`,
+      label: t("documents"),
+      icon: FolderOpen,
+      leavesRunContext: true,
+    },
+    {
+      key: "runs",
+      href: "/runs",
+      label: t("runHistory"),
+      icon: History,
+      leavesRunContext: true,
+    },
+    {
+      key: "audit",
+      href: "/audit",
+      label: t("auditTrail"),
+      icon: ScrollText,
+      leavesRunContext: true,
+    },
   ];
 
   const renderLink = (item: NavItem) => {
@@ -216,15 +240,22 @@ function SidebarNavList({
         ? `${item.label} (${statusParts.join(", ")})`
         : item.label;
 
+    const labelWithCue = item.leavesRunContext ? `${item.label} ↗` : item.label;
     const collapsedTooltip = hasBadge
-      ? `${item.label} (${item.badge})`
+      ? `${labelWithCue} (${item.badge})`
       : statusParts.length > 0
-        ? `${item.label} · ${statusParts.join(" · ")}`
-        : item.label;
+        ? `${labelWithCue} · ${statusParts.join(" · ")}`
+        : labelWithCue;
 
     const responsiveAuto = !collapsed && autoCollapsedForDrawer;
     const hideInRailClass = responsiveAuto ? "sr-only 2xl:not-sr-only" : "";
     const hidePillInRailClass = responsiveAuto ? "hidden 2xl:inline-flex" : "inline-flex";
+    const isCalm = !isActive && Boolean(item.draftOptional || item.stageUnready);
+    const stageState = item.draftOptional
+      ? "optional"
+      : item.stageUnready
+        ? "unready"
+        : undefined;
 
     const linkEl = (
       <Link
@@ -232,11 +263,15 @@ function SidebarNavList({
         href={item.href}
         aria-current={isActive ? "page" : undefined}
         aria-label={collapsed ? collapsedAriaLabel : undefined}
+        title={!collapsed && item.leavesRunContext ? t("leavesRunContextHint", { label: item.label }) : undefined}
+        data-stage-state={stageState}
         onClick={onNavigate}
-        className={`group relative flex items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium no-underline transition-colors ${
+        className={`group relative flex items-center gap-2 rounded-md px-2.5 py-2 text-xs no-underline transition-colors ${
           isActive
             ? "bg-surface font-semibold text-accent shadow-xs ring-1 ring-border"
-            : "text-ink-muted hover:bg-sunken hover:text-ink"
+            : isCalm
+              ? "font-normal text-ink-muted hover:bg-sunken/70 hover:text-ink"
+              : "font-medium text-ink-muted hover:bg-sunken hover:text-ink"
         } ${
           collapsed
             ? "justify-center px-0"
@@ -292,7 +327,7 @@ function SidebarNavList({
           <span
             title={t("draftOptionalTitle")}
             aria-label={t("draftOptionalTitle")}
-            className={`${hidePillInRailClass} shrink-0 items-center rounded-full border border-border-strong bg-sunken px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-muted`}
+            className={`${hidePillInRailClass} shrink-0 items-center rounded-full border border-border bg-sunken/70 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-ink-muted`}
           >
             {ui("optionalPill")}
           </span>
@@ -342,6 +377,12 @@ function SidebarNavList({
             {item.submittedDeviations}
           </span>
         )}
+        {!collapsed && item.leavesRunContext && (
+          <ArrowUpRight
+            className={`${hidePillInRailClass} h-3.5 w-3.5 shrink-0 text-ink-muted group-hover:text-ink`}
+            aria-hidden="true"
+          />
+        )}
       </Link>
     );
 
@@ -358,32 +399,25 @@ function SidebarNavList({
     return linkEl;
   };
 
+  const groupHeadingClass = `px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-ink-muted uppercase ${
+    autoCollapsedForDrawer ? "hidden 2xl:block" : ""
+  }`;
+
   return (
-    <nav aria-label={t("tabs")} className="flex flex-1 flex-col gap-5 overflow-y-auto px-2.5 py-3">
+    <nav aria-label={t("tabs")} className="flex flex-1 flex-col gap-4 overflow-y-auto px-2.5 py-3">
       <div className="flex flex-col gap-1">
-        {!collapsed && (
-          <div
-            className={`px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-ink-muted uppercase ${
-              autoCollapsedForDrawer ? "hidden 2xl:block" : ""
-            }`}
-          >
-            {t("alurKualifikasi")}
-          </div>
-        )}
+        {!collapsed && <div className={groupHeadingClass}>{t("alurKualifikasi")}</div>}
         {workflowItems.map(renderLink)}
       </div>
 
       <div className="flex flex-col gap-1 border-t border-border pt-3">
-        {!collapsed && (
-          <div
-            className={`px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-ink-muted uppercase ${
-              autoCollapsedForDrawer ? "hidden 2xl:block" : ""
-            }`}
-          >
-            {t("auditDiagnostik")}
-          </div>
-        )}
-        {auditItems.map(renderLink)}
+        {!collapsed && <div className={groupHeadingClass}>{t("diagnostikAnalisis")}</div>}
+        {diagnosticItems.map(renderLink)}
+      </div>
+
+      <div className="flex flex-col gap-1 border-t border-border pt-3">
+        {!collapsed && <div className={groupHeadingClass}>{t("tautanGlobal")}</div>}
+        {globalItems.map(renderLink)}
       </div>
     </nav>
   );
@@ -500,13 +534,6 @@ export function RunSidebar({
                 className="inline-flex items-center rounded-md border border-border bg-canvas px-2.5 py-1 font-medium text-ink no-underline transition-colors hover:bg-sunken hover:text-accent"
               >
                 {t("equipmentRegistry")}
-              </Link>
-              <Link
-                href="/runs"
-                onClick={() => onMobileOpenChange(false)}
-                className="inline-flex items-center rounded-md border border-border bg-canvas px-2.5 py-1 font-medium text-ink no-underline transition-colors hover:bg-sunken hover:text-accent"
-              >
-                {t("runHistory")}
               </Link>
             </div>
             <SidebarNavList

@@ -9,7 +9,7 @@ import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
 import { EmptyState, PageHeader } from "@/components/ui/ui";
 import { pickClientMessages, ROOT_CLIENT_NAMESPACES } from "@/i18n/clientMessages";
 import { LOCALE } from "@/i18n/request";
-import { fetchDemoPresets, fetchDraftUploads, fetchEquipmentList } from "@/runs/fetchers";
+import { fetchDemoPresets, fetchEquipmentList } from "@/runs/fetchers";
 
 export const dynamic = "force-dynamic";
 
@@ -42,10 +42,6 @@ export default async function HomePage() {
   }
 
   const [res, demoPreset] = await Promise.all([fetchEquipmentList(), fetchDemoPresets()]);
-  const firstEquipment = res.kind === "ok" ? res.data[0]?.equipment : undefined;
-  const uploadProbe =
-    session.mayDecide && firstEquipment ? await fetchDraftUploads(firstEquipment) : null;
-  const canUploadDraft = uploadProbe !== null && uploadProbe.kind !== "not_enabled";
   const clientMessages = pickClientMessages(allMessages, [...ROOT_CLIENT_NAMESPACES, "equipment"]);
 
   return (
@@ -73,7 +69,6 @@ export default async function HomePage() {
           <EquipmentRegistryView
             items={res.data}
             mayDecide={session.mayDecide}
-            canUploadDraft={canUploadDraft}
             demoPreset={demoPreset}
           />
         </NextIntlClientProvider>

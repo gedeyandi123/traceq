@@ -67,16 +67,16 @@ export function AuditIntegrityBar({ chainHead }: { chainHead: AuditChainHeadView
   return (
     <section
       aria-labelledby="audit-integrity-heading"
-      className="space-y-3 rounded-lg border border-border bg-surface p-3.5 shadow-xs"
+      className="space-y-2 rounded-lg border border-border bg-surface px-3 py-1.5 shadow-xs"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           <h2 id="audit-integrity-heading" className="m-0 text-xs font-semibold text-ink">
             {t("integrity.heading")}
           </h2>
           {hasEntries ? (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted tabular-nums">
-              <span>{t("integrity.chainHeadLabel")}:</span>
+              <span>· {t("integrity.chainHeadLabel")}:</span>
               <span className="font-mono font-semibold text-ink">
                 #{chainHead.chain_seq} · v{chainHead.hash_scheme_version}
               </span>
@@ -100,7 +100,10 @@ export function AuditIntegrityBar({ chainHead }: { chainHead: AuditChainHeadView
               />
             </div>
           ) : (
-            <p className="m-0 text-xs text-ink-muted">{t("integrity.emptyChain")}</p>
+            <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+              <span aria-hidden="true">·</span>
+              <span>{t("integrity.emptyChain")}</span>
+            </span>
           )}
         </div>
 

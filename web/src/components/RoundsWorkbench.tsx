@@ -23,6 +23,7 @@ import type {
 } from "@/api/client";
 import type { Session } from "@/auth/session";
 import { formatWhen } from "@/components/formatWhen";
+import { localizeDocType, localizeFindingType } from "@/components/localizeReasons";
 import { Alert } from "@/components/ui/Alert";
 import { CopyHashButton } from "@/components/ui/CopyHashButton";
 import { DirtyGuardBanner } from "@/components/ui/DirtyGuardBanner";
@@ -121,7 +122,6 @@ export function RoundsWorkbench({
   const t = useTranslations("rounds");
   const ui = useTranslations("ui");
   const when = useTranslations("decisions");
-  const findingTypes = useTranslations("draft");
 
   const currentRound =
     data.rounds.find((r) => r.id === data.current_round_id) ?? data.rounds.at(-1);
@@ -264,11 +264,7 @@ export function RoundsWorkbench({
                     <td className={cell.id}>{doc.doc_id}</td>
                     <td className="tabular-nums whitespace-nowrap">{doc.rev}</td>
                     <td className="whitespace-nowrap text-xs text-ink-muted">
-                      {doc.doc_type
-                        ? t.has(`documents.docTypes.${doc.doc_type.toLowerCase()}`)
-                          ? t(`documents.docTypes.${doc.doc_type.toLowerCase()}`)
-                          : doc.doc_type
-                        : t("documents.typeUnknown")}
+                      {doc.doc_type ? localizeDocType(ui, doc.doc_type) : t("documents.typeUnknown")}
                     </td>
                     <td className="whitespace-nowrap text-xs text-ink-muted">
                       {t.has(`documents.sources.${doc.source}`)
@@ -542,12 +538,12 @@ export function RoundsWorkbench({
             )}
             {data.diff && data.diff.findings.some((f) => f.change !== "persisted") && (
               <div className="mt-3 rounded-lg border border-border bg-surface p-3.5 shadow-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="m-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
-                    {t("reviewRounds.diffFindingsListTitle")}
-                  </h3>
-                  <EvidenceLabelPill kind="devOnly">{t("reviewRounds.devOnly")}</EvidenceLabelPill>
-                </div>
+                <h3 className="m-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                  {t("reviewRounds.diffFindingsListTitle")}
+                </h3>
+                <EvidenceLabelPill kind="devOnly" variant="notice" className="mt-2">
+                  {t("reviewRounds.devOnly")}
+                </EvidenceLabelPill>
                 <ul className="mt-2.5 mb-0 list-none space-y-1.5 p-0 text-xs">
                   {data.diff.findings
                     .filter((f) => f.change !== "persisted")
@@ -560,9 +556,7 @@ export function RoundsWorkbench({
                           {[
                             f.finding_type === null
                               ? null
-                              : findingTypes.has(`types.${f.finding_type}`)
-                                ? findingTypes(`types.${f.finding_type}`)
-                                : f.finding_type,
+                              : localizeFindingType(ui, f.finding_type),
                             f.test_step,
                             f.requirement,
                           ]

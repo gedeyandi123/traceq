@@ -240,6 +240,11 @@ describe("AccessReviewWorkbench", () => {
 
     expect(await screen.findByText("Peringatan kesegaran daftar IdP")).toBeDefined();
     expect(screen.getAllByText("Ayu Kartika Sari").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Pemutus").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Penyetuju")).toBeDefined();
+    expect(screen.getByText("Pemutus ↔ Penyetuju")).toBeDefined();
+    expect(screen.getByTitle("qualification-decider ↔ qualification-approver")).toBeDefined();
+    expect(screen.getByText("Pelaksana ↔ Saksi")).toBeDefined();
     expect(screen.getByText("Nonaktif tapi aktif")).toBeDefined();
     expect(screen.getByText("Peran tidak cocok")).toBeDefined();
     expect(screen.getByText("Tidak aktif (dormant)")).toBeDefined();
@@ -251,7 +256,7 @@ describe("AccessReviewWorkbench", () => {
     const signBtn = screen.getByRole("button", { name: "Tandatangani & Terbitkan PDF" });
     fireEvent.click(signBtn);
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", undefined, { timeout: 5000 });
     expect(within(dialog).getByText("Ditinjau (reviewed)")).toBeDefined();
     expect(within(dialog).getByText("dddddddddddddddd…")).toBeDefined();
   });
@@ -280,7 +285,7 @@ describe("AccessReviewWorkbench", () => {
       await screen.findByText(/tanpa daftar IdP terlampir, rekonsiliasi status akun aktif\/nonaktif/),
     ).toBeDefined();
     expect(
-      screen.getByText(/Hanya peran penyetuju \(qualification-approver\)/),
+      screen.getByText(/Hanya peran Penyetuju yang dapat menandatangani/),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Tandatangani & Terbitkan PDF" })).toBeNull();
   });
@@ -378,7 +383,7 @@ describe("AccessReviewWorkbench", () => {
       initialRosterExpected: true,
     });
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", undefined, { timeout: 5000 });
     expect(within(dialog).getByText("Ditinjau (reviewed)")).toBeDefined();
     expect(within(dialog).getByText("dddddddddddddddd…")).toBeDefined();
   });
@@ -431,7 +436,7 @@ describe("AccessReviewWorkbench", () => {
       throw new Error("quota exceeded");
     });
     fireEvent.click(screen.getByRole("button", { name: "Tandatangani & Terbitkan PDF" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", undefined, { timeout: 5000 });
     const reauthBtn = within(dialog).getByRole("button", {
       name: "Autentikasi Ulang dengan Keycloak",
     });

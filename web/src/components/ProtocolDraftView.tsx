@@ -21,7 +21,12 @@ import {
   DecisionNoticeBanner,
   FindingDecisionPanel,
 } from "@/components/FindingDecisionPanel";
-import { localizeDropReason, localizeNotComparedReason } from "@/components/localizeReasons";
+import {
+  localizeDraftFindingDetail,
+  localizeDropReason,
+  localizeFindingType,
+  localizeNotComparedReason,
+} from "@/components/localizeReasons";
 import { formatStepLabel } from "@/components/RequiredObservedUnit";
 import { useRunShell } from "@/components/RunShellContext";
 import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
@@ -78,7 +83,13 @@ function CompactComparators({
         </li>
       ))}
       {withoutFacts.length > 0 && (
-        <li className="text-ink-muted">
+        <li
+          className={
+            withFacts.length > 0
+              ? "rounded bg-sunken/50 px-1.5 py-0.5 text-[11px] leading-snug text-ink-muted"
+              : "text-[11px] leading-snug text-ink-muted"
+          }
+        >
           {withoutFacts.map(({ doc, label }, idx) => (
             <span key={`${doc.doc}/${doc.rev}`} data-vendor-doc="">
               {idx > 0 ? " · " : ""}
@@ -256,14 +267,17 @@ export function ProtocolDraftView({
     onSelect: requestSelection,
   });
 
-  const filterOptions: readonly { id: DraftFilter; label: string; count: number }[] = [
-    { id: "all", label: t("filters.all"), count: draft.test_steps.length },
-    { id: "withFindings", label: t("filters.withFindings"), count: withFindings.length },
-    { id: "notCompared", label: t("filters.notCompared"), count: notCompared.length },
-    ...(notRead.length > 0
-      ? [{ id: "notRead" as const, label: t("filters.notRead"), count: notRead.length }]
-      : []),
-  ];
+  const filterOptions = useMemo<readonly { id: DraftFilter; label: string; count: number }[]>(
+    () => [
+      { id: "all", label: t("filters.all"), count: draft.test_steps.length },
+      { id: "withFindings", label: t("filters.withFindings"), count: withFindings.length },
+      { id: "notCompared", label: t("filters.notCompared"), count: notCompared.length },
+      ...(notRead.length > 0
+        ? [{ id: "notRead" as const, label: t("filters.notRead"), count: notRead.length }]
+        : []),
+    ],
+    [draft.test_steps.length, withFindings.length, notCompared.length, notRead.length, t],
+  );
 
   return (
     <div className="space-y-3">
@@ -377,7 +391,7 @@ export function ProtocolDraftView({
 
                       {ac === null ? (
                         <td colSpan={4} className="px-3 py-2.5 align-top text-warn">
-                          {t("notRead", { reason: st.not_read ? localizeDropReason(ui, ui, st.not_read) : "" })}
+                          {t("notRead", { reason: st.not_read ? localizeDropReason(ui, st.not_read) : "" })}
                         </td>
                       ) : (
                         <>
@@ -452,7 +466,7 @@ export function ProtocolDraftView({
                                 {stepFindings.map((f, i) => (
                                   <div key={`${f.finding.requirement}/${i}`} className="space-y-1">
                                     <div className="font-semibold text-fail">
-                                      {t(`types.${f.finding.type}`)}
+                                      {localizeFindingType(ui, f.finding.type)}
                                     </div>
                                     {f.finding.label && (
                                       <div>
@@ -515,7 +529,7 @@ export function ProtocolDraftView({
                     <td className="space-y-3 px-3 py-3 align-top">
                       <div className="space-y-1">
                         <div className="font-bold text-ink">
-                          {t(`types.${f.finding.type}`)}
+                          {localizeFindingType(ui, f.finding.type)}
                         </div>
                         {f.finding.label && (
                           <div>
@@ -524,7 +538,9 @@ export function ProtocolDraftView({
                             </EvidenceLabelPill>
                           </div>
                         )}
-                        <p className="m-0 text-ink">{f.finding.detail}</p>
+                        <p className="m-0 text-ink">
+                          {localizeDraftFindingDetail(ui, t, f.finding)}
+                        </p>
                       </div>
                       <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
                         {f.finding.citations.map((c) => (

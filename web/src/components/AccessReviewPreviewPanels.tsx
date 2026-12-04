@@ -9,6 +9,7 @@ import type {
   AccessReviewSodFinding,
 } from "@/api/client";
 import { formatWhen } from "@/components/formatWhen";
+import { localizeRoleSlug } from "@/components/localizeReasons";
 import { Alert } from "@/components/ui/Alert";
 import { CopyHashButton } from "@/components/ui/CopyHashButton";
 import { DataTable, EmptyState, SectionHeading } from "@/components/ui/ui";
@@ -65,6 +66,7 @@ function SodFindingsTable({
   emptyMessage: string;
 }) {
   const t = useTranslations("audit");
+  const ui = useTranslations("ui");
   if (findings.length === 0) {
     return <p className="m-0 text-xs text-ink-muted">{emptyMessage}</p>;
   }
@@ -86,10 +88,13 @@ function SodFindingsTable({
               <div className="font-mono text-[11px] text-ink-muted">{f.subject}</div>
             </td>
             <td className="whitespace-nowrap">
-              <span className="inline-flex items-center gap-1 rounded-full border border-fail-edge bg-fail-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-fail">
+              <span
+                title={`${f.role_a} ↔ ${f.role_b}`}
+                className="inline-flex items-center gap-1 rounded-full border border-fail-edge bg-fail-soft px-2 py-0.5 text-[11px] font-semibold text-fail"
+              >
                 <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>
-                  {f.role_a} ↔ {f.role_b}
+                  {localizeRoleSlug(ui, f.role_a)} ↔ {localizeRoleSlug(ui, f.role_b)}
                 </span>
               </span>
             </td>
@@ -258,9 +263,10 @@ export function AccessReviewPreviewPanels({
                         {entry.observed_roles.map((r) => (
                           <span
                             key={r}
-                            className="inline-flex rounded border border-border bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-ink"
+                            title={r}
+                            className="inline-flex rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-medium text-ink"
                           >
-                            {r}
+                            {localizeRoleSlug(ui, r)}
                           </span>
                         ))}
                       </div>
@@ -287,9 +293,10 @@ export function AccessReviewPreviewPanels({
                           {(entry.idp_roles ?? []).map((r) => (
                             <span
                               key={r}
-                              className="inline-flex rounded border border-border bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-ink"
+                              title={r}
+                              className="inline-flex rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-medium text-ink"
                             >
-                              {r}
+                              {localizeRoleSlug(ui, r)}
                             </span>
                           ))}
                         </div>

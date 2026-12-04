@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
@@ -64,6 +65,7 @@ export default async function EquipmentDocumentsPage({
           (item) => item.equipment.toLowerCase() === equipment.toLowerCase(),
         )
       : undefined;
+  const latestRun = equipmentSummary?.latest_run ?? null;
   const clientMessages = pickClientMessages(allMessages, [
     ...ROOT_CLIENT_NAMESPACES,
     "vault",
@@ -77,9 +79,20 @@ export default async function EquipmentDocumentsPage({
         lead={t("lead")}
         size="home"
         trailing={
-          <Link href="/" className={buttonClasses("secondary", "sm")}>
-            {t("backToRegistry")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/" className={buttonClasses("secondary", "sm", "no-underline")}>
+              {t("backToRegistry")}
+            </Link>
+            {latestRun && (
+              <Link
+                href={`/runs/${encodeURIComponent(latestRun.run_id)}`}
+                className={buttonClasses("primary", "sm", "no-underline")}
+              >
+                <span>{t("openLatestRun")}</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              </Link>
+            )}
+          </div>
         }
       />
 

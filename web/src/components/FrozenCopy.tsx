@@ -6,8 +6,10 @@ import { useTranslations } from "next-intl";
 import type { FrozenDecision, FrozenRow, ProtocolCopyV2, SubmissionView } from "@/api/client";
 import { DraftLabels, NotReviewedLabel } from "./DraftProtocolPanels";
 import { formatWhen } from "./formatWhen";
+import { localizeFindingType } from "./localizeReasons";
 import { formatValue } from "./MatrixTable";
 import { CopyHashButton } from "./ui/CopyHashButton";
+import { Disclosure } from "./ui/Disclosure";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
 import { CoverageStatusBadge } from "./ui/StatusBadge";
 import { DataTable } from "./ui/ui";
@@ -133,7 +135,7 @@ function Row({
  * and each row's source and Stage. Marked "dev only" and as awaiting the practitioner (#245). */
 function DraftSection({ t, copy }: { t: T; copy: ProtocolCopyV2 }) {
   const when = useTranslations("decisions");
-  const d = useTranslations("draft");
+  const ui = useTranslations("ui");
   const rowsWithDetail = copy.row_details.filter((x) => x.source !== null);
   const stageOf = (req: string) =>
     copy.rows.find((r) => r.requirement === req)?.step_attributes.at(-1)?.stage ?? null;
@@ -159,27 +161,38 @@ function DraftSection({ t, copy }: { t: T; copy: ProtocolCopyV2 }) {
       </p>
 
       {rowsWithDetail.length > 0 && (
-        <ul className="m-0 list-none space-y-0.5 p-0 text-[11px] text-ink-muted">
-          {rowsWithDetail.map((x) => (
-            <li key={x.requirement} data-testid={`copy-row-${x.requirement}`}>
-              <span className="font-mono font-semibold text-ink">{x.requirement}</span>{" "}
-              {t("draftFlow.copy.rowSource", {
-                source: t(`draftFlow.row.sources.${x.source ?? "draft"}`),
-                stage: stageOf(x.requirement)
-                  ? t("draftFlow.copy.stageIs", { stage: stageOf(x.requirement) ?? "" })
-                  : t("draftFlow.copy.noStage"),
-              })}
-            </li>
-          ))}
-        </ul>
+        <Disclosure
+          title={t("draftFlow.copy.rowSourcesTitle")}
+          count={rowsWithDetail.length}
+          defaultOpen={false}
+          tone="sunken"
+        >
+          <ul className="m-0 list-none space-y-0.5 p-0 text-[11px] text-ink-muted">
+            {rowsWithDetail.map((x) => (
+              <li key={x.requirement} data-testid={`copy-row-${x.requirement}`}>
+                <span className="font-mono font-semibold text-ink">{x.requirement}</span>{" "}
+                {t("draftFlow.copy.rowSource", {
+                  source: t(`draftFlow.row.sources.${x.source ?? "draft"}`),
+                  stage: stageOf(x.requirement)
+                    ? t("draftFlow.copy.stageIs", { stage: stageOf(x.requirement) ?? "" })
+                    : t("draftFlow.copy.noStage"),
+                })}
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
       )}
 
       {copy.draft_steps.length > 0 && (
-        <div className="space-y-1">
-          <h4 className="m-0 text-xs font-bold text-ink-muted">{t("draftFlow.copy.steps")}</h4>
+        <Disclosure
+          title={t("draftFlow.copy.steps")}
+          count={copy.draft_steps.length}
+          defaultOpen={false}
+          tone="sunken"
+        >
           <ul className="m-0 list-none space-y-1 p-0 text-xs">
             {copy.draft_steps.map((x) => (
-              <li key={x.step} className="rounded border border-border bg-sunken px-2.5 py-1.5">
+              <li key={x.step} className="rounded border border-border bg-surface px-2.5 py-1.5">
                 <div className="text-ink">
                   {x.requirement
                     ? t("draftFlow.copy.stepLine", { step: x.step, requirement: x.requirement })
@@ -197,20 +210,24 @@ function DraftSection({ t, copy }: { t: T; copy: ProtocolCopyV2 }) {
               </li>
             ))}
           </ul>
-        </div>
+        </Disclosure>
       )}
 
-      <div className="space-y-1">
-        <h4 className="m-0 text-xs font-bold text-ink-muted">{t("draftFlow.copy.findings")}</h4>
+      <Disclosure
+        title={t("draftFlow.copy.findings")}
+        count={copy.findings.length}
+        defaultOpen={false}
+        tone="sunken"
+      >
         <ul className="m-0 list-none space-y-2 p-0 text-xs">
           {copy.findings.map((f) => (
             <li
               key={f.proposal_id}
               data-testid={`copy-finding-${f.proposal_id}`}
-              className="space-y-1 rounded border border-border bg-sunken px-2.5 py-2"
+              className="space-y-1 rounded border border-border bg-surface px-2.5 py-2"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-fail">{d(`types.${f.type}`)}</span>
+                <span className="font-semibold text-fail">{localizeFindingType(ui, f.type)}</span>
                 {f.label && <NotReviewedLabel t={t} />}
                 <span className="font-mono text-[11px] text-ink-muted">
                   {f.row ?? t("draftFlow.copy.findingNoRow")}
@@ -236,7 +253,7 @@ function DraftSection({ t, copy }: { t: T; copy: ProtocolCopyV2 }) {
             </li>
           ))}
         </ul>
-      </div>
+      </Disclosure>
     </section>
   );
 }
@@ -265,28 +282,35 @@ export function FrozenCopy({
   );
 
   return (
-    <section aria-labelledby="protocol-copy" className="space-y-4">
-      <div className="rounded-lg border border-border bg-surface p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <Lock className="h-4 w-4 text-accent" aria-hidden="true" />
-          <h2 id="protocol-copy" className="m-0 text-sm font-bold text-ink">
-            {t("copy.title")}
-          </h2>
-          <span className="rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-ink-muted tabular-nums">
-            {copy.rows.length}
-          </span>
+    <section aria-labelledby="protocol-copy" className="space-y-1.5">
+      <div className="rounded-lg border border-border bg-surface px-3 py-1.5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Lock className="h-4 w-4 text-accent" aria-hidden="true" />
+            <h2 id="protocol-copy" className="m-0 text-sm font-bold text-ink">
+              {t("copy.title")}
+            </h2>
+            <span className="rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-ink-muted tabular-nums">
+              {copy.rows.length}
+            </span>
+          </div>
+          <p className="m-0 text-xs text-ink-muted">{t("copy.note")}</p>
         </div>
-        <p className="mt-1 mb-3 text-xs text-ink-muted">{t("copy.note")}</p>
-        <dl className="m-0 grid grid-cols-1 gap-2 rounded-md border border-border bg-sunken p-3 text-xs sm:grid-cols-[120px_1fr]">
+        <dl className="mt-1 mb-0 grid grid-cols-1 items-center gap-x-3 gap-y-1 rounded-md border border-border bg-sunken px-2.5 py-1 text-xs lg:grid-cols-[95px_1.5fr_75px_1fr]">
           <dt className="font-semibold text-ink-muted">{t("copy.hash")}</dt>
-          <dd className="m-0 flex min-w-0 flex-wrap items-center gap-2">
-            <code data-testid="copy-hash" className="font-mono text-xs break-all text-ink tabular-nums">
+          <dd className="m-0 flex min-w-0 items-center gap-2">
+            <code
+              data-testid="copy-hash"
+              title={submission.hash}
+              className="max-w-[260px] truncate font-mono text-[11px] text-ink tabular-nums sm:max-w-[360px]"
+            >
               {submission.hash}
             </code>
             <CopyHashButton
               value={submission.hash}
               copyLabel={ui("copyHash")}
               copiedLabel={ui("copied")}
+              className="h-6 px-2 text-[11px]"
             />
           </dd>
           <dt className="font-semibold text-ink-muted">{t("copy.preparer")}</dt>
@@ -298,8 +322,6 @@ export function FrozenCopy({
           </dd>
         </dl>
       </div>
-
-      {"schema_version" in copy && copy.schema_version === 2 && <DraftSection t={t} copy={copy} />}
 
       <DataTable density="dense">
         <thead>
@@ -316,6 +338,8 @@ export function FrozenCopy({
           ))}
         </tbody>
       </DataTable>
+
+      {"schema_version" in copy && copy.schema_version === 2 && <DraftSection t={t} copy={copy} />}
 
       {missed.length > 0 && (
         <section

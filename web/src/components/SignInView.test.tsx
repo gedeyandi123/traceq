@@ -1,5 +1,5 @@
 // The sign-in screen over the persona list (spec #105).
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 
 import messages from "../../messages/id.json";
@@ -24,13 +24,13 @@ test("lists each demo persona as a demo identity, with no password field", () =>
   expect(screen.getByText(/identitas demo/)).toBeDefined();
   expect(screen.getByRole("button", { name: "Masuk sebagai Ayu Kartika Sari" })).toBeDefined();
   expect(screen.getByRole("button", { name: "Masuk sebagai Citra Maharani Putri" })).toBeDefined();
-  expect(screen.getByText("Dapat memutuskan")).toBeDefined();
+  expect(screen.getByText("Pemutus")).toBeDefined();
   expect(screen.getByRole("button", { name: "Masuk sebagai Dewi Anggraini Lestari" })).toBeDefined();
-  expect(screen.getByText("Dapat menyetujui")).toBeDefined();
+  expect(screen.getByText("Penyetuju")).toBeDefined();
   expect(screen.getByRole("button", { name: "Masuk sebagai Eko Prasetyo Wijaya" })).toBeDefined();
-  expect(screen.getByText("Dapat menyaksikan")).toBeDefined();
+  expect(screen.getByText("Saksi")).toBeDefined();
   // Only the deciding role decides: another role reads, as no role does.
-  expect(screen.getAllByText("Hanya membaca")).toHaveLength(2);
+  expect(screen.getAllByText("Pembaca")).toHaveLength(2);
   expect(document.querySelector("input[type=password]")).toBeNull();
 });
 
@@ -95,16 +95,20 @@ test("renders all active role chips and non-conflated role descriptions for mult
 
   const items = screen.getAllByRole("listitem");
   const ayuCard = items[0]!;
-  expect(ayuCard.textContent).toContain("Dapat memutuskan");
-  expect(ayuCard.textContent).toContain("Dapat mengeksekusi");
+  expect(ayuCard.textContent).toContain("Pemutus");
+  expect(ayuCard.textContent).toContain("Pelaksana");
   expect(ayuCard.textContent).toContain(messages.signin.roleDesc.canDecide);
   expect(ayuCard.textContent).toContain(messages.signin.roleDesc.canExecute);
+  expect(ayuCard.closest("ul")?.parentElement?.className).not.toContain("max-w-4xl");
+  expect(within(ayuCard).getByText("Pemutus").className).toContain("h-5");
+  expect(within(ayuCard).getByText("Pelaksana").className).toContain("h-5");
 
   const raniCard = items[1]!;
-  expect(raniCard.textContent).toContain("Dapat memutuskan");
-  expect(raniCard.textContent).not.toContain("Dapat mengeksekusi");
+  expect(raniCard.textContent).toContain("Pemutus");
+  expect(raniCard.textContent).not.toContain("Pelaksana");
   expect(raniCard.textContent).toContain(messages.signin.roleDesc.canDecide);
   expect(raniCard.textContent).not.toContain("eksekusi");
+  expect(within(raniCard).getByText("Pemutus").className).toContain("h-5");
 });
 
 test("shows localized OIDC error alert when oidcError is passed", () => {

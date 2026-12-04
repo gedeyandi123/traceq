@@ -3,9 +3,9 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 
 import type { Completeness, DroppedClaim } from "@/api/client";
-import { localizeDropReason } from "./localizeReasons";
+import { localizeDropReason, localizeDroppedSubject } from "./localizeReasons";
 import { UnquotedDisclosure } from "./UnquotedDisclosure";
-import { cell, DataTable, EmptyState, SectionHeading } from "./ui/ui";
+import { DataTable, EmptyState, SectionHeading } from "./ui/ui";
 
 /** The reason the drafting step gives for an Acceptance Criterion it leaves empty. */
 const HUMAN_REASON = "to be set by a human";
@@ -30,11 +30,13 @@ function DroppedTable({
   const t = useTranslations("leftOut");
   const ui = useTranslations("ui");
   return (
-    <DataTable>
+    <DataTable density="dense" className="table-fixed">
       <thead>
         <tr>
-          <th>{t("subject")}</th>
-          <th>{t("reason")}</th>
+          <th scope="col" className="w-[150px] sm:w-[240px]">
+            {t("subject")}
+          </th>
+          <th scope="col">{t("reason")}</th>
         </tr>
       </thead>
       <tbody>
@@ -42,7 +44,7 @@ function DroppedTable({
           const isUrsId = runId && /^URS-/.test(d.id);
           return (
             <tr key={`${d.claim}/${d.id}/${i}`}>
-              <td className={`${cell.id} text-ink`}>
+              <td className="font-semibold break-words text-ink tabular-nums">
                 {isUrsId ? (
                   <Link
                     href={`/runs/${encodeURIComponent(runId)}?selected=${encodeURIComponent(d.id)}`}
@@ -51,10 +53,10 @@ function DroppedTable({
                     {d.id}
                   </Link>
                 ) : (
-                  d.id
+                  localizeDroppedSubject(ui, d.claim, d.id)
                 )}
               </td>
-              <td className="text-ink-muted">{localizeDropReason(t, ui, d.reason)}</td>
+              <td className="break-words text-ink-muted">{localizeDropReason(ui, d.reason)}</td>
             </tr>
           );
         })}

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Info } from "lucide-react";
+import { AlertCircle, ChevronDown, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -82,17 +82,29 @@ type T = ReturnType<typeof useTranslations<"protocol">>;
 
 const LIMITS = ["oneStep", "combined", "noPrint", "notSignature"] as const;
 
-/** The known limits of the Protocol assembled in TraceQ (ADR 0012), always shown. */
+/** The known limits of the Protocol assembled in TraceQ (ADR 0012), collapsed by default. */
 function Limits({ t }: { t: T }) {
+  const [open, setOpen] = useState(false);
   return (
     <aside
       aria-labelledby="protocol-limits"
-      className="space-y-2 rounded-lg border border-border bg-sunken px-4 py-3 text-xs text-ink-muted"
+      className="rounded-lg border border-border bg-surface px-4 py-2.5 text-xs"
     >
-      <h2 id="protocol-limits" className="m-0 text-xs font-bold tracking-wide text-ink uppercase">
-        {t("limitsTitle")}
+      <h2 id="protocol-limits" className="m-0 text-xs font-semibold">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-xs font-semibold text-ink-muted hover:text-ink"
+        >
+          <span>{t("limitsTitle")}</span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
       </h2>
-      <ul className="m-0 list-disc space-y-1 pl-4">
+      <ul hidden={!open} className="mt-2 mb-0 list-disc space-y-1 pl-5 text-ink-muted">
         {LIMITS.map((k) => (
           <li key={k}>{t(`limits.${k}`)}</li>
         ))}
@@ -255,11 +267,39 @@ export function AssembledProtocolView({
 
   const filteredReqs = useMemo(() => filteredRows.map((r) => r.requirement), [filteredRows]);
 
+  const rowSummary = useMemo(() => {
+    if (!rows) return { total: 0, blocking: 0, vendor: 0, testStep: 0 };
+    let vendor = 0;
+    let testStep = 0;
+    for (const r of rows) {
+      if (r.kind === "vendor_reference") vendor += 1;
+      else if (r.kind === "test_step") testStep += 1;
+    }
+    return { total: rows.length, blocking, vendor, testStep };
+  }, [rows, blocking]);
+
+  const rowFilterOptions = useMemo(
+    () => [
+      { id: "all" as const, label: t("filters.all"), count: rowSummary.total },
+      { id: "blocking" as const, label: t("filters.blocking"), count: rowSummary.blocking },
+      { id: "vendor" as const, label: t("filters.vendor"), count: rowSummary.vendor },
+      { id: "testStep" as const, label: t("filters.testStep"), count: rowSummary.testStep },
+    ],
+    [rowSummary, t],
+  );
+
+  const normalizedDraftTab =
+    activeTab === "missed" ||
+    activeTab === "history" ||
+    (activeTab === "draftSteps" && protocol?.draft_steps)
+      ? activeTab
+      : "rows";
+
   useTriageKeyboardNav({
     items: filteredReqs,
     selectedId: selectedReq,
     onSelect: requestSelection,
-    enabled: rows !== null,
+    enabled: rows !== null && normalizedDraftTab === "rows",
   });
 
   const navigateToRow = useCallback(
@@ -297,15 +337,8 @@ export function AssembledProtocolView({
     }
   }, []);
 
-  const normalizedDraftTab =
-    activeTab === "missed" ||
-    activeTab === "history" ||
-    (activeTab === "draftSteps" && protocol?.draft_steps)
-      ? activeTab
-      : "rows";
-
   return (
-    <div className="space-y-4">
+    <div className="space-y-1.5">
       {error && (
         <div
           ref={alertRef}
@@ -400,20 +433,7 @@ export function AssembledProtocolView({
                 <TabsContent value="rows" className="space-y-3">
                   <FilterBar
                     ariaLabel={t("rows")}
-                    options={[
-                      { id: "all", label: t("filters.all"), count: rows.length },
-                      { id: "blocking", label: t("filters.blocking"), count: blocking },
-                      {
-                        id: "vendor",
-                        label: t("filters.vendor"),
-                        count: rows.filter((r) => r.kind === "vendor_reference").length,
-                      },
-                      {
-                        id: "testStep",
-                        label: t("filters.testStep"),
-                        count: rows.filter((r) => r.kind === "test_step").length,
-                      },
-                    ]}
+                    options={rowFilterOptions}
                     activeId={rowFilter}
                     onSelect={requestRowFilter}
                   />
@@ -424,10 +444,10 @@ export function AssembledProtocolView({
                       </h2>
                       <span className="text-xs font-medium text-ink-muted tabular-nums">
                         {t("summary", {
-                          rows: rows.length,
-                          blocking,
-                          vendor: rows.filter((r) => r.kind === "vendor_reference").length,
-                          testStep: rows.filter((r) => r.kind === "test_step").length,
+                          rows: rowSummary.total,
+                          blocking: rowSummary.blocking,
+                          vendor: rowSummary.vendor,
+                          testStep: rowSummary.testStep,
                         })}
                       </span>
                     </div>
@@ -517,8 +537,8 @@ export function AssembledProtocolView({
 
           {rows === null && protocol.status !== "withdrawn" && (
             <>
-              <div className="flex items-center gap-2 rounded-md border border-border bg-canvas px-3.5 py-2 text-xs text-ink-muted">
-                <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="flex items-center gap-2 rounded-md border border-border bg-canvas px-3 py-1 text-[11px] text-ink-muted">
+                <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t("notDraftRows")}</span>
               </div>
 
@@ -528,7 +548,7 @@ export function AssembledProtocolView({
                   <TabsTrigger value="history">{t("tabs.history")}</TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="copy">
+                <TabsContent value="copy" className="pt-1.5">
                   {protocol.submission && (
                     <FrozenCopy
                       t={t}

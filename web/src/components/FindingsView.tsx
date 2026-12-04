@@ -2,12 +2,13 @@
 
 import {
   CheckCircle2,
+  CircleDashed,
   FileWarning,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { Cite, Findings, Proposal } from "@/api/client";
 import type { DecisionView } from "@/components/Decisions";
@@ -17,10 +18,16 @@ import {
   FindingDecisionPanel,
 } from "@/components/FindingDecisionPanel";
 import { formatWhen } from "@/components/formatWhen";
+import {
+  localizeCheckFindingDetail,
+  localizeDocType,
+  localizeFindingType,
+} from "@/components/localizeReasons";
 import { DirtyGuardBanner } from "@/components/ui/DirtyGuardBanner";
 import { FilterBar } from "@/components/ui/FilterBar";
 import { PdfCitationButton } from "@/components/ui/PdfCitationModal";
 import { DecisionStateBadge } from "@/components/ui/StatusBadge";
+import { SubtleTag } from "@/components/ui/StatusPill";
 import { useTriageKeyboardNav } from "@/lib/keyboard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { DataTable } from "@/components/ui/ui";
@@ -134,29 +141,35 @@ export function FindingsView({
     return filteredItems.find((i) => i.key === selectedKey) ?? filteredItems[0] ?? null;
   }, [filteredItems, selectedKey]);
 
-  const requestSelect = (key: string) => {
-    if (key === effectiveSelected?.key) return;
-    if (isFormDirty) {
-      setPendingAction({ type: "select", key });
-      return;
-    }
-    setSelectedKey(key);
-    setPendingAction(null);
-    if (
-      typeof window !== "undefined" &&
-      window.innerWidth < 1024 &&
-      typeof detailRef.current?.scrollIntoView === "function"
-    ) {
-      const reduced =
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      detailRef.current.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
-    }
-  };
+  const selectedKeyValue = effectiveSelected?.key ?? null;
+  const requestSelect = useCallback(
+    (key: string) => {
+      if (key === selectedKeyValue) return;
+      if (isFormDirty) {
+        setPendingAction({ type: "select", key });
+        return;
+      }
+      setSelectedKey(key);
+      setPendingAction(null);
+      if (
+        typeof window !== "undefined" &&
+        window.innerWidth < 1024 &&
+        typeof detailRef.current?.scrollIntoView === "function"
+      ) {
+        const reduced =
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        detailRef.current.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+      }
+    },
+    [selectedKeyValue, isFormDirty],
+  );
+
+  const filteredItemKeys = useMemo(() => filteredItems.map((i) => i.key), [filteredItems]);
 
   useTriageKeyboardNav({
-    items: filteredItems.map((i) => i.key),
-    selectedId: effectiveSelected?.key ?? null,
+    items: filteredItemKeys,
+    selectedId: selectedKeyValue,
     onSelect: requestSelect,
   });
 
@@ -181,22 +194,26 @@ export function FindingsView({
     setPendingAction(null);
   };
 
-  const docType = (type: string) => (t.has(`docTypes.${type}`) ? t(`docTypes.${type}`) : type);
+  const docType = (type: string) => localizeDocType(ui, type);
 
-  const filterOptions: readonly { id: TriageFilter; label: string; count: number }[] = [
-    { id: "all", label: t("filters.all"), count: allItems.length },
-    ...(decided
-      ? [
-          {
-            id: "undecided" as const,
-            label: t("filters.undecided"),
-            count: allItems.filter((i) => (i.proposal?.state ?? "undecided") !== "decided").length,
-          },
-        ]
-      : []),
-    { id: "rule", label: t("filters.rule"), count: findings.check_findings.length },
-    { id: "ai", label: t("filters.ai"), count: findings.ai_findings.length },
-  ];
+  const filterOptions = useMemo<readonly { id: TriageFilter; label: string; count: number }[]>(
+    () => [
+      { id: "all", label: t("filters.all"), count: allItems.length },
+      ...(decided
+        ? [
+            {
+              id: "undecided" as const,
+              label: t("filters.undecided"),
+              count: allItems.filter((i) => (i.proposal?.state ?? "undecided") !== "decided")
+                .length,
+            },
+          ]
+        : []),
+      { id: "rule", label: t("filters.rule"), count: findings.check_findings.length },
+      { id: "ai", label: t("filters.ai"), count: findings.ai_findings.length },
+    ],
+    [allItems, decided, findings.check_findings.length, findings.ai_findings.length, t],
+  );
 
   return (
     <div className="space-y-4">
@@ -246,7 +263,7 @@ export function FindingsView({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(300px,380px)_1fr]">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(300px,380px)_1fr] lg:items-start">
               {/* Left Master List: Grouped Check Findings vs AI Findings */}
               <div className="space-y-4">
                 {(activeFilter === "all" ||
@@ -291,10 +308,20 @@ export function FindingsView({
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <span className="text-xs font-semibold text-ink">
-                                    {t(`checkTypes.${item.finding.type}`)}
+                                    {localizeFindingType(ui, item.finding.type)}
                                   </span>
                                   {decided && item.proposal && (
-                                    <DecisionStateBadge state={item.proposal.state} />
+                                    item.proposal.state === "undecided" ? (
+                                      <span
+                                        title={ui("decisionStates.undecided")}
+                                        className="inline-flex shrink-0 items-center text-ink-muted"
+                                      >
+                                        <CircleDashed className="mt-0.5 h-3.5 w-3.5" aria-hidden="true" />
+                                        <span className="sr-only">{ui("decisionStates.undecided")}</span>
+                                      </span>
+                                    ) : (
+                                      <DecisionStateBadge state={item.proposal.state} />
+                                    )
                                   )}
                                 </div>
                                 <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
@@ -356,14 +383,24 @@ export function FindingsView({
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <span className="text-xs font-semibold text-ink">
-                                    {t(`aiTypes.${item.finding.type}`)}
+                                    {localizeFindingType(ui, item.finding.type)}
                                   </span>
                                   {decided && item.proposal ? (
-                                    <DecisionStateBadge state={item.proposal.state} />
+                                    item.proposal.state === "undecided" ? (
+                                      <span
+                                        title={ui("decisionStates.undecided")}
+                                        className="inline-flex shrink-0 items-center text-ink-muted"
+                                      >
+                                        <CircleDashed className="mt-0.5 h-3.5 w-3.5" aria-hidden="true" />
+                                        <span className="sr-only">{ui("decisionStates.undecided")}</span>
+                                      </span>
+                                    ) : (
+                                      <DecisionStateBadge state={item.proposal.state} />
+                                    )
                                   ) : (
-                                    <span className="shrink-0 rounded-full border border-border-strong bg-sunken px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+                                    <SubtleTag tone="neutral">
                                       {t(`actions.${item.finding.reviewer_action}`)}
-                                    </span>
+                                    </SubtleTag>
                                   )}
                                 </div>
                                 {citedDocs && (
@@ -412,7 +449,7 @@ export function FindingsView({
                           <span>{t("badges.rule")}</span>
                         </span>
                         <h3 className="m-0 text-sm font-bold text-ink">
-                          {t(`checkTypes.${effectiveSelected.finding.type}`)}
+                          {localizeFindingType(ui, effectiveSelected.finding.type)}
                         </h3>
                       </div>
                       <span className="rounded border border-border bg-sunken px-2 py-1 font-mono text-xs font-semibold text-ink tabular-nums">
@@ -421,7 +458,11 @@ export function FindingsView({
                     </div>
 
                     <p className="m-0 text-xs leading-relaxed text-ink">
-                      {effectiveSelected.finding.detail}
+                      {localizeCheckFindingDetail(
+                        ui,
+                        effectiveSelected.finding.type,
+                        effectiveSelected.finding.detail,
+                      )}
                     </p>
 
                     <div className="space-y-2 rounded-lg border border-border bg-sunken p-3">
@@ -463,13 +504,13 @@ export function FindingsView({
                           <span>{t("badges.ai")}</span>
                         </span>
                         <h3 className="m-0 text-sm font-bold text-ink">
-                          {t(`aiTypes.${effectiveSelected.finding.type}`)}
+                          {localizeFindingType(ui, effectiveSelected.finding.type)}
                         </h3>
                       </div>
                       {!decided && (
-                        <span className="rounded-full border border-border-strong bg-sunken px-2.5 py-0.5 text-xs font-medium text-ink-muted">
+                        <SubtleTag tone="neutral">
                           {t(`actions.${effectiveSelected.finding.reviewer_action}`)}
-                        </span>
+                        </SubtleTag>
                       )}
                     </div>
 

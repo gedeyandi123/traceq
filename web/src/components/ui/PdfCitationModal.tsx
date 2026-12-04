@@ -199,11 +199,13 @@ export function PdfCitationButton({
   cite,
   label,
   compact = false,
+  className,
 }: {
   runId: string;
   cite: Cite;
   label?: string;
   compact?: boolean;
+  className?: string;
 }) {
   const tCommon = useTranslations("common");
   const [open, setOpen] = useState(false);
@@ -215,9 +217,9 @@ export function PdfCitationButton({
         type="button"
         onClick={() => setOpen(true)}
         title={cite.quote}
-        className={`inline-flex cursor-pointer items-center gap-1.5 rounded border border-border bg-surface font-medium text-accent transition-colors hover:border-accent hover:bg-accent-soft ${
-          compact ? "px-2 py-0.5 text-xs" : "px-2.5 py-1 text-xs"
-        }`}
+        className={`inline-flex max-w-full shrink-0 cursor-pointer items-center rounded border border-border bg-surface font-medium whitespace-nowrap text-accent transition-colors hover:border-accent hover:bg-accent-soft ${
+          compact ? "gap-1 px-1.5 py-0.5 text-[11px]" : "gap-1.5 px-2.5 py-1 text-xs"
+        } ${className ?? ""}`.trim()}
       >
         <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span className="tabular-nums">{displayLabel}</span>

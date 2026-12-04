@@ -220,3 +220,43 @@ _Avoid_: AI review, auto-review
 
 **Mode Cloud / Mode Pabrik**:
 The two AI processing configurations. Mode Cloud uses an external LLM provider; Mode Pabrik ("factory mode") processes everything on the site's own infrastructure with no data leaving it.
+
+## Indonesian UI equivalents
+
+Use these Indonesian equivalents consistently across `web/messages/id.json` and practitioner-facing UI components (avoid mixing English technical terms or multi-word role phrases where a canonical Indonesian equivalent exists).
+
+### Core UI terms
+
+| Domain term | Indonesian UI equivalent | Avoid in UI copy |
+| --- | --- | --- |
+| Equipment | **Peralatan** | `Equipment`, `mesin` |
+| Run (analysis run) | **Analisis** | `Run`, `run` |
+| Decider / Preparer (`qualification-decider`) | **Pemutus** | `Dapat memutuskan`, `pengambil keputusan`, `penentu` |
+| Approver (`qualification-approver`) | **Penyetuju** | `Dapat menyetujui` |
+| Performer (`qualification-executor`) | **Pelaksana** | `Dapat mengeksekusi` |
+| Witness (`qualification-witness`) | **Saksi** | `Dapat menyaksikan` |
+| Read-only (no write role) | **Pembaca** | `Hanya membaca` (as a role badge) |
+| Reference Document Vault | **Dokumen Acuan** | `Vault` |
+| Corpus import (`corpus`) | **Impor Awal** | `Korpus`, `impor korpus` |
+
+### Unified document types (`ui.docTypes`)
+
+| Key | Indonesian UI label |
+| --- | --- |
+| `urs` | `URS` |
+| `risk_assessment` | `Penilaian Risiko` |
+| `datasheet` | `Datasheet Teknis` |
+| `functional_spec` | `Spesifikasi Fungsional` |
+| `material_certificate` | `Sertifikat Material` |
+| `calibration_certificate` | `Sertifikat Kalibrasi` |
+| `dq_report` | `Laporan DQ` |
+| `fat` | `Laporan FAT` |
+| `sat` | `Laporan SAT` |
+| `iq_protocol` | `Protokol IQ` |
+| `oq_protocol` | `Protokol OQ` |
+| `pq_protocol` | `Protokol PQ` |
+| `vmp` | `VMP` |
+| `sop` | `SOP` |
+| `vendor_assessment` | `Penilaian Vendor` |
+| `protocol_draft` | `Draf Protokol` |
+| `other` | `Dokumen Lainnya` |

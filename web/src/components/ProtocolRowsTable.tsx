@@ -150,15 +150,19 @@ export function ProtocolRowsTable({
                       {r.findings.some((f) => f.finding.label) && <NotReviewedLabel t={t} />}
                     </div>
                   )}
-                  {r.blockers.map((b) => (
-                    <div
-                      key={b}
-                      className="mt-1 inline-flex items-center gap-1 rounded border border-fail-edge bg-fail-soft px-1.5 py-0.5 text-[11px] font-medium text-fail"
-                    >
-                      <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span>{t(`blockers.${b}`)}</span>
+                  {r.blockers.length > 0 && (
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                      {r.blockers.map((b) => (
+                        <span
+                          key={b}
+                          className="inline-flex items-center gap-1 rounded border border-fail-edge bg-fail-soft px-1.5 py-0.5 text-[11px] font-medium text-fail"
+                        >
+                          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{t(`blockers.${b}`)}</span>
+                        </span>
+                      ))}
                     </div>
-                  ))}
+                  )}
                 </td>
 
                 <td className="px-3 py-2.5 align-top whitespace-nowrap">
