@@ -34,6 +34,7 @@ const NOT_IMPL_RE = new RegExp(
   "i",
 );
 const EMPTY_CATCH_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*(?:(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*\}/g;
+const SUB_FLOOR_TEXT_RE = new RegExp(`\\btext-\\[(?:[1-9]|1${"0"})px\\]`);
 
 export function findWebBoundaryViolations(
   source: string,
@@ -47,6 +48,12 @@ export function findWebBoundaryViolations(
     const sup = line.match(SUPPRESSION_RE);
     if (sup) hits.push(`${relPath}:${i + 1}: unapproved suppression '${sup[0]}'`);
     if (NOT_IMPL_RE.test(line)) hits.push(`${relPath}:${i + 1}: unimplemented error stub`);
+    const subFloor = line.match(SUB_FLOOR_TEXT_RE);
+    if (subFloor) {
+      hits.push(
+        `${relPath}:${i + 1}: sub-11px text class '${subFloor[0]}' (min 11px per docs/DESIGN.md)`,
+      );
+    }
   }
   if (!allowEmptyCatch) {
     for (const m of source.matchAll(EMPTY_CATCH_RE)) {
@@ -58,27 +65,36 @@ export function findWebBoundaryViolations(
 }
 
 describe("findWebBoundaryViolations", () => {
-  it("flags unapproved TS/ESLint suppressions, stubs, and empty catch blocks", () => {
+  it("flags unapproved TS/ESLint suppressions, stubs, empty catch blocks, and sub-11px text classes", () => {
     const kw = "cat" + "ch";
+    const tenPx = `text-[${"10"}px]`;
+    const ninePx = `text-[${"9"}px]`;
     const sample = [
       `// @${"ts"}-ignore`,
       `/* ${"eslint"}-disable no-console */`,
       `throw new Error("${"Not"} implemented yet");`,
       `try { doWork(); } ${kw} (err) { /* ignore */ }`,
       `try { doWork(); } ${kw} {}`,
+      `<span className="${tenPx}">micro</span>`,
+      `<span className="${ninePx}">tiny</span>`,
     ].join("\n");
     const hits = findWebBoundaryViolations(sample, "sample.ts");
     expect(hits).toEqual([
       `sample.ts:1: unapproved suppression '@${"ts"}-ignore'`,
       `sample.ts:2: unapproved suppression '${"eslint"}-disable'`,
       "sample.ts:3: unimplemented error stub",
+      `sample.ts:6: sub-11px text class '${tenPx}' (min 11px per docs/DESIGN.md)`,
+      `sample.ts:7: sub-11px text class '${ninePx}' (min 11px per docs/DESIGN.md)`,
       "sample.ts:4: empty catch block",
       "sample.ts:5: empty catch block",
     ]);
   });
 
-  it("passes valid error handling", () => {
-    const sample = "try { doWork(); } catch (err) { setError(String(err)); }";
+  it("passes valid error handling and >= 11px text classes", () => {
+    const sample = [
+      "try { doWork(); } catch (err) { setError(String(err)); }",
+      '<span className="text-[11px] text-xs">ok</span>',
+    ].join("\n");
     expect(findWebBoundaryViolations(sample, "ok.ts")).toEqual([]);
   });
 });

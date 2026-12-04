@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 
 import type { VaultView } from "@/api/client";
 import { Alert } from "@/components/ui/Alert";
+import { FileInput } from "@/components/ui/FileInput";
 import { FieldInput, FieldSelect } from "@/components/ui/FormControls";
 import { Button, SectionHeading } from "@/components/ui/ui";
 import { formatMegabytes } from "@/lib/formatNumber";
@@ -272,16 +273,14 @@ export function VaultUploadForm({ vault, onUploaded }: VaultUploadFormProps) {
             <label htmlFor="vault-file-input" className="text-xs font-semibold text-ink">
               {t("fileLabel")}
             </label>
-            <input
+            <FileInput
               id="vault-file-input"
               ref={fileInputRef}
-              type="file"
               multiple
               accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               aria-describedby="vault-file-help"
               onChange={handleFilesSelected}
               disabled={uploadBusy}
-              className="w-full min-w-0 rounded-md border border-input-border bg-surface px-2.5 py-1.5 text-sm text-ink file:mr-3 file:rounded file:border-0 file:bg-sunken file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-ink"
             />
             <span id="vault-file-help" className="text-[11px] text-ink-muted">
               {t("fileHelp")}
