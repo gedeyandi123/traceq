@@ -11,6 +11,7 @@ import { TooltipProvider } from "@/components/ui/Tooltip";
 
 function RunShellInner({
   run,
+  equipmentRuns = [],
   badges,
   protocolStatus,
   session,
@@ -19,6 +20,7 @@ function RunShellInner({
   children,
 }: {
   run: RunSummary;
+  equipmentRuns?: readonly RunSummary[];
   badges?: RunSidebarBadges;
   protocolStatus?: ProtocolView["status"] | null;
   session: Session | null;
@@ -45,6 +47,7 @@ function RunShellInner({
       <div className="flex min-w-0 flex-1 flex-col">
         <RunContextBar
           run={run}
+          equipmentRuns={equipmentRuns}
           badges={badges}
           protocolStatus={protocolStatus}
           executionStatus={badges?.executionStatus}
@@ -61,6 +64,7 @@ function RunShellInner({
 
 export function RunShell(props: {
   run: RunSummary;
+  equipmentRuns?: readonly RunSummary[];
   badges?: RunSidebarBadges;
   protocolStatus?: ProtocolView["status"] | null;
   session: Session | null;

@@ -333,6 +333,32 @@ describe("EquipmentVaultView", () => {
     expect(screen.queryByText(/Dokumen analisis berasal dari Impor Awal/i)).toBeNull();
   });
 
+  test("keeps ADR 0001 notice always visible and pairs provenance + demo preset side-by-side when both active", () => {
+    render(
+      <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+        <EquipmentVaultView
+          initial={makeVault({ documents: [] })}
+          mayDecide
+          runCount={1}
+          latestRunId="r7-tp201"
+          demoPreset={{
+            enabled: true,
+            equipment: "SAMPLE-01",
+            corpus_document_count: 10,
+            draft_revisions: [0],
+          }}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText(messages.vault.cloudTitle)).toBeDefined();
+    const provenanceTitle = screen.getByText(messages.vault.corpusProvenanceTitle);
+    const demoTitle = screen.getByText(/Paket contoh sintetis tersedia/);
+    const grid = provenanceTitle.closest(".grid");
+    expect(grid).not.toBeNull();
+    expect(grid?.contains(demoTitle)).toBe(true);
+  });
+
   test("formats fractional and whole MiB vault upload limits cleanly", () => {
     const { unmount } = render(
       <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">

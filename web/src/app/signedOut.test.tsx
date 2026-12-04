@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "../../messages/id.json";
@@ -25,6 +26,8 @@ vi.mock("next/navigation", () => ({
     throw new Error("NEXT_NOT_FOUND");
   },
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useSelectedLayoutSegment: () => null,
+  usePathname: () => "/runs/run-fallback-1",
 }));
 
 import UploadPage from "./(home)/equipment/[equipment]/upload/page";
@@ -148,9 +151,49 @@ describe("signed out, 401, 503, and 404 handling (P0-4, UX-04)", () => {
 
     const calledPaths = get.mock.calls.map((c) => String(c[0]));
     expect(calledPaths).toContain("/runs/{run_id}");
+    expect(calledPaths).toContain("/runs");
     expect(calledPaths).not.toContain("/runs/{run_id}/protocol");
     expect(calledPaths).not.toContain("/runs/{run_id}/rounds");
     expect(calledPaths).not.toContain("/runs/{run_id}/execution");
+  });
+
+  it("RunWorkspaceLayout degrades gracefully to static run label when non-fatal GET /runs returns 503", async () => {
+    session.mockResolvedValue(ACTIVE_SESSION);
+    get.mockImplementation(async (path: string) => {
+      if (path === "/runs/{run_id}") {
+        return {
+          response: { status: 200 },
+          data: {
+            run_id: "run-fallback-1",
+            created: "2026-12-01T00:00:00Z",
+            equipment: "TP-201",
+            model: "claude-haiku-5-5",
+            mode: "replay",
+            pipeline_version: "1",
+            review_package: null,
+          },
+          error: undefined,
+        };
+      }
+      if (path === "/runs") {
+        return { response: { status: 503 }, data: undefined, error: undefined };
+      }
+      return { response: { status: 404 }, data: undefined, error: undefined };
+    });
+
+    const ui = await RunWorkspaceLayout({
+      params: Promise.resolve({ runId: "run-fallback-1" }),
+      children: <p>run content</p>,
+    });
+    render(
+      <NextIntlClientProvider locale="id" messages={messages}>
+        {ui}
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText("run content")).toBeTruthy();
+    expect(screen.getByText("run-fallback-1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ganti analisis/ })).toBeNull();
   });
 
   it("the /runs list asks to sign in instead of saying the API is down (signed out & 401)", async () => {
