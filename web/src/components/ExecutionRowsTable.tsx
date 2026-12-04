@@ -70,37 +70,32 @@ export function ExecutionRowsTable({
   const [filter, setFilter] = useState<ExecutionFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const filterOptions = useMemo<readonly FilterPillOption<ExecutionFilter>[]>(
-    () => [
+  const filterOptions = useMemo<readonly FilterPillOption<ExecutionFilter>[]>(() => {
+    let unrecorded = 0;
+    let pass = 0;
+    let fail = 0;
+    let awaitingWitness = 0;
+    let vendorRef = 0;
+    for (const r of rows) {
+      if (r.kind === "vendor_reference") {
+        vendorRef += 1;
+      } else if (r.kind === "test_step" && r.attempts.length === 0) {
+        unrecorded += 1;
+      }
+      const verdict = r.attempts[r.attempts.length - 1]?.latest?.verdict;
+      if (verdict === "pass") pass += 1;
+      else if (verdict === "fail") fail += 1;
+      if (isAwaitingWitness(r)) awaitingWitness += 1;
+    }
+    return [
       { id: "all", label: t("filters.all"), count: rows.length },
-      {
-        id: "unrecorded",
-        label: t("filters.unrecorded"),
-        count: rows.filter((r) => matchesFilter(r, "unrecorded")).length,
-      },
-      {
-        id: "pass",
-        label: t("filters.pass"),
-        count: rows.filter((r) => matchesFilter(r, "pass")).length,
-      },
-      {
-        id: "fail",
-        label: t("filters.fail"),
-        count: rows.filter((r) => matchesFilter(r, "fail")).length,
-      },
-      {
-        id: "awaitingWitness",
-        label: t("filters.awaitingWitness"),
-        count: rows.filter((r) => matchesFilter(r, "awaitingWitness")).length,
-      },
-      {
-        id: "vendorRef",
-        label: t("filters.vendorRef"),
-        count: rows.filter((r) => matchesFilter(r, "vendorRef")).length,
-      },
-    ],
-    [rows, t],
-  );
+      { id: "unrecorded", label: t("filters.unrecorded"), count: unrecorded },
+      { id: "pass", label: t("filters.pass"), count: pass },
+      { id: "fail", label: t("filters.fail"), count: fail },
+      { id: "awaitingWitness", label: t("filters.awaitingWitness"), count: awaitingWitness },
+      { id: "vendorRef", label: t("filters.vendorRef"), count: vendorRef },
+    ];
+  }, [rows, t]);
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
   const filtered = useMemo(
@@ -124,14 +119,10 @@ export function ExecutionRowsTable({
   }, [onVisibleIdsChange, visibleIds]);
 
   return (
-    <section aria-labelledby="execution-rows" className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="execution-rows" className="m-0 text-sm font-bold text-ink tabular-nums">
-          {t("rows", { count: rows.length })}
-        </h2>
-        <span className="text-xs text-ink-muted">{t("rowsNote")}</span>
-      </div>
-      <p className="m-0 text-xs text-ink-muted">{t("utcNote")}</p>
+    <section aria-labelledby="execution-rows" className="space-y-1.5">
+      <h2 id="execution-rows" className="sr-only">
+        {t("rows", { count: rows.length })}
+      </h2>
 
       <FilterBar
         ariaLabel={t("tabs.rows")}
@@ -145,7 +136,7 @@ export function ExecutionRowsTable({
             placeholder={t("searchPlaceholder")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className={`h-7 w-48 py-0 text-xs ${FIELD_BASE_CLASS}`}
+            className={`h-7 w-full min-w-0 py-0 text-xs sm:w-56 ${FIELD_BASE_CLASS}`}
           />
         }
       />
@@ -305,6 +296,9 @@ export function ExecutionRowsTable({
           </tbody>
         </DataTable>
       )}
+      <p className="m-0 text-xs text-ink-muted">
+        {t("rowsNote")} · {t("utcNote")}
+      </p>
     </section>
   );
 }

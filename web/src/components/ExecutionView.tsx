@@ -306,7 +306,7 @@ export function ExecutionViewPanel({
     execution?.deviations.filter((d) => d.status === "submitted").length ?? 0;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-1.5">
       {!state.ok && state.error && (
         <div
           role="alert"
@@ -423,7 +423,7 @@ export function ExecutionViewPanel({
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="rows">
+            <TabsContent value="rows" className="pt-1">
               <ExecutionRowsTable
                 rows={execution.rows}
                 runId={runId}

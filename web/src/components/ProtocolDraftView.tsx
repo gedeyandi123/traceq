@@ -83,7 +83,13 @@ function CompactComparators({
         </li>
       ))}
       {withoutFacts.length > 0 && (
-        <li className="text-ink-muted">
+        <li
+          className={
+            withFacts.length > 0
+              ? "rounded bg-sunken/50 px-1.5 py-0.5 text-[11px] leading-snug text-ink-muted"
+              : "text-[11px] leading-snug text-ink-muted"
+          }
+        >
           {withoutFacts.map(({ doc, label }, idx) => (
             <span key={`${doc.doc}/${doc.rev}`} data-vendor-doc="">
               {idx > 0 ? " · " : ""}
@@ -261,14 +267,17 @@ export function ProtocolDraftView({
     onSelect: requestSelection,
   });
 
-  const filterOptions: readonly { id: DraftFilter; label: string; count: number }[] = [
-    { id: "all", label: t("filters.all"), count: draft.test_steps.length },
-    { id: "withFindings", label: t("filters.withFindings"), count: withFindings.length },
-    { id: "notCompared", label: t("filters.notCompared"), count: notCompared.length },
-    ...(notRead.length > 0
-      ? [{ id: "notRead" as const, label: t("filters.notRead"), count: notRead.length }]
-      : []),
-  ];
+  const filterOptions = useMemo<readonly { id: DraftFilter; label: string; count: number }[]>(
+    () => [
+      { id: "all", label: t("filters.all"), count: draft.test_steps.length },
+      { id: "withFindings", label: t("filters.withFindings"), count: withFindings.length },
+      { id: "notCompared", label: t("filters.notCompared"), count: notCompared.length },
+      ...(notRead.length > 0
+        ? [{ id: "notRead" as const, label: t("filters.notRead"), count: notRead.length }]
+        : []),
+    ],
+    [draft.test_steps.length, withFindings.length, notCompared.length, notRead.length, t],
+  );
 
   return (
     <div className="space-y-3">

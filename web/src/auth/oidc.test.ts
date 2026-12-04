@@ -61,6 +61,7 @@ describe("strictReturnTo & publicOrigin", () => {
     expect(strictReturnTo("/")).toBe("/");
     expect(strictReturnTo("//evil.com")).toBe("/");
     expect(strictReturnTo("/\\evil.com")).toBe("/");
+    expect(strictReturnTo("/\t/evil.com")).toBe("/");
     expect(strictReturnTo("https://evil.com")).toBe("/");
     expect(strictReturnTo("")).toBe("/");
     expect(strictReturnTo(undefined)).toBe("/");

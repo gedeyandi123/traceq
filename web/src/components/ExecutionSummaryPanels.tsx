@@ -358,36 +358,45 @@ export function ExecutionFrozenCopyPanel({
   return (
     <section
       aria-labelledby="execution-frozen-copy"
-      className="space-y-2.5 rounded-lg border border-pass-edge bg-pass-soft p-4 text-xs text-ink"
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-pass-edge bg-pass-soft px-3 py-1 text-xs text-ink"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Lock className="h-4 w-4 shrink-0 text-pass" aria-hidden="true" />
-          <h2 id="execution-frozen-copy" className="m-0 text-sm font-bold text-ink">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
+        <span className="inline-flex items-center gap-1.5 font-bold text-ink">
+          <Lock className="h-3.5 w-3.5 shrink-0 text-pass" aria-hidden="true" />
+          <h2 id="execution-frozen-copy" className="m-0 text-xs font-bold text-ink">
             {t("completion.frozenTitle")}
           </h2>
-        </div>
+        </span>
+        <span className="text-ink tabular-nums">
+          {t("completion.frozenBy", {
+            name: frozenCopy.completer.name,
+            when: formatWhen(when, frozenCopy.completed_at),
+          })}
+        </span>
         <span className="text-ink-muted tabular-nums">
+          ·{" "}
           {t("completion.frozenSummary", {
             rows: frozenCopy.rows.length,
             deviations: frozenCopy.deviations.length,
           })}
         </span>
       </div>
-      <p className="m-0 text-ink tabular-nums">
-        {t("completion.frozenBy", {
-          name: frozenCopy.completer.name,
-          when: formatWhen(when, frozenCopy.completed_at),
-        })}
-      </p>
-      <div className="space-y-1 rounded border border-border bg-surface px-3 py-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[11px] font-semibold text-ink-muted">
-            {t("completion.frozenHashLabel")}
-          </div>
-          <CopyHashButton value={copyHash} copyLabel={ui("copyHash")} copiedLabel={ui("copied")} />
-        </div>
-        <code className="block font-mono text-xs break-all text-ink tabular-nums">{copyHash}</code>
+      <div className="flex min-w-0 max-w-full items-center gap-2 rounded border border-border bg-surface px-2 py-0.5">
+        <span className="shrink-0 text-[11px] font-semibold text-ink-muted">
+          {t("completion.frozenHashLabel")}
+        </span>
+        <code
+          title={copyHash}
+          className="max-w-[160px] truncate font-mono text-[11px] text-ink tabular-nums sm:max-w-[220px]"
+        >
+          {copyHash}
+        </code>
+        <CopyHashButton
+          value={copyHash}
+          copyLabel={ui("copyHash")}
+          copiedLabel={ui("copied")}
+          className="h-6 px-2 text-[11px]"
+        />
       </div>
     </section>
   );

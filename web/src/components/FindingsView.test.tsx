@@ -157,6 +157,9 @@ test("an imported run shows each finding's decision state, inline decision forms
   fireEvent.click(ai.getByRole("button", { name: /Data tidak konsisten/ }));
   expect(detail.queryByText("Menunggu tinjauan")).toBeNull();
   expect(detail.getByText("Belum diputuskan")).toBeDefined();
+  // Left master list renders quiet CircleDashed icon rather than a bordered pill for undecided items
+  const aiButton = ai.getByRole("button", { name: /Data tidak konsisten/ });
+  expect(aiButton.querySelector("span.rounded-full")).toBeNull();
 
   // Accepting a first decision needs no reason; rejecting always does.
   const accept = detail.getByRole("button", { name: "Terima" }).closest("form")!;

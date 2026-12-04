@@ -10,14 +10,17 @@ import { DecisionCountsSummary, DecisionNoticeBanner } from "@/components/Findin
 import { MatrixDrawer } from "@/components/MatrixDrawer";
 import { formatValue, RequiredObservedUnit } from "@/components/RequiredObservedUnit";
 import { useRunShell } from "@/components/RunShellContext";
+import { FilterBar, type FilterPillOption } from "@/components/ui/FilterBar";
 import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
 import { SubtleTag } from "@/components/ui/StatusPill";
-import { DataTable } from "@/components/ui/ui";
+import { SurfaceCard } from "@/components/ui/SurfaceCard";
+import { DataTable, PageHeader } from "@/components/ui/ui";
 import { useTriageKeyboardNav } from "@/lib/keyboard";
 
 export { formatValue };
 import {
   CoverageStatusBadge,
+  CoverageStatusIcon,
   DecisionStateBadge,
   type CoverageBadgeKey,
 } from "@/components/ui/StatusBadge";
@@ -32,6 +35,7 @@ const RISK: readonly CoverageBadgeKey[] = [
 ];
 
 const STATES: readonly Proposal["state"][] = ["undecided", "changed", "decided"];
+type MatrixBarId = "all" | CoverageBadgeKey;
 
 export type MatrixFilter = {
   coverage?: CoverageBadgeKey;
@@ -270,143 +274,141 @@ export function MatrixTable({
   if (activeStatus) qs.set("status", activeStatus);
   const returnQuery = qs.toString() || undefined;
 
+  const filterOptions = useMemo<readonly FilterPillOption<MatrixBarId>[]>(
+    () => [
+      { id: "all", label: t("filterBlockers.all"), count: matrix.requirements.length },
+      ...RISK.map((k) => ({
+        id: k,
+        label: ui(`coverage.${k}`),
+        count: countsByClass.get(k) ?? 0,
+        icon: <CoverageStatusIcon coverage={k} />,
+      })),
+    ],
+    [matrix.requirements.length, countsByClass, t, ui],
+  );
+
+  const activeBarId: MatrixBarId | null = activeCoverage ?? (!isFiltered ? "all" : null);
+
   return (
-    <div className="space-y-2.5">
-      {(title || decisions.counts) && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {title && <h1 className="m-0 text-lg font-bold text-ink">{title}</h1>}
-          <DecisionCountsSummary
-            counts={decisions.counts}
-            kinds={["coverage", "test_step"]}
-            progressKinds={["coverage"]}
-          />
-        </div>
+    <div className="min-w-0 space-y-2.5">
+      {title ? (
+        <PageHeader
+          size="run"
+          title={title}
+          lead={t("intro")}
+          trailing={
+            decisions.counts ? (
+              <DecisionCountsSummary
+                counts={decisions.counts}
+                kinds={["coverage", "test_step"]}
+                progressKinds={["coverage"]}
+              />
+            ) : undefined
+          }
+        />
+      ) : (
+        decisions.counts && (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <DecisionCountsSummary
+              counts={decisions.counts}
+              kinds={["coverage", "test_step"]}
+              progressKinds={["coverage"]}
+            />
+          </div>
+        )
       )}
 
       <DecisionNoticeBanner view={decisions} />
 
-      {/* Consolidated single toolbar: Semua + 6 coverage class toggles on left; status filter, reset, count, not-read & legend on right */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            aria-pressed={!isFiltered}
-            onClick={() => applyFilters(undefined, undefined, "")}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors ${
-              !isFiltered
-                ? "border-accent bg-accent-soft text-accent"
-                : "border-border bg-canvas text-ink-muted hover:bg-sunken hover:text-ink"
-            }`}
-          >
-            <span>{t("filterBlockers.all")}</span>
-            <span className="tabular-nums">{matrix.requirements.length}</span>
-          </button>
-          <ul
-            aria-label={t("summaryTitle")}
-            className="m-0 flex list-none flex-wrap items-center gap-1 p-0"
-          >
-            {RISK.map((k) => {
-              const count = countsByClass.get(k) ?? 0;
-              const active = activeCoverage === k;
-              return (
-                <li key={k}>
-                  <button
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => applyFilters(active ? undefined : k, activeStatus)}
-                    className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-0.5 transition-colors ${
-                      active
-                        ? "border-accent bg-accent-soft"
-                        : count === 0
-                          ? "border-border bg-sunken text-ink-muted hover:bg-canvas"
-                          : "border-transparent hover:bg-sunken"
-                    }`}
-                  >
-                    <span
-                      className={`text-xs font-bold tabular-nums ${
-                        count === 0 && !active ? "text-ink-muted" : "text-ink"
-                      }`}
-                    >
-                      {count}
-                    </span>
-                    <CoverageStatusBadge coverage={k} size="xs" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <input
-            type="search"
-            aria-label={t("searchLabel")}
-            placeholder={t("searchPlaceholder")}
-            value={searchQuery}
-            onChange={(e) => applyFilters(activeCoverage, activeStatus, e.target.value)}
-            className={`h-7 w-44 py-0 text-xs ${FIELD_BASE_CLASS}`}
-          />
-          {decided && (
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-              <span>{t("filterStatusLabel")}</span>
-              <select
-                aria-label={t("filterStatus")}
-                value={activeStatus ?? ""}
-                onChange={(e) => {
-                  const val = e.target.value as Proposal["state"] | "";
-                  applyFilters(activeCoverage, val === "" ? undefined : val, searchQuery);
-                }}
-                className={`h-7 py-0 text-xs ${FIELD_BASE_CLASS}`}
-              >
-                <option value="">{t("filterAll")}</option>
-                {STATES.map((st) => (
-                  <option key={st} value={st}>
-                    {td(`states.${st}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {isFiltered && (
-            <>
-              <button
-                type="button"
-                onClick={() => applyFilters(undefined, undefined, "")}
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-ink-muted hover:bg-sunken hover:text-ink"
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>{t("filterReset")}</span>
-              </button>
-              <span className="text-xs text-ink-muted tabular-nums">
-                {t("filterCount", {
-                  shown: filteredRows.length,
-                  total: matrix.requirements.length,
-                })}
-              </span>
-            </>
-          )}
-          {matrix.not_read.length > 0 && (
-            <a
-              href="#matrix-not-read"
-              className="inline-flex items-center gap-1 rounded border border-warn-edge bg-warn-soft px-2 py-0.5 text-[11px] font-semibold text-warn no-underline hover:opacity-85 tabular-nums"
-            >
-              <FileWarning className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span>{t("notReadJump", { count: matrix.not_read.length })}</span>
-            </a>
-          )}
-          <button
-            type="button"
-            aria-expanded={legendOpen}
-            onClick={() => setLegendOpen((o) => !o)}
-            className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:bg-sunken hover:text-ink"
-          >
-            <span>{t("legendTitle")}</span>
-            <ChevronDown
-              className={`h-3 w-3 transition-transform ${legendOpen ? "rotate-180" : ""}`}
-              aria-hidden="true"
+      {/* Consolidated FilterBar toolbar: Semua + 6 coverage class toggles + search, status select & legend */}
+      <SurfaceCard padding="sm" className="space-y-2">
+        <FilterBar
+          ariaLabel={t("summaryTitle")}
+          options={filterOptions}
+          activeId={activeBarId}
+          onSelect={(id) => {
+            if (id === "all") {
+              applyFilters(undefined, undefined, "");
+            } else {
+              applyFilters(activeCoverage === id ? undefined : id, activeStatus);
+            }
+          }}
+        />
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+          <div className="flex min-w-0 max-w-full flex-1 flex-wrap items-center gap-2">
+            <input
+              type="search"
+              aria-label={t("searchLabel")}
+              placeholder={t("searchPlaceholder")}
+              value={searchQuery}
+              onChange={(e) => applyFilters(activeCoverage, activeStatus, e.target.value)}
+              className={`h-8 w-full min-w-0 py-0 text-xs sm:w-64 ${FIELD_BASE_CLASS}`}
             />
-          </button>
+            {decided && (
+              <label className="flex min-w-0 max-w-full items-center gap-1.5 text-xs font-medium text-ink-muted">
+                <span className="shrink-0">{t("filterStatusLabel")}</span>
+                <select
+                  aria-label={t("filterStatus")}
+                  value={activeStatus ?? ""}
+                  onChange={(e) => {
+                    const val = e.target.value as Proposal["state"] | "";
+                    applyFilters(activeCoverage, val === "" ? undefined : val, searchQuery);
+                  }}
+                  className={`h-8 min-w-0 max-w-full py-0 text-xs ${FIELD_BASE_CLASS}`}
+                >
+                  <option value="">{t("filterAll")}</option>
+                  {STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {td(`states.${st}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {isFiltered && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => applyFilters(undefined, undefined, "")}
+                  className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-ink-muted hover:bg-sunken hover:text-ink"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>{t("filterReset")}</span>
+                </button>
+                <span className="text-xs text-ink-muted tabular-nums">
+                  {t("filterCount", {
+                    shown: filteredRows.length,
+                    total: matrix.requirements.length,
+                  })}
+                </span>
+              </>
+            )}
+          </div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+            {matrix.not_read.length > 0 && (
+              <a
+                href="#matrix-not-read"
+                className="inline-flex items-center gap-1 rounded border border-warn-edge bg-warn-soft px-2 py-1 text-[11px] font-semibold text-warn no-underline hover:opacity-85 tabular-nums"
+              >
+                <FileWarning className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{t("notReadJump", { count: matrix.not_read.length })}</span>
+              </a>
+            )}
+            <button
+              type="button"
+              aria-expanded={legendOpen}
+              onClick={() => setLegendOpen((o) => !o)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-1 text-[11px] font-medium text-ink-muted hover:bg-sunken hover:text-ink"
+            >
+              <span>{t("legendTitle")}</span>
+              <ChevronDown
+                className={`h-3 w-3 transition-transform ${legendOpen ? "rotate-180" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
         </div>
-      </div>
+      </SurfaceCard>
 
       {legendOpen && (
         <dl className="m-0 grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface p-3 text-xs sm:grid-cols-2 lg:grid-cols-3">

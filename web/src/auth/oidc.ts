@@ -57,7 +57,7 @@ export function publicOrigin(fallbackOrigin = "http://127.0.0.1:3000"): string {
 export function strictReturnTo(raw: string | null | undefined): string {
   if (typeof raw !== "string") return "/";
   const trimmed = raw.trim();
-  return /^\/(?!\/|\\)/.test(trimmed) ? trimmed : "/";
+  return !/[\u0000-\u001f\u007f]/.test(trimmed) && /^\/(?!\/|\\)/.test(trimmed) ? trimmed : "/";
 }
 
 /** Like `strictReturnTo`, but returns `undefined` instead of `"/"` when missing or rejected. */

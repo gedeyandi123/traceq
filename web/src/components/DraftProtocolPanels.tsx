@@ -25,6 +25,7 @@ import {
 import { formatWhen } from "./formatWhen";
 import { formatValue } from "./MatrixTable";
 import { EditDraftForm } from "./TestStepForms";
+import { Disclosure } from "./ui/Disclosure";
 import { EvidenceLabelPill } from "./ui/EvidenceLabelPill";
 import { FIELD_BASE_CLASS } from "./ui/FormControls";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
@@ -109,10 +110,33 @@ export function DraftSourcePanel({ t, protocol }: { t: T; protocol: ProtocolView
   if (!source) return null;
   const latest = protocol.latest_draft_rev ?? source.rev;
   const behind = latest > source.rev;
+
+  if (protocol.status !== "draft" && !behind) {
+    return (
+      <Disclosure
+        title={t("draftFlow.source.title")}
+        meta={`${source.doc} rev ${source.rev}`}
+        defaultOpen={false}
+        tone="surface"
+        className="[&>summary]:py-1.5"
+      >
+        <div className="space-y-1 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="m-0 break-all text-ink tabular-nums" data-testid="draft-source-line">
+              {t("draftFlow.source.line", { doc: source.doc, rev: source.rev, hash: source.sha256 })}
+            </p>
+            <DraftLabels t={t} />
+          </div>
+          <p className="m-0 text-[11px] text-ink-muted">{t("draftFlow.source.pinned")}</p>
+        </div>
+      </Disclosure>
+    );
+  }
+
   return (
     <section
       aria-labelledby="protocol-draft-source"
-      className="space-y-2 rounded-lg border border-border bg-surface p-4 shadow-xs"
+      className="space-y-1.5 rounded-lg border border-border bg-surface px-3.5 py-2.5 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
@@ -124,13 +148,15 @@ export function DraftSourcePanel({ t, protocol }: { t: T; protocol: ProtocolView
         </h2>
         <DraftLabels t={t} />
       </div>
-      <p className="m-0 text-xs break-all text-ink tabular-nums" data-testid="draft-source-line">
-        {t("draftFlow.source.line", { doc: source.doc, rev: source.rev, hash: source.sha256 })}
-      </p>
-      <p className="m-0 text-xs text-ink-muted">{t("draftFlow.source.pinned")}</p>
-      <p className="m-0 text-xs text-ink-muted tabular-nums">
-        {t("draftFlow.source.latest", { latest })}
-      </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-xs">
+        <p className="m-0 break-all text-ink tabular-nums" data-testid="draft-source-line">
+          {t("draftFlow.source.line", { doc: source.doc, rev: source.rev, hash: source.sha256 })}
+        </p>
+        <p className="m-0 text-ink-muted tabular-nums">
+          {t("draftFlow.source.latest", { latest })}
+        </p>
+      </div>
+      <p className="m-0 text-[11px] text-ink-muted">{t("draftFlow.source.pinned")}</p>
       {behind && (
         <div
           data-testid="draft-behind"

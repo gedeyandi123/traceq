@@ -77,7 +77,7 @@ test("without a Protocol, a person with the deciding role can start one; a reade
   expect(screen.getByRole("button", { name: "Mulai protokol dari analisis ini" })).toBeDefined();
   unmount();
   renderPage(null, reader);
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Mulai/ })).toBeNull();
   expect(screen.getByText(/tidak memiliki peran Pemutus/)).toBeDefined();
 });
 
@@ -288,7 +288,7 @@ test("a withdrawn Protocol shows its reason and lets the deciding role start a n
   expect(screen.queryByRole("button", { name: "Tarik protokol" })).toBeNull();
   unmount();
   renderPage(withdrawn, reader);
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Mulai|Tarik/ })).toBeNull();
 });
 
 test("a submitted Protocol shows its frozen copy and hash, no live rows, and cannot be withdrawn", () => {
@@ -323,9 +323,14 @@ test("a reader sees the frozen copy too", () => {
   expect(screen.queryByRole("button", { name: /Tarik|Ajukan|Setujui|Kembalikan/ })).toBeNull();
 });
 
-test("the checklist lists every check with its count and links to the rows; submit is disabled while blocked", () => {
+test("the checklist lists every check with its count and links to the rows; submit is disabled while blocked", async () => {
+  const user = userEvent.setup();
   renderPage(protocolView(), decider);
   const list = within(screen.getByRole("region", { name: /Yang memblokir pengajuan/ }));
+  const toggle = list.getByRole("button", { name: "Rincian" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(list.getByText(/3 memblokir/)).toBeDefined();
+  await user.click(toggle);
   expect(list.getByTestId("check-coverage_undecided").textContent).toBe(
     "Cakupan belum diputuskan atas isi run ini: 1: URS-TP201-001",
   );
@@ -367,9 +372,13 @@ test("the submit dialog posts the draft hash of the page the Preparer reads", as
   expect((form.elements.namedItem("protocol_id") as HTMLInputElement).value).toBe("7");
 });
 
-test("the known limits are always shown without falsely claiming approval on unapproved protocols", () => {
+test("the known limits are collapsed by default and shown without falsely claiming approval on unapproved protocols", async () => {
+  const user = userEvent.setup();
   const { unmount } = renderPage(null);
   const limits = within(screen.getByRole("complementary", { name: "Batas yang diketahui" }));
+  const toggle = limits.getByRole("button", { name: "Batas yang diketahui" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  await user.click(toggle);
   expect(limits.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
     "Satu langkah uji per persyaratan.",
     "IQ dan OQ digabung dalam satu protokol.",
@@ -775,6 +784,14 @@ test("J/K shortcuts do nothing while a modal dialog is open (#349)", () => {
   fireEvent.keyDown(button, { key: "k" });
   expect(openDialogCount()).toBe(1);
   expect(document.activeElement).toBe(button);
+});
+
+test("J/K shortcuts are disabled on non-rows tabs in AssembledProtocolView", async () => {
+  const user = userEvent.setup();
+  renderPage(protocolView());
+  await user.click(screen.getByRole("tab", { name: "Riwayat & Salinan" }));
+  fireEvent.keyDown(window, { key: "j" });
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("WriteForm prefills exclusive_range and tolerance completely for exact round-trips (#426)", async () => {

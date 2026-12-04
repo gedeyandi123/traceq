@@ -644,3 +644,98 @@ test("hybrid approver preview renders inline AC, final observed value, expandabl
     within(stepsTable).getByText(/Tambahkan cek kekencangan sensor pada checklist pra-eksekusi/),
   ).toBeDefined();
 });
+
+test("places steps and deviations/witnessing above approver form, reconciles voluntary witness rows, deduplicates step-linked deviations, and keeps CopyHashButton single-line", async () => {
+  const ex = executionFixture();
+  ex.rows[0]!.test_step!.witness_required = false;
+  ex.deviations[0]!.investigations = [
+    {
+      id: 11,
+      at: "2026-11-25T08:15:00Z",
+      version: 1,
+      deviation_class: "minor",
+      investigation: "Investigasi langkah terkait.",
+      capa: "CAPA langkah terkait.",
+      reason_for_change: null,
+      subject: "demo-0001",
+      issuer: "http://127.0.0.1:9000",
+      name: "Ayu",
+    },
+  ];
+  ex.deviations.push({
+    id: 5,
+    deviation_number: 2,
+    status: "closed",
+    cause: "manual",
+    attempt_id: null,
+    deviation_class: "minor",
+    requirement: null,
+    description: "Deviasi manual umum tanpa baris langkah",
+    subject: "demo-0001",
+    issuer: "http://127.0.0.1:9000",
+    name: "Ayu",
+    at: "2026-11-25T08:20:00Z",
+    events: [],
+    investigations: [
+      {
+        id: 12,
+        at: "2026-11-25T08:25:00Z",
+        version: 1,
+        deviation_class: "minor",
+        investigation: "Investigasi deviasi manual.",
+        capa: "CAPA deviasi manual.",
+        reason_for_change: null,
+        subject: "demo-0001",
+        issuer: "http://127.0.0.1:9000",
+        name: "Ayu",
+      },
+    ],
+  });
+
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <QualificationReportWorkbench
+        runId="r7 TP/201"
+        report={reportFixture()}
+        execution={ex}
+        session={approverSession}
+        approveAction={vi.fn(async () => ({ ok: true }))}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  // 1. Summary, Steps, and Deviations/Witnessing appear BEFORE Approver issue form
+  const stepsHeading = screen.getByRole("heading", { name: "Langkah Uji & Silsilah Uji Ulang" });
+  const deviationsHeading = screen.getByRole("heading", { name: "Ringkasan Deviasi" });
+  const issueHeading = screen.getByRole("heading", { name: "Terbitkan Laporan Kualifikasi (PDF)" });
+  expect(
+    stepsHeading.compareDocumentPosition(issueHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    deviationsHeading.compareDocumentPosition(issueHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+
+  // 2. Voluntary witness confirmation on witness_required=false row is surfaced in Ringkasan Saksi
+  const witnessSection = screen
+    .getByRole("heading", { name: "Ringkasan Saksi" })
+    .closest("section")!;
+  expect(within(witnessSection).getByText("Konfirmasi opsional")).toBeDefined();
+  expect(within(witnessSection).getByText(/Citra/)).toBeDefined();
+
+  // 3. Step-linked deviation does not duplicate Investigation/CAPA in Ringkasan Deviasi; jump button opens step detail
+  const deviationsSection = deviationsHeading.closest("section")!;
+  expect(within(deviationsSection).queryByText("Investigasi langkah terkait.")).toBeNull();
+  expect(within(deviationsSection).getByText("Investigasi deviasi manual.")).toBeDefined();
+
+  const user = userEvent.setup();
+  await user.click(within(deviationsSection).getByRole("button", { name: "Lihat detail" }));
+  const stepsTable = screen.getByRole("table", { name: "Langkah Uji & Silsilah Uji Ulang" });
+  expect(within(stepsTable).getByText("Investigasi langkah terkait.")).toBeDefined();
+
+  // 4. Export history HASH VERIFIKASI CopyHashButton stays single-line
+  const exportsTable = screen.getByRole("row", { name: /Rev 1/ }).closest("table")!;
+  const copyButtons = within(exportsTable).getAllByRole("button", { name: "Salin hash" });
+  for (const btn of copyButtons) {
+    expect(btn.className).toContain("whitespace-nowrap");
+  }
+});

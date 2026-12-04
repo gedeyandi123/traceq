@@ -77,7 +77,7 @@ export default async function ExecutionPage({
 
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.execution}>
-      <div className="space-y-4">
+      <div className="space-y-1.5">
         {heading}
         <ExecutionViewPanel
           execution={executionRes.kind === "ok" ? executionRes.data : null}

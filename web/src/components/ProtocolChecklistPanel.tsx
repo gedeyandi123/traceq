@@ -47,7 +47,8 @@ export function ProtocolChecklistPanel({
   onNavigateToRow?: (requirement: string) => void;
   onNavigateToMissed?: () => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
+  const totalBlockers = items.reduce((sum, i) => sum + i.count, 0);
   const blocked = items.some((i) => i.count > 0);
   const { open: submitOpen, setOpen: setSubmitOpen } = useSigningDialog(
     error,
@@ -67,9 +68,16 @@ export function ProtocolChecklistPanel({
             <CheckCircle2 className="h-4 w-4 shrink-0 text-pass" aria-hidden="true" />
           )}
           <div>
-            <h2 id="protocol-checklist" className="m-0 text-sm font-bold text-ink">
-              {t("checklist.title")}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="protocol-checklist" className="m-0 text-sm font-bold text-ink">
+                {t("checklist.title")}
+              </h2>
+              {collapsed && blocked && totalBlockers > 0 && (
+                <span className="rounded-full border border-warn-edge bg-warn-soft px-2 py-0.5 text-[11px] font-semibold text-warn tabular-nums">
+                  {t("checklist.blockerSummary", { count: totalBlockers })}
+                </span>
+              )}
+            </div>
             <p className="m-0 text-xs text-ink-muted">
               {blocked ? t("checklist.note") : t("checklist.ready")}
             </p>
