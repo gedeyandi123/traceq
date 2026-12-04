@@ -1096,7 +1096,7 @@ def test_from_draft_writes_finding_reason_when_row_unchanged() -> None:
     assert len(client.finding_reasons) == 1
 
 
-def test_upload_draft_pdf_polls_until_succeeded_and_stale_pin_stops_at_submitted(
+def test_upload_draft_pdf_polls_until_succeeded_and_stale_pin_stops_at_draft(
     tmp_path: Path,
 ) -> None:
     ds = _load_demo_seed()
@@ -1125,6 +1125,16 @@ def test_upload_draft_pdf_polls_until_succeeded_and_stale_pin_stops_at_submitted
             self, url: str, headers: Any = None, json: Any = None, content: bytes | None = None
         ) -> _FakeResp:
             if url == "http://api/equipment/TP-201/drafts":
+                if self.status in ("submitted", "approved"):
+                    return _FakeResp(
+                        409,
+                        {
+                            "detail": (
+                                "Equipment TP-201 has a submitted or approved Protocol; "
+                                "return it to Draft before uploading a new Protocol Draft"
+                            )
+                        },
+                    )
                 self.calls.append(("POST", url, len(content or b"")))
                 assert headers is not None and headers.get("Content-Type") == "application/pdf"
                 job_id = 10 if content == b"%PDF-1.4 rev0" else 11
@@ -1148,11 +1158,14 @@ def test_upload_draft_pdf_polls_until_succeeded_and_stale_pin_stops_at_submitted
         "rev0_run_id": "run-rev0",
         "rev1_run_id": "run-rev1",
         "protocol_id": 42,
-        "protocol_status": "submitted",
+        "protocol_status": "draft",
         "pinned_rev": 0,
         "latest_rev": 1,
     }
-    assert not any(m == "POST" and u.endswith("/approve") for m, u, _ in client.calls)
+    assert not any(
+        m == "POST" and (u.endswith("/submit") or u.endswith("/approve"))
+        for m, u, _ in client.calls
+    )
 
 
 def test_upload_draft_pdf_raises_on_failed_job_and_handles_409_duplicate(
