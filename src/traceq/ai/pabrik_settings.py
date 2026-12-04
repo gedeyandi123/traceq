@@ -27,3 +27,9 @@ THINKING_PARAMS: Mapping[ThinkingParam, Mapping[str, Any] | None] = {
     "none": None,
 }
 """What each ``--thinking-param`` sends as ``chat_template_kwargs`` to ask thinking off."""
+
+MaxTokensParam = Literal["max_tokens", "max_completion_tokens"]
+MAX_TOKENS_PARAMS: tuple[MaxTokensParam, ...] = ("max_tokens", "max_completion_tokens")
+
+ReasoningEffort = Literal["none", "low", "medium", "high"]
+REASONING_EFFORTS: tuple[ReasoningEffort, ...] = ("none", "low", "medium", "high")

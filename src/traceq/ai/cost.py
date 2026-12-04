@@ -28,6 +28,7 @@ class BudgetExceeded(RuntimeError):
 class Price:
     input_per_mtok: float
     output_per_mtok: float
+    batch_discount: float | None = None
 
 
 @dataclass(frozen=True)
@@ -43,27 +44,41 @@ class PriceTable:
         models: dict[str, dict[str, float]] = data["models"]
         return cls(
             batch_discount=float(data["batch_discount"]),
-            models={m: Price(p["input_per_mtok"], p["output_per_mtok"]) for m, p in models.items()},
+            models={
+                m: Price(
+                    p["input_per_mtok"],
+                    p["output_per_mtok"],
+                    batch_discount=float(p["batch_discount"]) if "batch_discount" in p else None,
+                )
+                for m, p in models.items()
+            },
         )
 
-    def cost_usd(self, model: str, input_tokens: int, output_tokens: int) -> float:
-        """Batch API cost of the tokens."""
+    def cost_usd(
+        self, model: str, input_tokens: int, output_tokens: int, *, batch: bool = True
+    ) -> float:
+        """Cost of the tokens in USD (applying the model or table batch discount when ``batch``)."""
         if model not in self.models:
             raise KeyError(f"no price for model {model!r} in the price table")
         p = self.models[model]
         list_price = (input_tokens * p.input_per_mtok + output_tokens * p.output_per_mtok) / 1e6
-        return list_price * self.batch_discount
+        if not batch:
+            return list_price
+        discount = self.batch_discount if p.batch_discount is None else p.batch_discount
+        return list_price * discount
 
-    def response_cost_usd(self, responses: Sequence[Response]) -> float:
-        return sum(self.cost_usd(r.model, r.input_tokens, r.output_tokens) for r in responses)
+    def response_cost_usd(self, responses: Sequence[Response], *, batch: bool = True) -> float:
+        return sum(
+            self.cost_usd(r.model, r.input_tokens, r.output_tokens, batch=batch) for r in responses
+        )
 
-    def estimate_usd(self, model: str, requests: Sequence[Request]) -> float:
+    def estimate_usd(self, model: str, requests: Sequence[Request], *, batch: bool = True) -> float:
         inp = sum(
             math.ceil(len(r.prompt.system + r.user + str(r.prompt.schema)) / CHARS_PER_TOKEN)
             for r in requests
         )
         out = sum(r.prompt.max_tokens for r in requests)
-        return self.cost_usd(model, inp, out)
+        return self.cost_usd(model, inp, out, batch=batch)
 
 
 class Budget:
@@ -79,12 +94,14 @@ class Budget:
         max_usd: float,
         prices: PriceTable,
         *,
+        batch: bool = True,
         max_calls: int | None = None,
         deadline_seconds: float | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.max_usd = max_usd
         self.prices = prices
+        self.batch = batch
         self.spent_usd = 0.0
         self.max_calls = max_calls
         self.deadline_seconds = deadline_seconds
@@ -108,7 +125,7 @@ class Budget:
                     f" after {self.calls} live calls; run the same command again to resume"
                 )
         try:
-            estimate = self.prices.estimate_usd(model, requests)
+            estimate = self.prices.estimate_usd(model, requests, batch=self.batch)
         except KeyError as e:
             raise BudgetExceeded(f"cannot estimate the cost: {e.args[0]}") from None
         if self.spent_usd + estimate > self.max_usd:
@@ -119,5 +136,5 @@ class Budget:
         return estimate
 
     def charge(self, responses: Sequence[Response]) -> None:
-        self.spent_usd += self.prices.response_cost_usd(responses)
+        self.spent_usd += self.prices.response_cost_usd(responses, batch=self.batch)
         self.calls += len(responses)

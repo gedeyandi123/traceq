@@ -52,6 +52,8 @@ from traceq.ai.pabrik_settings import (
     PABRIK_MIN_INTERVAL_S,
     PABRIK_MODEL,
     THINKING_PARAMS,
+    MaxTokensParam,
+    ReasoningEffort,
     StructuredOutput,
     ThinkingParam,
 )
@@ -102,6 +104,8 @@ class PabrikLLM:
         base_url: str = PABRIK_BASE_URL,
         structured_output: StructuredOutput = "json_schema",
         thinking_param: ThinkingParam = "both",
+        max_tokens_param: MaxTokensParam = "max_tokens",
+        reasoning_effort: ReasoningEffort | None = None,
         deadline_seconds: float | None = None,
         transport: httpx.BaseTransport | None = None,
         timeout_s: float = 300.0,
@@ -125,6 +129,8 @@ class PabrikLLM:
         self.base_url = base_url
         self.structured_output: StructuredOutput = structured_output
         self.thinking_param: ThinkingParam = thinking_param
+        self.max_tokens_param: MaxTokensParam = max_tokens_param
+        self.reasoning_effort: ReasoningEffort | None = reasoning_effort
         kwargs = THINKING_PARAMS[thinking_param]
         self._template_kwargs = dict(kwargs) if kwargs is not None else None
         self.deadline_seconds = deadline_seconds
@@ -190,16 +196,21 @@ class PabrikLLM:
 
     def describe(self) -> dict[str, Any]:
         """How the run asked and what came back, for the run metadata. Never the key."""
+        parameters: dict[str, Any] = {
+            "temperature": 0,
+            "thinking_param": self.thinking_param,
+            "chat_template_kwargs": self._template_kwargs,
+        }
+        if self.max_tokens_param != "max_tokens":
+            parameters["max_tokens_param"] = self.max_tokens_param
+        if self.reasoning_effort is not None:
+            parameters["reasoning_effort"] = self.reasoning_effort
         return {
             "adapter": "pabrik",
             "base_url": self.base_url,
             "model": self._model,
             "structured_output": self.structured_output,
-            "parameters": {
-                "temperature": 0,
-                "thinking_param": self.thinking_param,
-                "chat_template_kwargs": self._template_kwargs,
-            },
+            "parameters": parameters,
             "deadline_seconds": self.deadline_seconds,
             "min_interval_s": self.min_interval_s,
             "served_models": dict(self._served),
@@ -218,9 +229,11 @@ class PabrikLLM:
                 {"role": "system", "content": r.prompt.system},
                 {"role": "user", "content": r.user},
             ],
-            "max_tokens": r.prompt.max_tokens,
+            self.max_tokens_param: r.prompt.max_tokens,
             "temperature": 0,
         }
+        if self.reasoning_effort is not None:
+            body["reasoning_effort"] = self.reasoning_effort
         if self._template_kwargs is not None:
             body["chat_template_kwargs"] = self._template_kwargs
         if self.structured_output == "json_schema":
