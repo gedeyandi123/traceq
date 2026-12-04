@@ -110,7 +110,7 @@ export function SectionHeading({
  * header share it. */
 export function ModeBadge({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-accent">
+    <span className="inline-flex items-center rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-accent">
       {children}
     </span>
   );

@@ -40,12 +40,10 @@ function errorKeyFromStatus(status: number): FormErrorKey {
 export function EquipmentRegistryView({
   items,
   mayDecide = false,
-  canUploadDraft = true,
   demoPreset = null,
 }: {
   items: EquipmentSummary[];
   mayDecide?: boolean;
-  canUploadDraft?: boolean;
   demoPreset?: DemoPresetsView | null;
 }) {
   const t = useTranslations("equipment");
@@ -257,7 +255,7 @@ export function EquipmentRegistryView({
 
                 return (
                   <tr key={eq.equipment} className="transition-colors hover:bg-sunken/40">
-                    <th scope="row" className="px-4 py-3 font-semibold text-ink">
+                    <th scope="row" className="font-semibold text-ink">
                       <div className="flex flex-col gap-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {lr ? (
@@ -288,7 +286,15 @@ export function EquipmentRegistryView({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 text-[11px] font-normal text-ink-muted tabular-nums">
-                          <span>{t("vaultCount", { count: eq.vault_document_count })}</span>
+                          <span
+                            title={
+                              eq.vault_document_count === 0 && eq.run_count > 0
+                                ? t("vaultEmptyImportedTitle")
+                                : undefined
+                            }
+                          >
+                            {t("vaultCount", { count: eq.vault_document_count })}
+                          </span>
                           <span aria-hidden="true">·</span>
                           <span>{t("runCount", { count: eq.run_count })}</span>
                           {eq.has_urs && (
@@ -308,14 +314,6 @@ export function EquipmentRegistryView({
                               {eq.run_count === 0 ? t("manageDocsAndAnalyze") : t("documentsLink")}
                             </span>
                           </Link>
-                          {mayDecide && canUploadDraft && (
-                            <Link
-                              href={`/equipment/${encodeURIComponent(eq.equipment)}/upload`}
-                              className="text-[11px] font-semibold text-accent no-underline hover:underline"
-                            >
-                              {t("uploadLink")}
-                            </Link>
-                          )}
                           {mayDecide && (
                             <button
                               type="button"
@@ -331,7 +329,7 @@ export function EquipmentRegistryView({
                       </div>
                     </th>
 
-                    <td className="px-4 py-3 text-xs">
+                    <td className="text-xs">
                       {round ? (
                         <Link
                           href={`/runs/${encodeURIComponent(round.run_id)}/rounds`}
@@ -344,7 +342,7 @@ export function EquipmentRegistryView({
                       )}
                     </td>
 
-                    <td className="px-4 py-3 text-xs">
+                    <td className="text-xs">
                       {proto ? (
                         <Link
                           href={`/runs/${encodeURIComponent(proto.run_id)}/protocol`}
@@ -357,7 +355,7 @@ export function EquipmentRegistryView({
                       )}
                     </td>
 
-                    <td className="px-4 py-3 text-xs">
+                    <td className="text-xs">
                       {exec ? (
                         <Link
                           href={`/runs/${encodeURIComponent(exec.run_id)}/execution`}
@@ -376,7 +374,7 @@ export function EquipmentRegistryView({
                       )}
                     </td>
 
-                    <td className="px-4 py-3 text-xs">
+                    <td className="text-xs">
                       {rep ? (
                         <Link
                           href={`/runs/${encodeURIComponent(rep.run_id)}/report`}
@@ -392,7 +390,7 @@ export function EquipmentRegistryView({
                       )}
                     </td>
 
-                    <td className="px-4 py-3 text-xs whitespace-nowrap text-ink-muted tabular-nums">
+                    <td className="text-xs whitespace-nowrap text-ink-muted tabular-nums">
                       {rep?.next_requalification_date ?? t("unscheduled")}
                     </td>
                   </tr>

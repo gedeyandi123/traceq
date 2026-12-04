@@ -1,5 +1,5 @@
 // The sign-in screen over the persona list (spec #105).
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 
 import messages from "../../messages/id.json";
@@ -99,12 +99,16 @@ test("renders all active role chips and non-conflated role descriptions for mult
   expect(ayuCard.textContent).toContain("Pelaksana");
   expect(ayuCard.textContent).toContain(messages.signin.roleDesc.canDecide);
   expect(ayuCard.textContent).toContain(messages.signin.roleDesc.canExecute);
+  expect(ayuCard.closest("ul")?.parentElement?.className).not.toContain("max-w-4xl");
+  expect(within(ayuCard).getByText("Pemutus").className).toContain("h-5");
+  expect(within(ayuCard).getByText("Pelaksana").className).toContain("h-5");
 
   const raniCard = items[1]!;
   expect(raniCard.textContent).toContain("Pemutus");
   expect(raniCard.textContent).not.toContain("Pelaksana");
   expect(raniCard.textContent).toContain(messages.signin.roleDesc.canDecide);
   expect(raniCard.textContent).not.toContain("eksekusi");
+  expect(within(raniCard).getByText("Pemutus").className).toContain("h-5");
 });
 
 test("shows localized OIDC error alert when oidcError is passed", () => {

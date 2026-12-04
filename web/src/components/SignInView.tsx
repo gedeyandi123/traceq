@@ -46,7 +46,7 @@ export function SignInView({
         : t("oidcErrors.oidc_failed")
       : null;
     return (
-      <div className="mx-auto max-w-xl space-y-5">
+      <div className="max-w-xl space-y-5">
         <PageHeader title={t("title")} lead={t("oidcNote")} size="home" />
         {oidcErrorMessage && (
           <Alert tone="fail" role="alert">
@@ -65,7 +65,7 @@ export function SignInView({
     );
   }
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title={t("title")} lead={t("lead")} size="home" />
 
       <Alert tone="info">
@@ -106,12 +106,12 @@ export function SignInView({
                       <div title={p.name} className="truncate text-sm font-bold text-ink">
                         {p.name}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                      <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-1.5">
                         <span className="sr-only">{t("role")}: </span>
                         {roleKeys.map((roleKey) => (
                           <span
                             key={roleKey}
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${ROLE_BADGE_STYLE[roleKey]}`}
+                            className={`inline-flex h-5 items-center rounded-full border px-2 text-[11px] leading-none font-semibold whitespace-nowrap ${ROLE_BADGE_STYLE[roleKey]}`}
                           >
                             {t(roleKey)}
                           </span>

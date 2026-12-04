@@ -11,7 +11,7 @@ import { RunShell } from "@/components/RunShell";
 import type { RunSidebarBadges } from "@/components/RunSidebar";
 import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
 import { buttonClasses, EmptyState } from "@/components/ui/ui";
-import { fetchDecisionCounts, fetchRun } from "@/runs/fetchers";
+import { fetchDecisionCounts, fetchRun, fetchRunsList } from "@/runs/fetchers";
 
 async function renderRunFallbackShell(title: string, content: ReactNode) {
   const app = await getTranslations("app");
@@ -83,9 +83,10 @@ export default async function RunWorkspaceLayout({
     return renderSignedOutRunShell(runPath);
   }
 
-  const [runRes, counts] = await Promise.all([
+  const [runRes, counts, runsListRes] = await Promise.all([
     fetchRun(runId),
     fetchDecisionCounts(runId),
+    fetchRunsList(),
   ]);
 
   if (runRes.kind === "unauthorized") {
@@ -99,6 +100,12 @@ export default async function RunWorkspaceLayout({
   }
 
   const run = runRes.data;
+  const equipmentRuns =
+    runsListRes.kind === "ok"
+      ? runsListRes.data.filter(
+          (item) => item.equipment.toLowerCase() === run.equipment.toLowerCase(),
+        )
+      : [];
   const stage = run.stage_summary;
   const protocolStatus = stage?.protocol_status ?? null;
 
@@ -128,6 +135,7 @@ export default async function RunWorkspaceLayout({
   return (
     <RunShell
       run={run}
+      equipmentRuns={equipmentRuns}
       badges={badges}
       protocolStatus={protocolStatus}
       session={session}
