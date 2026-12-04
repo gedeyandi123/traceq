@@ -217,6 +217,30 @@ const sampleRounds: RunRoundsView = {
         test_step: "OQ-24",
         requirement: "URS-TP201-024",
       },
+      {
+        proposal_id: 3,
+        kind: "check",
+        change: "new",
+        finding_type: "expired_calibration",
+        test_step: null,
+        requirement: "URS-TP201-011",
+      },
+      {
+        proposal_id: 4,
+        kind: "ai",
+        change: "resolved",
+        finding_type: "inconsistent_data",
+        test_step: null,
+        requirement: "URS-TP201-012",
+      },
+      {
+        proposal_id: 5,
+        kind: "ai",
+        change: "new",
+        finding_type: "custom_unknown_type",
+        test_step: null,
+        requirement: "URS-TP201-013",
+      },
     ],
   },
 };
@@ -254,10 +278,13 @@ describe("RoundsWorkbench", () => {
     expect(screen.getByText("Dibuka 20/11/2026 15.00 WIB")).toBeDefined();
     // A persisted-but-changed finding is shown as that, and a plain persisted one is not listed.
     expect(screen.getAllByText("Bertahan, berubah")).toHaveLength(2);
-    // The finding type is its Indonesian label, never the raw code.
+    // The finding type is its Indonesian label across draft/check/ai kinds, with raw fallback for unknown types.
     expect(
       screen.getByText("Kriteria penerimaan lebih longgar dari URS · OQ-03 · URS-TP201-003"),
     ).toBeDefined();
+    expect(screen.getByText("Kalibrasi kedaluwarsa · URS-TP201-011")).toBeDefined();
+    expect(screen.getByText("Data tidak konsisten · URS-TP201-012")).toBeDefined();
+    expect(screen.getByText("custom_unknown_type · URS-TP201-013")).toBeDefined();
     expect(screen.queryByText(/ac_deviates_from_urs/)).toBeNull();
     // The figures here are dev-only and claim nothing about time saved or compliance.
     expect(screen.getByText(/Hanya data pengembangan/)).toBeDefined();
@@ -278,7 +305,7 @@ describe("RoundsWorkbench", () => {
     expect(screen.getAllByText("Aktif")).toHaveLength(4);
     expect(screen.getByText("999988887777")).toBeDefined();
     expect(screen.getByText("Lokasi")).toBeDefined();
-    expect(screen.getByText("Korpus")).toBeDefined();
+    expect(screen.getByText("Impor Awal")).toBeDefined();
     expect(screen.getAllByText("Vendor")).toHaveLength(3);
     expect(screen.queryByText("site")).toBeNull();
     expect(screen.queryByText("vendor")).toBeNull();

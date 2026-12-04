@@ -17,6 +17,11 @@ import {
   FindingDecisionPanel,
 } from "@/components/FindingDecisionPanel";
 import { formatWhen } from "@/components/formatWhen";
+import {
+  localizeCheckFindingDetail,
+  localizeDocType,
+  localizeFindingType,
+} from "@/components/localizeReasons";
 import { DirtyGuardBanner } from "@/components/ui/DirtyGuardBanner";
 import { FilterBar } from "@/components/ui/FilterBar";
 import { PdfCitationButton } from "@/components/ui/PdfCitationModal";
@@ -181,7 +186,7 @@ export function FindingsView({
     setPendingAction(null);
   };
 
-  const docType = (type: string) => (t.has(`docTypes.${type}`) ? t(`docTypes.${type}`) : type);
+  const docType = (type: string) => localizeDocType(ui, type);
 
   const filterOptions: readonly { id: TriageFilter; label: string; count: number }[] = [
     { id: "all", label: t("filters.all"), count: allItems.length },
@@ -291,7 +296,7 @@ export function FindingsView({
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <span className="text-xs font-semibold text-ink">
-                                    {t(`checkTypes.${item.finding.type}`)}
+                                    {localizeFindingType(ui, item.finding.type)}
                                   </span>
                                   {decided && item.proposal && (
                                     <DecisionStateBadge state={item.proposal.state} />
@@ -356,7 +361,7 @@ export function FindingsView({
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <span className="text-xs font-semibold text-ink">
-                                    {t(`aiTypes.${item.finding.type}`)}
+                                    {localizeFindingType(ui, item.finding.type)}
                                   </span>
                                   {decided && item.proposal ? (
                                     <DecisionStateBadge state={item.proposal.state} />
@@ -412,7 +417,7 @@ export function FindingsView({
                           <span>{t("badges.rule")}</span>
                         </span>
                         <h3 className="m-0 text-sm font-bold text-ink">
-                          {t(`checkTypes.${effectiveSelected.finding.type}`)}
+                          {localizeFindingType(ui, effectiveSelected.finding.type)}
                         </h3>
                       </div>
                       <span className="rounded border border-border bg-sunken px-2 py-1 font-mono text-xs font-semibold text-ink tabular-nums">
@@ -421,7 +426,11 @@ export function FindingsView({
                     </div>
 
                     <p className="m-0 text-xs leading-relaxed text-ink">
-                      {effectiveSelected.finding.detail}
+                      {localizeCheckFindingDetail(
+                        ui,
+                        effectiveSelected.finding.type,
+                        effectiveSelected.finding.detail,
+                      )}
                     </p>
 
                     <div className="space-y-2 rounded-lg border border-border bg-sunken p-3">
@@ -463,7 +472,7 @@ export function FindingsView({
                           <span>{t("badges.ai")}</span>
                         </span>
                         <h3 className="m-0 text-sm font-bold text-ink">
-                          {t(`aiTypes.${effectiveSelected.finding.type}`)}
+                          {localizeFindingType(ui, effectiveSelected.finding.type)}
                         </h3>
                       </div>
                       {!decided && (

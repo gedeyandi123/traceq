@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 
 import type { VaultView } from "@/api/client";
 import { formatWhen } from "@/components/formatWhen";
+import { localizeDocType } from "@/components/localizeReasons";
 import { DataTable, EmptyState, SectionHeading } from "@/components/ui/ui";
 
 import { formatBytes } from "./vaultHelpers";
@@ -16,6 +17,7 @@ interface VaultDocumentsTableProps {
 /** Reference documents table for an equipment vault. */
 export function VaultDocumentsTable({ documents }: VaultDocumentsTableProps) {
   const t = useTranslations("vault");
+  const ui = useTranslations("ui");
   const when = useTranslations("decisions");
 
   return (
@@ -59,9 +61,7 @@ export function VaultDocumentsTable({ documents }: VaultDocumentsTableProps) {
                   <td className="text-xs">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded border border-border bg-sunken px-2 py-0.5 font-medium text-ink">
-                        {t.has(`docTypes.${group.doc_type}` as Parameters<typeof t.has>[0])
-                          ? t(`docTypes.${group.doc_type}` as Parameters<typeof t>[0])
-                          : group.doc_type}
+                        {localizeDocType(ui, group.doc_type)}
                       </span>
                       <span className="text-[11px] text-ink-muted uppercase">
                         {group.language}

@@ -128,7 +128,7 @@ describe("EquipmentRegistryView", () => {
       </NextIntlClientProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Daftarkan Equipment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Daftarkan Peralatan/ }));
     fireEvent.change(screen.getByLabelText(messages.equipment.fieldTag), {
       target: { value: "eq-501" },
     });
@@ -253,7 +253,7 @@ describe("EquipmentRegistryView", () => {
 
     expect(screen.queryByRole("link", { name: messages.equipment.uploadLink })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /Daftarkan Equipment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Daftarkan Peralatan/ }));
     const tagInput = screen.getByLabelText(messages.equipment.fieldTag) as HTMLInputElement;
     expect(tagInput.getAttribute("pattern")).toBe("[0-9A-Za-z][0-9A-Za-z_-]{0,63}");
   });

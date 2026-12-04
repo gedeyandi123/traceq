@@ -17,6 +17,7 @@ import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
 import type { CoverageClass, Decision, MatrixRow, Proposal } from "@/api/client";
 import type { DecisionAccess, DecisionView } from "@/components/Decisions";
 import { DecisionEntry, decisionSummary, wrapLegacyAction } from "@/components/decisionHelpers";
+import { localizeCoverageReason } from "@/components/localizeReasons";
 import { RequiredObservedUnit } from "@/components/RequiredObservedUnit";
 import { DirtyGuardBanner } from "@/components/ui/DirtyGuardBanner";
 import { Drawer } from "@/components/ui/Drawer";
@@ -326,6 +327,7 @@ export function MatrixDrawer({
 }) {
   const tm = useTranslations("matrix");
   const td = useTranslations("decisions");
+  const ui = useTranslations("ui");
 
   if (!row) {
     return (
@@ -399,7 +401,9 @@ export function MatrixDrawer({
               <span>{tm("advisoryNote")}</span>
             </span>
           </div>
-          <p className="m-0 text-xs leading-relaxed text-ink">{row.reason}</p>
+          <p className="m-0 text-xs leading-relaxed text-ink">
+            {row.reason ? localizeCoverageReason(ui, row.reason) : row.reason}
+          </p>
 
           {(row.site_only === true || row.transport_sensitive === true) && (
             <div

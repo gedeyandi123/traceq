@@ -43,7 +43,7 @@ function renderSidebar(
       </TooltipProvider>
     </NextIntlClientProvider>,
   );
-  return within(screen.getByRole("navigation", { name: "Layar run" }));
+  return within(screen.getByRole("navigation", { name: "Layar analisis" }));
 }
 
 test("collapsed links keep an accessible name: the label, plus the count when there is one", () => {
@@ -190,7 +190,7 @@ test("enables tooltips when autoCollapsedForDrawer is true even when collapsed i
     </NextIntlClientProvider>,
   );
 
-  const nav = within(screen.getByRole("navigation", { name: "Layar run" }));
+  const nav = within(screen.getByRole("navigation", { name: "Layar analisis" }));
   const matrixLink = nav.getByRole("link", { name: /Matriks & Triase/ });
   // Radix TooltipTrigger attaches data-state="closed" when wrapped in <Tooltip>
   expect(matrixLink.getAttribute("data-state")).toBe("closed");

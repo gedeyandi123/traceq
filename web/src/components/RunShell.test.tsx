@@ -70,7 +70,7 @@ test("renders unnumbered workflow & audit links, including Dokumen Acuan and opt
   mockSegment = null;
   renderShell({ badges: { matrix: 5, findings: 0 }, protocolStatus: "draft" });
 
-  const nav = screen.getByRole("navigation", { name: "Layar run" });
+  const nav = screen.getByRole("navigation", { name: "Layar analisis" });
   const links = within(nav).getAllByRole("link");
   expect(links.map((a) => a.getAttribute("href"))).toEqual([
     "/equipment/TP-201/documents",
@@ -108,7 +108,7 @@ test("includes Pra-Tinjauan Draf badge and review_package metadata when review_p
     badges: { draft: 3 },
   });
 
-  const nav = screen.getByRole("navigation", { name: "Layar run" });
+  const nav = screen.getByRole("navigation", { name: "Layar analisis" });
   const draftLink = within(nav).getByRole("link", { name: /Pra-Tinjauan Draf/ });
   expect(draftLink.getAttribute("href")).toBe("/runs/r7%20TP%2F201/draft");
   expect(draftLink.getAttribute("aria-current")).toBe("page");
@@ -121,7 +121,7 @@ test("renders compact round badge in sidebar and blocker-aware protocol nextActi
   mockSegment = "rounds";
   renderShell({ badges: { roundBadge: { roundNumber: 2, status: "open" } } });
 
-  const nav = screen.getByRole("navigation", { name: "Layar run" });
+  const nav = screen.getByRole("navigation", { name: "Layar analisis" });
   const roundsLink = within(nav).getByRole("link", { name: /Dokumen & Ronde/ });
   expect(roundsLink.getAttribute("aria-current")).toBe("page");
   const roundPill = within(roundsLink).getByLabelText("R2 · Terbuka");
@@ -137,7 +137,7 @@ test("shows toReport CTA on execution segment when executionStatus is completed 
   mockSegment = "execution";
   renderShell({ badges: { executionStatus: "completed" } });
 
-  expect(screen.getByRole("link", { name: "Daftar Equipment" }).getAttribute("href")).toBe("/");
+  expect(screen.getByRole("link", { name: "Daftar Peralatan" }).getAttribute("href")).toBe("/");
   const reportLink = screen.getByRole("link", { name: "Ke Laporan" });
   expect(reportLink.getAttribute("href")).toBe("/runs/r7%20TP%2F201/report");
   expect(reportLink.className).toContain("bg-accent");

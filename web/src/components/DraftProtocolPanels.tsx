@@ -17,7 +17,11 @@ import type { Acceptance } from "@/protocol/form";
 import type { ProtocolControls } from "./AssembledProtocolView";
 import type { DecisionView } from "./Decisions";
 import { FindingDecisionPanel } from "./FindingDecisionPanel";
-import { localizeDropReason } from "./localizeReasons";
+import {
+  localizeDraftFindingDetail,
+  localizeDropReason,
+  localizeFindingType,
+} from "./localizeReasons";
 import { formatWhen } from "./formatWhen";
 import { formatValue } from "./MatrixTable";
 import { EditDraftForm } from "./TestStepForms";
@@ -290,7 +294,7 @@ export function DraftStepsPanel({
               {e.step.description && <p className="m-0 text-ink">{e.step.description}</p>}
               {e.step.not_read && (
                 <p className="m-0 text-ink-muted">
-                  {t("draftFlow.steps.notRead", { why: localizeDropReason(ui, ui, e.step.not_read) })}
+                  {t("draftFlow.steps.notRead", { why: localizeDropReason(ui, e.step.not_read) })}
                 </p>
               )}
               {e.mappings.length > 0 && (
@@ -539,6 +543,7 @@ function Finding({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const d = useTranslations("draft");
+  const ui = useTranslations("ui");
   const accepted = f.proposal.decisions[0]?.decision === "accepted";
   const needsReason = accepted && !row.changed;
   return (
@@ -548,7 +553,9 @@ function Finding({
     >
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-fail">{d(`types.${f.finding.type}`)}</span>
+          <span className="text-xs font-bold text-fail">
+            {localizeFindingType(ui, f.finding.type)}
+          </span>
           {f.finding.label && <NotReviewedLabel t={t} />}
         </div>
         {f.finding.test_step && (
@@ -556,8 +563,8 @@ function Finding({
             {t("draftFlow.findings.location", { step: f.finding.test_step })}
           </div>
         )}
-        <p lang="en" className="m-0 text-xs leading-relaxed text-ink">
-          {f.finding.detail}
+        <p className="m-0 text-xs leading-relaxed text-ink">
+          {localizeDraftFindingDetail(ui, d, f.finding)}
         </p>
         <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
           {f.finding.citations.map((c, i) => (

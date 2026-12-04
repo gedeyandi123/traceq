@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import type { AuditEntryView } from "@/api/client";
+import { localizeAuditAction, localizeAuditRecordType } from "@/components/auditLabels";
 import { formatWhen } from "@/components/formatWhen";
 import { CopyHashButton } from "@/components/ui/CopyHashButton";
 import { Drawer } from "@/components/ui/Drawer";
@@ -24,12 +25,15 @@ export function AuditDetailDrawer({
   const t = useTranslations("audit");
   const ui = useTranslations("ui");
 
+  const localizedAction = localizeAuditAction(t, entry.action);
+  const localizedRecordType = localizeAuditRecordType(t, entry.record_type);
+
   return (
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
       title={t("detailTitle", { id: entry.id })}
-      description={`${entry.action} · ${entry.record_type} (${entry.record_id})`}
+      description={`${localizedAction} · ${localizedRecordType} (${entry.record_id})`}
       size="wide"
     >
       <div className="space-y-4">
@@ -55,12 +59,22 @@ export function AuditDetailDrawer({
           </div>
           <div>
             <dt className="font-semibold text-ink-muted">{t("detailFields.action")}</dt>
-            <dd className="mt-0.5 font-mono text-ink">{entry.action}</dd>
+            <dd className="mt-0.5 text-ink">
+              <div className="font-semibold">{localizedAction}</div>
+              {localizedAction !== entry.action && (
+                <div className="font-mono text-[11px] text-ink-muted">{entry.action}</div>
+              )}
+            </dd>
           </div>
           <div>
             <dt className="font-semibold text-ink-muted">{t("detailFields.target")}</dt>
-            <dd className="mt-0.5 font-mono text-ink tabular-nums">
-              {entry.record_type} · {entry.record_id}
+            <dd className="mt-0.5 text-ink tabular-nums">
+              <div className="font-semibold">
+                {localizedRecordType} · <span className="font-mono">{entry.record_id}</span>
+              </div>
+              {localizedRecordType !== entry.record_type && (
+                <div className="font-mono text-[11px] text-ink-muted">{entry.record_type}</div>
+              )}
             </dd>
           </div>
           <div className="sm:col-span-2">

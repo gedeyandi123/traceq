@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 
 import type { Cite, MatrixRow, ObservedValue, Value } from "@/api/client";
 import type { components } from "@/api/schema";
+import { localizeStepFailure } from "@/components/localizeReasons";
 import { PdfCitationButton } from "@/components/ui/PdfCitationModal";
 import { formatExactNumber } from "@/lib/formatNumber";
 
@@ -118,6 +119,7 @@ export function RequiredObservedUnit({
   variant?: "compact" | "detailed";
 }) {
   const t = useTranslations("matrix");
+  const ui = useTranslations("ui");
   const requiredText = row.value ? formatValue(t, row.value) : t("noValue");
 
   if (variant === "compact") {
@@ -289,7 +291,7 @@ export function RequiredObservedUnit({
                 </div>
                 {e.failure && (
                   <div className="mt-2 rounded border border-fail-edge bg-fail-soft px-2.5 py-1.5 text-xs font-medium text-fail">
-                    {e.failure}
+                    {localizeStepFailure(ui, e.failure)}
                   </div>
                 )}
                 <div className="mt-2">

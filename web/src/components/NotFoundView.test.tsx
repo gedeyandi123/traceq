@@ -13,5 +13,5 @@ test("the 404 page names what happened and leads back to the run list", () => {
   );
 
   expect(screen.getByRole("heading", { level: 1, name: "Halaman tidak ditemukan" })).toBeDefined();
-  expect(screen.getByRole("link", { name: "Kembali ke daftar run" }).getAttribute("href")).toBe("/");
+  expect(screen.getByRole("link", { name: "Kembali ke daftar analisis" }).getAttribute("href")).toBe("/");
 });

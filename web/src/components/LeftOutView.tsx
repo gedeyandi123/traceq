@@ -3,7 +3,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 
 import type { Completeness, DroppedClaim } from "@/api/client";
-import { localizeDropReason } from "./localizeReasons";
+import { localizeDropReason, localizeDroppedSubject } from "./localizeReasons";
 import { UnquotedDisclosure } from "./UnquotedDisclosure";
 import { cell, DataTable, EmptyState, SectionHeading } from "./ui/ui";
 
@@ -51,10 +51,10 @@ function DroppedTable({
                     {d.id}
                   </Link>
                 ) : (
-                  d.id
+                  localizeDroppedSubject(ui, d.claim, d.id)
                 )}
               </td>
-              <td className="text-ink-muted">{localizeDropReason(t, ui, d.reason)}</td>
+              <td className="text-ink-muted">{localizeDropReason(ui, d.reason)}</td>
             </tr>
           );
         })}

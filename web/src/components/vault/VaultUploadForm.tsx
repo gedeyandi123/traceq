@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import type { VaultView } from "@/api/client";
+import { localizeDocType } from "@/components/localizeReasons";
 import { Alert } from "@/components/ui/Alert";
 import { FileInput } from "@/components/ui/FileInput";
 import { FieldInput, FieldSelect } from "@/components/ui/FormControls";
@@ -31,6 +32,7 @@ interface VaultUploadFormProps {
 /** Reference document upload form with client-side validation and multi-file retry queue. */
 export function VaultUploadForm({ vault, onUploaded }: VaultUploadFormProps) {
   const t = useTranslations("vault");
+  const ui = useTranslations("ui");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
@@ -299,7 +301,7 @@ export function VaultUploadForm({ vault, onUploaded }: VaultUploadFormProps) {
             >
               {DOC_TYPES.map((dt) => (
                 <option key={dt} value={dt}>
-                  {t(`docTypes.${dt}`)}
+                  {localizeDocType(ui, dt)}
                 </option>
               ))}
             </FieldSelect>

@@ -123,7 +123,7 @@ test("renders 4-column Opsi A table with button triggers, Required vs Observed, 
   expect(screen.getByTestId("drawer-open-state").textContent).toBe("true");
   expect(window.location.search).toContain("selected=URS-TP201-002");
 
-  expect(within(dialog).getByText(/FAT-M-02: result does not meet the URS/)).toBeDefined();
+  expect(within(dialog).getByText(/FAT-M-02: hasil tidak memenuhi URS/)).toBeDefined();
   expect(within(dialog).getByRole("button", { name: "FAT-TP201-M rev 0, hlm. 1" })).toBeDefined();
   expect(within(dialog).getByRole("button", { name: "DS-TP201 rev 0, hlm. 1" })).toBeDefined();
 });
@@ -218,7 +218,7 @@ test("a viewer without the deciding role reads the decisions and cannot decide",
   renderMatrix({ proposals, counts, access: { mode: "readOnly", why: "noRole" } });
 
   expect(
-    screen.getByText(/Hanya membaca: identitas ini tidak memiliki peran pengambil keputusan/),
+    screen.getByText(/Hanya membaca: identitas ini tidak memiliki peran Pemutus/),
   ).toBeDefined();
   const row = screen.getByRole("row", { name: /URS-TP201-002/ });
   expect(within(row).getByText("Diubah")).toBeDefined();
@@ -233,7 +233,7 @@ test("a viewer who is not signed in sees the run read-only with what deciding ne
   renderMatrix({ access: { mode: "readOnly", why: "signedOut" } });
 
   expect(
-    screen.getByText(/Hanya membaca: masuk sebagai orang dengan peran pengambil keputusan/),
+    screen.getByText(/Hanya membaca: masuk sebagai pengguna dengan peran Pemutus/),
   ).toBeDefined();
   expect(screen.queryByText("Belum diputuskan")).toBeNull();
   const table = within(screen.getByRole("table"));

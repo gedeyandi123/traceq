@@ -210,8 +210,8 @@ test("renders conclusion, stage counts, ADR 0007 notice, retest lineage, exports
   );
 
   expect(screen.getAllByText("Memenuhi Syarat dengan Deviasi").length).toBeGreaterThan(0);
-  // Without an electronic_signature on latest_export, the pre-export ADR 0007 notice is shown.
-  expect(screen.getByText("Tanda tangan (ADR 0007)")).toBeDefined();
+  // Without an electronic_signature on latest_export, the pre-export signature status notice is shown.
+  expect(screen.getByText("Status Tanda Tangan Elektronik")).toBeDefined();
   expect(screen.getByText(/dirancang untuk 21 CFR Part 11, CPOB Annex 7/)).toBeDefined();
   expect(screen.getByText("1 lulus · 0 gagal")).toBeDefined();
   expect(screen.getByText("2 lulus · 0 gagal")).toBeDefined();
@@ -245,10 +245,10 @@ test("hides approver form for non-approver and hides requalification date when n
 
   expect(screen.queryByRole("button", { name: "Terbitkan Laporan Kualifikasi (PDF)" })).toBeNull();
   expect(
-    screen.getByText("Hanya peran penyetuju (qualification-approver) yang dapat menerbitkan Laporan Kualifikasi."),
+    screen.getByText("Hanya peran Penyetuju yang dapat menerbitkan Laporan Kualifikasi."),
   ).toBeDefined();
   // Before any export the backend label is the legacy unsigned status; the hedge sentence shows instead.
-  expect(screen.getByText("Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo (ADR 0007).")).toBeDefined();
+  expect(screen.getByText("Tanda tangan dirancang untuk 21 CFR Part 11, CPOB Annex 7, dan draf EU GMP Annex 11 (2025), belum divalidasi; mode demo memakai tanda tangan demo.")).toBeDefined();
   expect(screen.queryByText(/bukan Tanda Tangan Elektronik/)).toBeNull();
   unmount();
 
