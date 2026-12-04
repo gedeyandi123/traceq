@@ -240,6 +240,11 @@ describe("AccessReviewWorkbench", () => {
 
     expect(await screen.findByText("Peringatan kesegaran daftar IdP")).toBeDefined();
     expect(screen.getAllByText("Ayu Kartika Sari").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Pemutus").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Penyetuju")).toBeDefined();
+    expect(screen.getByText("Pemutus ↔ Penyetuju")).toBeDefined();
+    expect(screen.getByTitle("qualification-decider ↔ qualification-approver")).toBeDefined();
+    expect(screen.getByText("Pelaksana ↔ Saksi")).toBeDefined();
     expect(screen.getByText("Nonaktif tapi aktif")).toBeDefined();
     expect(screen.getByText("Peran tidak cocok")).toBeDefined();
     expect(screen.getByText("Tidak aktif (dormant)")).toBeDefined();
@@ -280,7 +285,7 @@ describe("AccessReviewWorkbench", () => {
       await screen.findByText(/tanpa daftar IdP terlampir, rekonsiliasi status akun aktif\/nonaktif/),
     ).toBeDefined();
     expect(
-      screen.getByText(/Hanya peran penyetuju \(qualification-approver\)/),
+      screen.getByText(/Hanya peran Penyetuju yang dapat menandatangani/),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Tandatangani & Terbitkan PDF" })).toBeNull();
   });

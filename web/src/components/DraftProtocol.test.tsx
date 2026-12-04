@@ -88,10 +88,10 @@ test("a run that read a draft offers to start the Protocol from it, posting from
   const button = screen.getByRole("button", { name: "Mulai protokol dari draf yang ditinjau" });
   const form = button.closest("form") as HTMLFormElement;
   expect((form.elements.namedItem("from_draft") as HTMLInputElement).value).toBe("true");
-  expect(screen.getByRole("button", { name: "Mulai protokol dari run ini" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Mulai protokol dari analisis ini" })).toBeDefined();
   expect(container.textContent).toContain("terpaku pada revisi draf");
   expect(within(form).getByText("Hanya pengembangan (dev only)")).toBeDefined();
-  expect(within(form).getByText("Menunggu jawaban praktisi (#245)")).toBeDefined();
+  expect(within(form).getByText("Menunggu jawaban praktisi")).toBeDefined();
 });
 
 test("a run that read no draft offers only the old start", () => {
@@ -111,7 +111,7 @@ test("the source shows the pinned revision and hash, the latest revision, and th
   expect(source.getByText(/Revisi terbaru draf saat halaman ini dibaca: 1/)).toBeDefined();
   expect(source.getByTestId("draft-behind").textContent).toContain("terpaku pada rev 0");
   expect(source.getByText("Hanya pengembangan (dev only)")).toBeDefined();
-  expect(source.getByText("Menunggu jawaban praktisi (#245)")).toBeDefined();
+  expect(source.getByText("Menunggu jawaban praktisi")).toBeDefined();
 });
 
 test("no warning when the Protocol is pinned to the latest revision", () => {
@@ -337,7 +337,7 @@ test("the uploader of the pinned draft revision is told in plain words that they
 test("the version 2 frozen copy shows its source, mapped steps, findings with decisions and reasons, and the labels", () => {
   render(page(submittedFromDraft));
   const copy = within(screen.getByTestId("copy-draft"));
-  expect(copy.getByText(`Draf: OQ-TP201 rev 0, hash ${"ab".repeat(32)}, run ${RUN_ID}`)).toBeDefined();
+  expect(copy.getByText(`Draf: OQ-TP201 rev 0, hash ${"ab".repeat(32)}, analisis ${RUN_ID}`)).toBeDefined();
   expect(copy.getByText("OQ-40: URS-TP201-030")).toBeDefined();
   expect(copy.getByText(/Dipetakan ke URS-TP201-030 oleh Ayu Kartika Sari/)).toBeDefined();
   expect(copy.getByTestId("copy-row-URS-TP201-002").textContent).toBe(
@@ -353,7 +353,7 @@ test("the version 2 frozen copy shows its source, mapped steps, findings with de
   expect(open.getByText("Belum ditinjau praktisi")).toBeDefined();
   expect(open.getByText("Tidak diputuskan")).toBeDefined();
   expect(copy.getByText("Hanya pengembangan (dev only)")).toBeDefined();
-  expect(copy.getByText("Menunggu jawaban praktisi (#245)")).toBeDefined();
+  expect(copy.getByText("Menunggu jawaban praktisi")).toBeDefined();
   expect(screen.getByTestId("copy-hash").textContent).toBe("d".repeat(64));
 });
 

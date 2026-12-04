@@ -97,5 +97,5 @@ test("SessionMenu trigger exposes explicit aria-label for mobile WCAG 4.1.2 (UX-
     </NextIntlClientProvider>,
   );
   const trigger = screen.getByRole("button", { name: /Menu sesi Dewi/ });
-  expect(trigger.getAttribute("aria-label")).toBe("Menu sesi Dewi (Hanya membaca)");
+  expect(trigger.getAttribute("aria-label")).toBe("Menu sesi Dewi (Pembaca)");
 });

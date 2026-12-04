@@ -420,7 +420,7 @@ test("in-workspace mode shows demo preset helper buttons, protocol-locked 409 al
 
   fireEvent.click(screen.getByRole("button", { name: "Muat contoh Draf OQ (Rev 0)" }));
   const latestLink = await screen.findByRole("link", {
-    name: /Buka Hasil Pra-Tinjauan \(Run Terbaru\)/,
+    name: /Buka Hasil Pra-Tinjauan \(Analisis Terbaru\)/,
   });
   expect(latestLink.getAttribute("href")).toBe("/runs/new-run-99/draft");
   expect(fetchMock).toHaveBeenCalledWith(

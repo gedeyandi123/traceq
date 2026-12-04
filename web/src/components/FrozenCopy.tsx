@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { FrozenDecision, FrozenRow, ProtocolCopyV2, SubmissionView } from "@/api/client";
 import { DraftLabels, NotReviewedLabel } from "./DraftProtocolPanels";
 import { formatWhen } from "./formatWhen";
+import { localizeFindingType } from "./localizeReasons";
 import { formatValue } from "./MatrixTable";
 import { CopyHashButton } from "./ui/CopyHashButton";
 import { PdfCitationButton } from "./ui/PdfCitationModal";
@@ -133,7 +134,7 @@ function Row({
  * and each row's source and Stage. Marked "dev only" and as awaiting the practitioner (#245). */
 function DraftSection({ t, copy }: { t: T; copy: ProtocolCopyV2 }) {
   const when = useTranslations("decisions");
-  const d = useTranslations("draft");
+  const ui = useTranslations("ui");
   const rowsWithDetail = copy.row_details.filter((x) => x.source !== null);
   const stageOf = (req: string) =>
     copy.rows.find((r) => r.requirement === req)?.step_attributes.at(-1)?.stage ?? null;
@@ -210,7 +211,7 @@ function DraftSection({ t, copy }: { t: T; copy: ProtocolCopyV2 }) {
               className="space-y-1 rounded border border-border bg-sunken px-2.5 py-2"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-fail">{d(`types.${f.type}`)}</span>
+                <span className="font-semibold text-fail">{localizeFindingType(ui, f.type)}</span>
                 {f.label && <NotReviewedLabel t={t} />}
                 <span className="font-mono text-[11px] text-ink-muted">
                   {f.row ?? t("draftFlow.copy.findingNoRow")}

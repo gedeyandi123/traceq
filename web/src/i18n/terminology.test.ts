@@ -25,8 +25,6 @@ function collectMatches(
   }
 }
 
-// Note: Slice 2 (#569) will add guards for internal dev tokens (`ADR 0001`/`ADR 0007`, `#245`,
-// `pra-Langkah 8`, `basi`, `Prinsipal Manusia`, `(Present)`) once `id.json` practitioner copy is updated.
 const FORBIDDEN_RULES: ReadonlyArray<{ name: string; pattern: RegExp }> = [
   {
     name: "raw 'Draft' protocol status (use 'Sedang Disusun')",
@@ -49,19 +47,54 @@ const FORBIDDEN_RULES: ReadonlyArray<{ name: string; pattern: RegExp }> = [
     pattern:
       /\b(?:debug|stack\s*trace|localhost|undefined|null|FastAPI|Next\.js|Tailwind|Radix|worktree)\b|https?:\/\//i,
   },
+  {
+    name: "internal ADR codes (ADR 0001/0007)",
+    pattern: /\bADR\s*\d{4}\b/i,
+  },
+  {
+    name: "internal issue reference (#245)",
+    pattern: /#245\b/,
+  },
+  {
+    name: "legacy phase jargon (pra-Langkah 8)",
+    pattern: /pra-Langkah\s*8/i,
+  },
+  {
+    name: "colloquial 'basi' wording (use 'kedaluwarsa')",
+    pattern: /\bbasi\b/i,
+  },
+  {
+    name: "anglicism 'Prinsipal Manusia' (use 'Pengguna Manusia')",
+    pattern: /\bPrinsipal\s+Manusia\b/i,
+  },
+  {
+    name: "bilingual (Present)/(Absent) suffixes",
+    pattern: /\((?:Present|Absent)\)/,
+  },
 ];
 
 describe("id.json terminology guard", () => {
   test("collectMatches catches forbidden patterns and passes clean practitioner copy", () => {
     const sample = {
-      bad: "Status Draft — TODO check localhost and compliant claim",
-      ok: "Sedang Disusun — Hash cocok",
+      bad: "Status Draft — TODO check localhost and compliant claim ADR 0007 #245 pra-Langkah 8 basi Prinsipal Manusia (Present)",
+      ok: "Sedang Disusun — Hash cocok — Pengguna Manusia — Ada",
     };
     const hits: Array<{ path: string; value: string }> = [];
     for (const rule of FORBIDDEN_RULES) {
       collectMatches(sample, "", rule.pattern, hits);
     }
-    expect(hits.map((h) => h.path)).toEqual(["bad", "bad", "bad", "bad"]);
+    expect(hits.map((h) => h.path)).toEqual([
+      "bad",
+      "bad",
+      "bad",
+      "bad",
+      "bad",
+      "bad",
+      "bad",
+      "bad",
+      "bad",
+      "bad",
+    ]);
   });
 
   test.each(FORBIDDEN_RULES)("contains zero $name", ({ pattern }) => {

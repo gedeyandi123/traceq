@@ -9,6 +9,7 @@ import { localizeAcceptanceFlag, localizeNotComparedReason } from "./localizeRea
 
 const dropped: DroppedClaim[] = [
   { claim: "ai_finding", id: "AI-001", reason: "quote not on page" },
+  { claim: "ai_finding", id: "outdated_reference 1", reason: "document not given" },
   { claim: "required_document", id: "VMP-001", reason: "stage not in quote" },
   { claim: "draft_step", id: "OQ-01 p2 S-1", reason: "uncertain OCR reading" },
   { claim: "signature", id: "FAT-001 p3 QA", reason: "custom raw fallback" },
@@ -35,6 +36,10 @@ describe("LeftOutView & reason localization", () => {
 
     expect(screen.getByText("Kutipan tidak ditemukan di halaman")).toBeDefined();
     expect(screen.queryByText("quote not on page")).toBeNull();
+    expect(
+      screen.getByText("Acuan dokumen dengan revisi lebih lama dari revisi terkini #1"),
+    ).toBeDefined();
+    expect(screen.queryByText("outdated_reference 1")).toBeNull();
     expect(screen.getByText("Tahap tidak tercantum dalam kutipan")).toBeDefined();
     expect(screen.getByText("Pembacaan OCR tidak pasti")).toBeDefined();
     expect(screen.getByText("custom raw fallback")).toBeDefined();

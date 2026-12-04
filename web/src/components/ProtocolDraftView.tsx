@@ -21,7 +21,12 @@ import {
   DecisionNoticeBanner,
   FindingDecisionPanel,
 } from "@/components/FindingDecisionPanel";
-import { localizeDropReason, localizeNotComparedReason } from "@/components/localizeReasons";
+import {
+  localizeDraftFindingDetail,
+  localizeDropReason,
+  localizeFindingType,
+  localizeNotComparedReason,
+} from "@/components/localizeReasons";
 import { formatStepLabel } from "@/components/RequiredObservedUnit";
 import { useRunShell } from "@/components/RunShellContext";
 import { EvidenceLabelPill } from "@/components/ui/EvidenceLabelPill";
@@ -377,7 +382,7 @@ export function ProtocolDraftView({
 
                       {ac === null ? (
                         <td colSpan={4} className="px-3 py-2.5 align-top text-warn">
-                          {t("notRead", { reason: st.not_read ? localizeDropReason(ui, ui, st.not_read) : "" })}
+                          {t("notRead", { reason: st.not_read ? localizeDropReason(ui, st.not_read) : "" })}
                         </td>
                       ) : (
                         <>
@@ -452,7 +457,7 @@ export function ProtocolDraftView({
                                 {stepFindings.map((f, i) => (
                                   <div key={`${f.finding.requirement}/${i}`} className="space-y-1">
                                     <div className="font-semibold text-fail">
-                                      {t(`types.${f.finding.type}`)}
+                                      {localizeFindingType(ui, f.finding.type)}
                                     </div>
                                     {f.finding.label && (
                                       <div>
@@ -515,7 +520,7 @@ export function ProtocolDraftView({
                     <td className="space-y-3 px-3 py-3 align-top">
                       <div className="space-y-1">
                         <div className="font-bold text-ink">
-                          {t(`types.${f.finding.type}`)}
+                          {localizeFindingType(ui, f.finding.type)}
                         </div>
                         {f.finding.label && (
                           <div>
@@ -524,7 +529,9 @@ export function ProtocolDraftView({
                             </EvidenceLabelPill>
                           </div>
                         )}
-                        <p className="m-0 text-ink">{f.finding.detail}</p>
+                        <p className="m-0 text-ink">
+                          {localizeDraftFindingDetail(ui, t, f.finding)}
+                        </p>
                       </div>
                       <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
                         {f.finding.citations.map((c) => (

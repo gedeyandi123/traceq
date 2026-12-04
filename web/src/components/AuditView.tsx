@@ -4,6 +4,13 @@ import Link from "next/link";
 import type { AuditTrailPage } from "@/api/client";
 import { AuditDetailButton } from "@/components/AuditDetail";
 import { AuditIntegrityBar } from "@/components/AuditIntegrityBar";
+import {
+  KNOWN_AUDIT_ACTIONS,
+  KNOWN_RECORD_TYPES,
+  localizeAuditAction,
+  localizeAuditRecordType,
+  summarizeAuditChange,
+} from "@/components/auditLabels";
 import { formatWhen } from "@/components/formatWhen";
 import { Alert } from "@/components/ui/Alert";
 import { FieldInput, FieldSelect } from "@/components/ui/FormControls";
@@ -30,80 +37,8 @@ export type AuditViewState =
       activeBeforeId?: number;
     };
 
-const KNOWN_AUDIT_ACTIONS = [
-  "decision recorded",
-  "run imported",
-  "equipment registered",
-  "equipment updated",
-  "vault document uploaded",
-  "review round opened",
-  "review round closed",
-  "pre-review report exported",
-  "draft step mapped",
-  "finding reason recorded",
-  "step attributes set",
-  "missed number disposition recorded",
-  "test step written",
-  "test step removed",
-  "protocol started",
-  "protocol submitted",
-  "protocol approved",
-  "protocol returned",
-  "protocol withdrawn",
-  "execution started",
-  "execution completed",
-  "attempt recorded",
-  "attempt corrected",
-  "attempt retested",
-  "witness confirmed",
-  "deviation opened",
-  "deviation investigation recorded",
-  "deviation submitted",
-  "deviation closed",
-  "deviation returned",
-  "qualification report approved",
-  "access review signed",
-] as const;
-
-const KNOWN_RECORD_TYPES = [
-  "proposal",
-  "run",
-  "equipment",
-  "vault_document",
-  "review_round",
-  "upload_job",
-  "protocol",
-  "protocol_step_attribute",
-  "protocol_draft_mapping",
-  "protocol_finding_reason",
-  "missed_number",
-  "written_test_step",
-  "execution",
-  "execution_attempt",
-  "execution_attempt_version",
-  "execution_deviation",
-  "report_export",
-  "access_review",
-] as const;
-
 const KNOWN_ACTION_SET = new Set<string>(KNOWN_AUDIT_ACTIONS);
 const KNOWN_RECORD_TYPE_SET = new Set<string>(KNOWN_RECORD_TYPES);
-
-type AuditT = ReturnType<typeof useTranslations<"audit">>;
-
-function localizeAction(t: AuditT, action: string): string {
-  if (KNOWN_ACTION_SET.has(action)) {
-    return t(`actions.${action as (typeof KNOWN_AUDIT_ACTIONS)[number]}`);
-  }
-  return action;
-}
-
-function localizeRecordType(t: AuditT, recordType: string): string {
-  if (KNOWN_RECORD_TYPE_SET.has(recordType)) {
-    return t(`recordTypes.${recordType as (typeof KNOWN_RECORD_TYPES)[number]}`);
-  }
-  return recordType;
-}
 
 export function buildAuditHref(filters: AuditFilters, beforeId?: number): string {
   const params = new URLSearchParams();
@@ -116,66 +51,6 @@ export function buildAuditHref(filters: AuditFilters, beforeId?: number): string
   if (beforeId !== undefined) params.set("before_id", String(beforeId));
   const qs = params.toString();
   return qs ? `/audit?${qs}` : "/audit";
-}
-
-function formatScalar(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  if (Array.isArray(value)) return `[${value.length}]`;
-  return JSON.stringify(value);
-}
-
-function formatHumanObject(obj: Record<string, unknown>, maxLen = 56): string {
-  const parts: string[] = [];
-  for (const [key, val] of Object.entries(obj)) {
-    if (val === null || val === undefined) continue;
-    parts.push(`${key}: ${formatScalar(val)}`);
-    if (parts.length >= 2) break;
-  }
-  const summary = parts.length > 0 ? parts.join(", ") : JSON.stringify(obj);
-  return summary.length <= maxLen ? summary : `${summary.slice(0, maxLen - 1)}…`;
-}
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-function summarizeChange(oldValue: unknown, newValue: unknown, fallback: string): string {
-  const hasOld = oldValue !== null && oldValue !== undefined;
-  const hasNew = newValue !== null && newValue !== undefined;
-  if (!hasOld && !hasNew) return fallback;
-
-  if (isPlainObject(oldValue) && isPlainObject(newValue)) {
-    const diffs: string[] = [];
-    const keys = new Set([...Object.keys(oldValue), ...Object.keys(newValue)]);
-    for (const k of keys) {
-      const ov = oldValue[k];
-      const nv = newValue[k];
-      if (JSON.stringify(ov) !== JSON.stringify(nv)) {
-        diffs.push(`${k}: ${formatScalar(ov)} → ${formatScalar(nv)}`);
-        if (diffs.length >= 2) break;
-      }
-    }
-    if (diffs.length > 0) {
-      const joined = diffs.join("; ");
-      return joined.length <= 64 ? joined : `${joined.slice(0, 63)}…`;
-    }
-  }
-
-  if (!hasOld) {
-    return isPlainObject(newValue)
-      ? formatHumanObject(newValue)
-      : `→ ${formatScalar(newValue)}`;
-  }
-  if (!hasNew) {
-    return isPlainObject(oldValue)
-      ? `${formatHumanObject(oldValue)} → —`
-      : `${formatScalar(oldValue)} → —`;
-  }
-  const left = isPlainObject(oldValue) ? formatHumanObject(oldValue, 28) : formatScalar(oldValue);
-  const right = isPlainObject(newValue) ? formatHumanObject(newValue, 28) : formatScalar(newValue);
-  return `${left} → ${right}`;
 }
 
 /** Read-only Audit Trail screen: a server component; only the detail drawer is a client island (`/audit`, Issue #458). */
@@ -270,7 +145,7 @@ export function AuditView({
                 {customAction && <option value={customAction}>{customAction}</option>}
                 {KNOWN_AUDIT_ACTIONS.map((act) => (
                   <option key={act} value={act}>
-                    {localizeAction(t, act)}
+                    {localizeAuditAction(t, act)}
                   </option>
                 ))}
               </FieldSelect>
@@ -286,7 +161,7 @@ export function AuditView({
                 {customRecordType && <option value={customRecordType}>{customRecordType}</option>}
                 {KNOWN_RECORD_TYPES.map((rt) => (
                   <option key={rt} value={rt}>
-                    {localizeRecordType(t, rt)}
+                    {localizeAuditRecordType(t, rt)}
                   </option>
                 ))}
               </FieldSelect>
@@ -375,18 +250,18 @@ export function AuditView({
                       title={entry.action}
                       className="inline-flex rounded-md border border-border bg-sunken px-2 py-0.5 text-[11px] font-semibold text-ink"
                     >
-                      {localizeAction(t, entry.action)}
+                      {localizeAuditAction(t, entry.action)}
                     </span>
                   </td>
                   <td className="tabular-nums">
                     <div title={entry.record_type} className="font-semibold text-ink">
-                      {localizeRecordType(t, entry.record_type)}
+                      {localizeAuditRecordType(t, entry.record_type)}
                     </div>
                     <div className="font-mono text-[11px] text-ink-muted">{entry.record_id}</div>
                   </td>
                   <td>
                     <span className="block max-w-xs truncate text-[11px] text-ink-muted">
-                      {summarizeChange(entry.old_value, entry.new_value, t("noValue"))}
+                      {summarizeAuditChange(t, entry.old_value, entry.new_value, t("noValue"))}
                     </span>
                   </td>
                   <td className="max-w-xs text-ink">

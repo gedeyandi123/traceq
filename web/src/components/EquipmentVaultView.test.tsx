@@ -319,7 +319,7 @@ describe("EquipmentVaultView", () => {
       </NextIntlClientProvider>,
     );
 
-    expect(screen.getByText(/Dokumen run berasal dari impor korpus/i)).toBeDefined();
+    expect(screen.getByText(/Dokumen analisis berasal dari Impor Awal/i)).toBeDefined();
     const link = screen.getByRole("link", { name: /Versi Dokumen/i });
     expect(link.getAttribute("href")).toBe("/runs/r7-tp201/rounds?tab=documents");
     unmount();
@@ -330,7 +330,7 @@ describe("EquipmentVaultView", () => {
         <EquipmentVaultView initial={makeVault({ documents: [] })} mayDecide runCount={0} />
       </NextIntlClientProvider>,
     );
-    expect(screen.queryByText(/Dokumen run berasal dari impor korpus/i)).toBeNull();
+    expect(screen.queryByText(/Dokumen analisis berasal dari Impor Awal/i)).toBeNull();
   });
 
   test("formats fractional and whole MiB vault upload limits cleanly", () => {
