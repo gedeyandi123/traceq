@@ -37,7 +37,7 @@ from traceq.app.demo import (
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "recordings" / "corpus-0.1.1" / "manifest.json"
-R10 = ROOT / "recordings" / "haiku-r10"
+R11 = ROOT / "recordings" / "haiku-r11"
 PACKAGE = ROOT / "recordings" / "TP-201-OQ-draft-0.1.0"
 PACKAGE_RUN = ROOT / "recordings" / "haiku-oq-draft-r3"
 
@@ -76,7 +76,7 @@ def demo_database(postgres_admin: object, tmp_path: Path) -> Iterator[str]:
 def test_refuses_without_the_corpus_and_says_what_is_missing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    settings = DemoSettings(corpus=tmp_path / "nowhere", equipment="TP-201", recordings=R10)
+    settings = DemoSettings(corpus=tmp_path / "nowhere", equipment="TP-201", recordings=R11)
     assert run_demo(settings) == 2
     err = capsys.readouterr().err
     assert "manifest.json" in err and "corpus release" in err
@@ -139,7 +139,7 @@ def test_pair_check_accepts_the_0_1_1_manifest_with_r10(tmp_path: Path) -> None:
     corpus = tmp_path / "c"
     corpus.mkdir()
     shutil.copy(MANIFEST, corpus / "manifest.json")
-    check_pair(corpus, "TP-201", R10)
+    check_pair(corpus, "TP-201", R11)
 
 
 def test_pair_check_accepts_another_version_and_skips_superseded_revisions(
@@ -219,7 +219,7 @@ def test_demo_comes_up_imported_and_a_second_run_resets(
     settings = DemoSettings(
         corpus=_corpus(tmp_path),
         equipment="TP-201",
-        recordings=R10,
+        recordings=R11,
         runs=tmp_path / "runs",
         database=demo_database,
         issuer_port=_free_port(),
@@ -248,7 +248,7 @@ def test_a_review_package_needs_its_recordings_before_anything_starts(tmp_path: 
         settings = DemoSettings(
             corpus=tmp_path / "no-corpus",
             equipment="TP-201",
-            recordings=R10,
+            recordings=R11,
             review_package=package,
             package_recordings=recordings,
         )
@@ -261,7 +261,7 @@ def test_the_demo_serves_uploads_in_replay_mode_with_a_zero_budget(tmp_path: Pat
     settings = DemoSettings(
         corpus=tmp_path / "corpus",
         equipment="TP-201",
-        recordings=R10,
+        recordings=R11,
         uploads=tmp_path / "uploads",
         review_package=PACKAGE,
         package_recordings=PACKAGE_RUN,
@@ -269,12 +269,12 @@ def test_the_demo_serves_uploads_in_replay_mode_with_a_zero_budget(tmp_path: Pat
     args = serve_args(settings)
     assert args[args.index("--uploads") + 1] == str(tmp_path / "uploads")
     assert args[args.index("--upload-equipment") + 1] == "TP-201"
-    assert args[args.index("--recordings") + 1] == str(R10)
+    assert args[args.index("--recordings") + 1] == str(R11)
     assert args[args.index("--package-recordings") + 1] == str(PACKAGE_RUN)
     assert args[args.index("--upload-budget-usd") + 1] == "0"
     assert args[args.index("--review-package") + 1] == str(PACKAGE)
     assert "--live" not in args
-    bare = serve_args(DemoSettings(corpus=tmp_path, equipment="TP-201", recordings=R10))
+    bare = serve_args(DemoSettings(corpus=tmp_path, equipment="TP-201", recordings=R11))
     assert "--uploads" not in bare
     assert "--review-package" not in bare
 
@@ -289,7 +289,7 @@ def test_the_demo_loads_the_review_package_draft_at_start(
     settings = DemoSettings(
         corpus=_corpus(tmp_path),
         equipment="TP-201",
-        recordings=R10,
+        recordings=R11,
         runs=tmp_path / "runs",
         database=demo_database,
         issuer_port=_free_port(),
@@ -361,7 +361,7 @@ def test_run_demo_prints_production_start_command_and_cleans_ready_file(
     settings = DemoSettings(
         corpus=tmp_path,
         equipment="TP-201",
-        recordings=R10,
+        recordings=R11,
         ready_file=ready,
     )
     assert run_demo(settings) == 1
@@ -390,7 +390,7 @@ def test_run_demo_supports_keycloak_mode_with_none_issuer(
     settings = DemoSettings(
         corpus=tmp_path,
         equipment="TP-201",
-        recordings=R10,
+        recordings=R11,
         idp="keycloak",
     )
     assert run_demo(settings) == 1
@@ -486,7 +486,7 @@ def test_upload_drafts_mode_serves_uploads_in_replay_mode_with_zero_budget(
     settings = DemoSettings(
         corpus=tmp_path / "corpus",
         equipment="TP-201",
-        recordings=R10,
+        recordings=R11,
         uploads=tmp_path / "uploads",
         upload_drafts=True,
         package_recordings=PACKAGE_RUN,
@@ -494,7 +494,7 @@ def test_upload_drafts_mode_serves_uploads_in_replay_mode_with_zero_budget(
     args = serve_args(settings)
     assert args[args.index("--uploads") + 1] == str(tmp_path / "uploads")
     assert args[args.index("--upload-equipment") + 1] == "TP-201"
-    assert args[args.index("--recordings") + 1] == str(R10)
+    assert args[args.index("--recordings") + 1] == str(R11)
     assert args[args.index("--package-recordings") + 1] == str(PACKAGE_RUN)
     assert args[args.index("--upload-budget-usd") + 1] == "0"
     assert "--review-package" not in args
@@ -508,7 +508,7 @@ def test_upload_drafts_requires_package_recordings_and_forbids_review_package(
     no_rec = DemoSettings(
         corpus=tmp_path / "no-corpus",
         equipment="TP-201",
-        recordings=R10,
+        recordings=R11,
         upload_drafts=True,
     )
     with pytest.raises(DemoError, match="--package-recordings"):
@@ -517,7 +517,7 @@ def test_upload_drafts_requires_package_recordings_and_forbids_review_package(
     both = DemoSettings(
         corpus=tmp_path / "no-corpus",
         equipment="TP-201",
-        recordings=R10,
+        recordings=R11,
         upload_drafts=True,
         review_package=PACKAGE,
         package_recordings=PACKAGE_RUN,
@@ -686,7 +686,7 @@ def test_bring_up_seeds_equipment_registry_and_empty_mode_skips_seed(
     settings = DemoSettings(
         corpus=corpus_dir,
         equipment="TP-201",
-        recordings=R10,
+        recordings=R11,
         runs=tmp_path / "runs",
         database=demo_database,
         issuer_port=_free_port(),
@@ -714,7 +714,7 @@ def test_bring_up_seeds_equipment_registry_and_empty_mode_skips_seed(
     empty_settings = DemoSettings(
         corpus=corpus_dir,
         equipment="TP-201",
-        recordings=R10,
+        recordings=R11,
         runs=tmp_path / "runs-empty",
         uploads=tmp_path / "uploads-empty",
         database=demo_database,

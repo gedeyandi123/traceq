@@ -42,7 +42,7 @@ def replayed(tmp_path_factory: pytest.TempPathFactory) -> RunOutput:
     return run(
         RECORDINGS / "corpus-0.1.1",
         tmp_path_factory.mktemp("outdated-reference-rev1"),
-        RECORDINGS / "haiku-r10",
+        RECORDINGS / "haiku-r11",
         "claude-haiku-5-5",
         equipment="TP-201",
         review_package=RECORDINGS / "TP-201-OQ-draft-0.2.0",

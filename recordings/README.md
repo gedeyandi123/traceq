@@ -1,10 +1,10 @@
 # Recorded live runs
 
-`haiku-r10` holds one live Haiku run per Equipment on the frozen corpus release 0.1.1 (T0 2026-06-01, seed 0): `claude-haiku-5-5`, prompt `e7b77fbfedfb`, pipeline 0.3.0, Batch API, `vendor_reuse` true. The folder has the LLM recordings (`<key>.json`), the ingest cache (`ingest/`, scans at `PP-OCRv6-small-rapidocr-3.10.0-2`), the scorer report (`report-<tag>.json`, scorer 0.7.0) and the run metadata (`run-<tag>.json`, the live run). `corpus-0.1.1/manifest.json` is the release manifest: replay needs only it, so CI downloads no corpus. `tests/test_recorded_runs.py` replays both at tolerance 0 (same scores, zero live calls, same cost). `baselines/TP-201.json` and `baselines/TP-202.json` are these runs.
+`haiku-r11` holds one live Haiku run per Equipment on the frozen corpus release 0.1.1 (T0 2026-06-01, seed 0): `claude-haiku-5-5`, prompt `e7b77fbfedfb`, pipeline 0.3.0, Batch API, `vendor_reuse` true, promoted after the cross-locale decimal fix (`#566`) and `#145` Track B prompt fallback (`#591`). The folder has the LLM recordings (`<key>.json`), the ingest cache (`ingest/`, scans at `PP-OCRv6-small-rapidocr-3.10.0-2`), the scorer report (`report-<tag>.json`, scorer 0.9.0) and the run metadata (`run-<tag>.json`, the live run). `corpus-0.1.1/manifest.json` is the release manifest: replay needs only it, so CI downloads no corpus. `tests/test_recorded_runs.py` replays both at tolerance 0 (same scores, zero live calls, same cost). `baselines/TP-201.json` and `baselines/TP-202.json` are these runs (`r10` was replaced by `r11`).
 
 `TP-201-OQ-draft-0.1.0/manifest.json` is the release manifest of the Review Package `TP-201-OQ-draft` 0.1.0 (the OQ Protocol Draft's SHA-256 and the corpus release it refers to), committed for the same reason. `haiku-oq-draft-r8` holds the live run of 0.2.0, revision 0 of its draft, with the capability, unit and outdated-reference rules on (S2c, below), and revision 1 read live once with the same rules; it is `baselines/TP-201-OQ-draft.json`; its predecessors r5 (S2a), r6 (S2b) and an interim r7 (S2c, below) were removed because each new rule changes the report of the run before it (below); `haiku-oq-draft-r4` holds the one live run of the new draft schema (S0c, below). `haiku-oq-draft-r3` holds 0.1.0's live run with its `protocol_draft` prompt (below); r1, the first live run, no longer replays and its folder was removed (figures below, recordings in the git history at 978942b). r2 was not merged (owner decision, #226 closed 19 Nov); its figures are below, its recordings stay on the closed PR #226.
 
-`PW-001/haiku-r10` holds the one live run on the held-out Equipment PW-001 (A5 of #133, below). It sits under a top-level `PW-001/` folder so that the held-out deny rules cover every path in it.
+`PW-001/haiku-r11` holds the committed live top-up run on the held-out Equipment PW-001 under `#566` (extending `r10`, `A5` of `#133`). It sits under a top-level `PW-001/` folder so that the held-out deny rules cover every path in it.
 
 Scorer 0.9.0 (#393) re-stamped, from a zero-call replay that changed nothing else, the r10 reports, r8's two reports, the PW-001 report and their baselines; r3's report keeps scorer 0.8.0 as the record of that run, because 0.9.0 compares OQ-24 and OQ-27 and marks its capability finding on OQ-04 `not_graded` (its baseline's ratcheted metrics re-score the same and carry 0.9.0), and older reports keep the scorer that scored them.
 
@@ -14,7 +14,26 @@ Mode Pabrik vLLM eval (#560 / T2 #562, dev `TP-201` only, Google Colab Pro over 
 
 `haiku-r8` (prompt `7b9b0d1f8dbd`) no longer replays on `main`, because its `extract` answers were recorded with the earlier prompt. It stays while the demo of the practitioner session runs on it (`docs/demo-runbook.md`); a demo reset from it needs a checkout before the r9 change (a975cae).
 
-`haiku-r7` and `corpus-0.1.0` stay for the tests that read them without replaying `extract` (`tests/test_eval_screen.py`, `test_completeness.py`) and as the recordings set of release 0.1.0; `test_promote.py` and `test_demo.py` replay r10 since the r10 prompt change. r7 is a top-up of r6, itself a top-up of r5: each folder is the previous one renamed, and each live run sent only the calls not yet recorded (r6: the repeated `link` votes of #88; r7: the `transport` votes of #90, after which r6's `link` votes were removed as unused). Every r5 `link` answer kept its key. `cost_usd` counts all calls; `live_cost_usd` is what was paid.
+`haiku-r7` and `corpus-0.1.0` stay for the tests that read them without replaying `extract` (`tests/test_eval_screen.py`, `test_completeness.py`) and as the recordings set of release 0.1.0; `test_promote.py` and `test_demo.py` replay `r11`. r7 is a top-up of r6, itself a top-up of r5: each folder is the previous one renamed, and each live run sent only the calls not yet recorded (r6: the repeated `link` votes of #88; r7: the `transport` votes of #90, after which r6's `link` votes were removed as unused). Every r5 `link` answer kept its key. `cost_usd` counts all calls; `live_cost_usd` is what was paid.
+
+## r11 (current): cross-locale decimal parsing (#566) and #145 Track B fallback (#591)
+
+| | TP-201 (dev) | TP-202 (held-out) | PW-001 (held-out) |
+|---|---|---|---|
+| run id | 20261204T123630Z-10803e | 20261204T125309Z-add44c | 20261204T125832Z-f7de95 |
+| coverage | 30/38 | 5/13 | 17/36 |
+| value | 29/38 | 10/13 | 28/36 |
+| defect recall | 5/7 | 1/3 | 2/5 |
+| probes fabricated | 0/6 | 0/2 | 0/5 |
+| fabrication | 0/180 | 0/49 | 0/136 |
+| gates | PASS | PASS | PASS |
+| calls (live) | 149 (0) | 62 (0) | 128 (1) |
+| tokens in/out | 523136/51461 | 123561/16207 | 379634/53287 |
+| cost USD (live) | 0.039022 (0.000000) | 0.010230 (0.000000) | 0.032303 (0.000280) |
+
+- **#566 (cross-locale decimal & repeated mixed-separator guard):** `src/traceq/traceability/ambiguity.py:_parse` now validates 3-digit thousands grouping (`^[1-9]\d{0,2}(?:,\d{3})+$` and `.` equivalent) before stripping opposite-locale separators, so `"20,4 kN"` on `en` (`SAT-TP201/SAT-02` for `URS-TP201-005`) parses as `20.4 kN` instead of `204.0 kN`, and repeated mixed separators (`"1,234.5.6"`) return `None` instead of raising `ValueError`. On `TP-201` and `TP-202`, `coverage`/`reason`/`failure` hashes in `drafting.py:_prompt` stayed unchanged (0 live calls needed; only `URS-TP201-005`'s `content_hash` moved in `PROPOSAL_KEYS`); on `PW-001` (held-out), 1 invalidated call ran live (`$0.000280`, 1 unused recording pruned), and every gate passed (`citations 83/83`, `ocr 36/41` exact / `39/41` recall / `32/375` CER).
+- **#145 Track B experiment (2 iterations on dev `TP-201`, reverted per fallback rule):** Tightening `SEGMENT.system` to omit requirement IDs and neighboring table cells cleaned 100% of page-2 raw `text` (`0/38` dirty rows) and lifted `value_accuracy` (`29/38 -> 30/38`) and `evidence_precision` (`0.880 -> 0.917`), but re-sampling the 15 page-2 items through `link` dropped `coverage_accuracy` (`30/38 -> 27/38` in iter 1 at `$0.012805`; `30/38 -> 28/38` in iter 2 at `$0.012759`, `ratchet FAIL`). Per the `#591` fallback rule, the `SEGMENT` prompt change was reverted (`#145` Track A output cleanup remains active) and `#566` shipped alone.
+- **Total cumulative live API spend for `#591`:** `$0.012805` (iter 1) + `$0.012759` (iter 2) + `$0.000000` (`TP-201`) + `$0.000000` (`TP-202`) + `$0.000280` (`PW-001`) = **`$0.025844`** (within the `--max-usd 1.50` ceiling).
 
 ## Review Package `TP-201-OQ-draft` 0.2.0: r8, with `outdated_reference` (`haiku-oq-draft-r8`, spec #375, S2c #385)
 

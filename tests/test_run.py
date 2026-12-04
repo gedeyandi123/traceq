@@ -1118,7 +1118,7 @@ def test_a_review_package_run_one_call_at_a_time_reports_the_drafts_latency(
         return run(
             RECORDINGS / "corpus-0.1.1",
             out,
-            RECORDINGS / "haiku-r10",
+            RECORDINGS / "haiku-r11",
             HAIKU,
             equipment="TP-201",
             review_package=RECORDINGS / "TP-201-OQ-draft-0.1.0",

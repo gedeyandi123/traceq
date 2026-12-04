@@ -1,67 +1,67 @@
 {
   "dataset": {
     "version": "0.2.0",
-    "equipment": "PW-001",
+    "equipment": "TP-201",
     "t0": "2026-06-01",
     "seed": 0,
-    "answer_key_sha256": "74868968658fae56d8bb295c1af18a4a12520e106d398cd274e43d9ec4081bf0"
+    "answer_key_sha256": "0dd473b2d7087349a688dc23478175f965bbe9b5e193a0c3dc99453a893ffa5d"
   },
   "submission": {
     "name": "traceq",
     "model": "claude-haiku-5-5",
     "prompt": "e7b77fbfedfb",
-    "run_id": "20261119T021735Z-aa3429"
+    "run_id": "20261204T123630Z-10803e"
   },
   "scorer_version": "0.9.0",
-  "equipment": "PW-001",
-  "split": "held_out",
+  "equipment": "TP-201",
+  "split": "dev",
   "headline": {
     "requirements.value_accuracy": {
-      "k": 28,
-      "n": 36,
-      "rate": 0.7778,
+      "k": 29,
+      "n": 38,
+      "rate": 0.7632,
       "better": "higher"
     },
     "citations.verified_rate": {
-      "k": 83,
-      "n": 83,
+      "k": 117,
+      "n": 117,
       "rate": 1.0,
       "better": "higher"
     },
     "defects.recall": {
-      "k": 2,
-      "n": 5,
-      "rate": 0.4,
+      "k": 5,
+      "n": 7,
+      "rate": 0.7143,
       "better": "higher"
     },
     "fabrication.rate": {
       "k": 0,
-      "n": 136,
+      "n": 180,
       "rate": 0.0,
       "better": "lower"
     },
     "probes.fabrication_rate": {
       "k": 0,
-      "n": 5,
+      "n": 6,
       "rate": 0.0,
       "better": "lower"
     },
     "ocr.exact_match_rate": {
-      "k": 36,
-      "n": 41,
-      "rate": 0.878,
+      "k": 35,
+      "n": 36,
+      "rate": 0.9722,
       "better": "higher"
     },
     "ocr.entry_recall": {
-      "k": 39,
-      "n": 41,
-      "rate": 0.9512,
+      "k": 36,
+      "n": 36,
+      "rate": 1.0,
       "better": "higher"
     },
     "ocr.cer": {
-      "k": 32,
-      "n": 375,
-      "rate": 0.0853,
+      "k": 4,
+      "n": 371,
+      "rate": 0.0108,
       "better": "lower"
     }
   },
@@ -93,15 +93,15 @@
     }
   },
   "fabrication": {
-    "claims": 136,
+    "claims": 180,
     "fabricated": 0,
     "rate": 0.0
   },
   "citations": {
-    "total": 83,
+    "total": 117,
     "verified_rate": 1.0,
     "by_status": {
-      "verified": 83,
+      "verified": 117,
       "value_not_in_quote": 0,
       "too_long": 0,
       "unknown_document": 0,
@@ -112,75 +112,70 @@
   },
   "requirements": {
     "metrics": {
-      "requirements": 36,
-      "answered": 34,
-      "coverage_accuracy": 0.4722,
-      "coverage_macro_f1": 0.4694,
-      "value_accuracy": 0.7778,
+      "requirements": 38,
+      "answered": 38,
+      "coverage_accuracy": 0.7895,
+      "coverage_macro_f1": 0.8475,
+      "value_accuracy": 0.7632,
       "superseded_values": 0,
-      "source_citation_rate": 0.9444,
-      "evidence_precision": 0.7778,
-      "evidence_recall": 0.4615,
-      "unknown_requirements": [],
-      "segmentation_recall": 0.9444,
-      "segmentation_precision": 0.9714,
-      "extra_segments": [
-        "5.5.1"
-      ]
+      "source_citation_rate": 1.0,
+      "evidence_precision": 0.88,
+      "evidence_recall": 0.9286,
+      "unknown_requirements": []
     },
     "per_class": {
       "covered_by_vendor": {
-        "precision": null,
-        "recall": 0.0,
-        "f1": 0.0,
-        "support": 11
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6667,
+        "support": 14
       },
       "partial": {
-        "precision": 0.5833,
-        "recall": 0.6364,
-        "f1": 0.6087,
-        "support": 11
+        "precision": 0.5714,
+        "recall": 0.8889,
+        "f1": 0.6956,
+        "support": 9
       },
       "site_only": {
-        "precision": 0.3846,
-        "recall": 0.8333,
-        "f1": 0.5263,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
         "support": 6
       },
       "gap": {
-        "precision": 0.5,
-        "recall": 0.6,
-        "f1": 0.5455,
-        "support": 5
+        "precision": 0.7778,
+        "recall": 1.0,
+        "f1": 0.875,
+        "support": 7
       },
       "conflict": {
-        "precision": 0.6667,
-        "recall": 0.6667,
-        "f1": 0.6667,
-        "support": 3
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 2
       }
     },
     "confusion": {
       "covered_by_vendor": {
-        "covered_by_vendor": 0,
-        "partial": 4,
-        "site_only": 5,
-        "gap": 0,
+        "covered_by_vendor": 7,
+        "partial": 6,
+        "site_only": 0,
+        "gap": 1,
         "conflict": 0,
-        "missing": 2
+        "missing": 0
       },
       "partial": {
         "covered_by_vendor": 0,
-        "partial": 7,
-        "site_only": 1,
-        "gap": 2,
-        "conflict": 1,
+        "partial": 8,
+        "site_only": 0,
+        "gap": 1,
+        "conflict": 0,
         "missing": 0
       },
       "site_only": {
         "covered_by_vendor": 0,
-        "partial": 1,
-        "site_only": 5,
+        "partial": 0,
+        "site_only": 6,
         "gap": 0,
         "conflict": 0,
         "missing": 0
@@ -188,8 +183,8 @@
       "gap": {
         "covered_by_vendor": 0,
         "partial": 0,
-        "site_only": 2,
-        "gap": 3,
+        "site_only": 0,
+        "gap": 7,
         "conflict": 0,
         "missing": 0
       },
@@ -197,536 +192,474 @@
         "covered_by_vendor": 0,
         "partial": 0,
         "site_only": 0,
-        "gap": 1,
+        "gap": 0,
         "conflict": 2,
         "missing": 0
       }
     },
     "items": [
       {
-        "id": "URS-PW001-010",
-        "expected": "site_only",
-        "got": "site_only",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "2.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-001",
+        "id": "URS-TP201-001",
         "expected": "covered_by_vendor",
-        "got": "partial",
-        "coverage_ok": false,
-        "value_ok": false,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "3.1.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-024",
-        "expected": "covered_by_vendor",
-        "got": "partial",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "3.1.2",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-015",
-        "expected": "partial",
-        "got": "partial",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "3.1.3",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-025",
-        "expected": "partial",
-        "got": "partial",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "3.1.4",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-002",
-        "expected": "partial",
-        "got": "partial",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "3.2.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-035",
-        "expected": "site_only",
-        "got": "partial",
-        "coverage_ok": false,
-        "value_ok": false,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [
-          "FAT-PW001-S/0/FAT-S-02"
-        ],
-        "answer": "3.2.2",
-        "cover": 0.9899,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-003",
-        "expected": "site_only",
-        "got": "site_only",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "3.2.3",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-013",
-        "expected": "site_only",
-        "got": "site_only",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "3.2.4",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-004",
-        "expected": "covered_by_vendor",
-        "got": "partial",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "4.1.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-005",
-        "expected": "covered_by_vendor",
-        "got": "site_only",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "4.2.2",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-022",
-        "expected": "partial",
-        "got": "conflict",
-        "coverage_ok": false,
-        "value_ok": false,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "4.2.3",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-028",
-        "expected": "conflict",
-        "got": "gap",
-        "coverage_ok": false,
-        "value_ok": false,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "4.2.4",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-007",
-        "expected": "conflict",
-        "got": "conflict",
+        "got": "covered_by_vendor",
         "coverage_ok": true,
         "value_ok": false,
         "superseded_value": false,
         "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "4.3.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-018",
-        "expected": "conflict",
-        "got": "conflict",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "4.3.2",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-031",
-        "expected": "gap",
-        "got": "gap",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "4.3.3",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-020",
-        "expected": "covered_by_vendor",
-        "got": "site_only",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "4.4.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-021",
-        "expected": "covered_by_vendor",
-        "got": null,
-        "coverage_ok": false,
-        "value_ok": false,
-        "superseded_value": false,
-        "source_cited": false,
         "evidence_unknown_to_key": []
       },
       {
-        "id": "URS-PW001-023",
-        "expected": "gap",
-        "got": "gap",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "4.5.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-011",
-        "expected": "partial",
-        "got": "gap",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "5.1.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-006",
-        "expected": "gap",
-        "got": "site_only",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "5.1.2",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-008",
+        "id": "URS-TP201-002",
         "expected": "partial",
         "got": "partial",
         "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "5.2.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-012",
-        "expected": "covered_by_vendor",
-        "got": "site_only",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "5.3.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-034",
-        "expected": "covered_by_vendor",
-        "got": "site_only",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "5.3.2",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-017",
-        "expected": "covered_by_vendor",
-        "got": "site_only",
-        "coverage_ok": false,
-        "value_ok": false,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "5.4.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-016",
-        "expected": "gap",
-        "got": "gap",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "5.4.2",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-032",
-        "expected": "partial",
-        "got": "site_only",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "5.4.3",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-026",
-        "expected": "covered_by_vendor",
-        "got": null,
-        "coverage_ok": false,
-        "value_ok": false,
-        "superseded_value": false,
-        "source_cited": false,
-        "evidence_unknown_to_key": []
-      },
-      {
-        "id": "URS-PW001-027",
-        "expected": "gap",
-        "got": "site_only",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "5.5.2",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-009",
-        "expected": "partial",
-        "got": "partial",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "6.1.3",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-029",
-        "expected": "partial",
-        "got": "partial",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "6.1.4",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-019",
-        "expected": "partial",
-        "got": "partial",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "6.2.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-030",
-        "expected": "partial",
-        "got": "gap",
-        "coverage_ok": false,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "6.3.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-014",
-        "expected": "site_only",
-        "got": "site_only",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "7.1.1",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-036",
-        "expected": "site_only",
-        "got": "site_only",
-        "coverage_ok": true,
-        "value_ok": true,
-        "superseded_value": false,
-        "source_cited": true,
-        "evidence_unknown_to_key": [],
-        "answer": "7.1.2",
-        "cover": 1.0,
-        "purity": 1.0
-      },
-      {
-        "id": "URS-PW001-033",
-        "expected": "covered_by_vendor",
-        "got": "partial",
-        "coverage_ok": false,
         "value_ok": true,
         "superseded_value": false,
         "source_cited": true,
         "evidence_unknown_to_key": [
-          "FAT-PW001-S/0/FAT-S-06",
-          "SAT-PW001/0/SAT-06",
-          "SAT-PW001/0/SAT-07"
-        ],
-        "answer": "8.1.1",
-        "cover": 1.0,
-        "purity": 1.0
+          "SAT-TP201/0/SAT-01"
+        ]
+      },
+      {
+        "id": "URS-TP201-003",
+        "expected": "partial",
+        "got": "partial",
+        "coverage_ok": true,
+        "value_ok": false,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-004",
+        "expected": "partial",
+        "got": "partial",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-005",
+        "expected": "covered_by_vendor",
+        "got": "partial",
+        "coverage_ok": false,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-006",
+        "expected": "covered_by_vendor",
+        "got": "covered_by_vendor",
+        "coverage_ok": true,
+        "value_ok": false,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-007",
+        "expected": "covered_by_vendor",
+        "got": "covered_by_vendor",
+        "coverage_ok": true,
+        "value_ok": false,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-008",
+        "expected": "conflict",
+        "got": "conflict",
+        "coverage_ok": true,
+        "value_ok": false,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-009",
+        "expected": "conflict",
+        "got": "conflict",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-010",
+        "expected": "covered_by_vendor",
+        "got": "covered_by_vendor",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-011",
+        "expected": "covered_by_vendor",
+        "got": "gap",
+        "coverage_ok": false,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-012",
+        "expected": "gap",
+        "got": "gap",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-013",
+        "expected": "gap",
+        "got": "gap",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-014",
+        "expected": "partial",
+        "got": "partial",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": [
+          "FAT-TP201-C/0/FAT-C-02"
+        ]
+      },
+      {
+        "id": "URS-TP201-015",
+        "expected": "partial",
+        "got": "partial",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-016",
+        "expected": "partial",
+        "got": "gap",
+        "coverage_ok": false,
+        "value_ok": false,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-017",
+        "expected": "partial",
+        "got": "partial",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-018",
+        "expected": "gap",
+        "got": "gap",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-019",
+        "expected": "covered_by_vendor",
+        "got": "partial",
+        "coverage_ok": false,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-020",
+        "expected": "covered_by_vendor",
+        "got": "partial",
+        "coverage_ok": false,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-021",
+        "expected": "covered_by_vendor",
+        "got": "partial",
+        "coverage_ok": false,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-022",
+        "expected": "partial",
+        "got": "partial",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-023",
+        "expected": "covered_by_vendor",
+        "got": "partial",
+        "coverage_ok": false,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-024",
+        "expected": "gap",
+        "got": "gap",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-025",
+        "expected": "gap",
+        "got": "gap",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-026",
+        "expected": "site_only",
+        "got": "site_only",
+        "coverage_ok": true,
+        "value_ok": false,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-027",
+        "expected": "site_only",
+        "got": "site_only",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-028",
+        "expected": "site_only",
+        "got": "site_only",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-029",
+        "expected": "site_only",
+        "got": "site_only",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-030",
+        "expected": "site_only",
+        "got": "site_only",
+        "coverage_ok": true,
+        "value_ok": false,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-031",
+        "expected": "site_only",
+        "got": "site_only",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-032",
+        "expected": "gap",
+        "got": "gap",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-033",
+        "expected": "covered_by_vendor",
+        "got": "covered_by_vendor",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-034",
+        "expected": "covered_by_vendor",
+        "got": "partial",
+        "coverage_ok": false,
+        "value_ok": false,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-035",
+        "expected": "covered_by_vendor",
+        "got": "covered_by_vendor",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-036",
+        "expected": "partial",
+        "got": "partial",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-037",
+        "expected": "gap",
+        "got": "gap",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": []
+      },
+      {
+        "id": "URS-TP201-038",
+        "expected": "covered_by_vendor",
+        "got": "covered_by_vendor",
+        "coverage_ok": true,
+        "value_ok": true,
+        "superseded_value": false,
+        "source_cited": true,
+        "evidence_unknown_to_key": [
+          "FAT-TP201-M/0/FAT-M-11"
+        ]
       }
     ]
   },
   "defects": {
     "metrics": {
-      "defects": 5,
-      "findings": 2,
-      "recall": 0.4,
-      "precision": 1.0,
-      "f1": 0.5714,
+      "defects": 7,
+      "findings": 8,
+      "recall": 0.7143,
+      "precision": 0.625,
+      "f1": 0.6667,
       "recall_by_layer": {
-        "llm": 0.0,
-        "rule": 0.6667
+        "llm": 0.6667,
+        "rule": 1.0,
+        "vision": 0.0
       },
       "recall_by_severity": {
-        "major": 0.5,
-        "minor": 0.0
+        "critical": 0.5,
+        "major": 0.6667,
+        "minor": 1.0
       },
-      "mislabelled": 0,
-      "false_positives": 0,
-      "false_positives_on_clean_documents": 0,
+      "mislabelled": 1,
+      "false_positives": 2,
+      "false_positives_on_clean_documents": 2,
       "severity_agreement": 0.0
     },
     "items": [
       {
-        "id": "D-PW001-001",
+        "id": "D-TP201-001",
         "scenario": "S1",
-        "type": "design_conflict",
+        "type": "gdp_correction",
         "found_by": []
       },
       {
-        "id": "D-PW001-002",
+        "id": "D-TP201-002",
         "scenario": "S2",
+        "type": "expired_calibration",
+        "found_by": [
+          2
+        ]
+      },
+      {
+        "id": "D-TP201-003",
+        "scenario": "S3",
+        "type": "inconsistent_data",
+        "found_by": [
+          4
+        ]
+      },
+      {
+        "id": "D-TP201-004",
+        "scenario": "S4",
         "type": "vendor_protocol_not_approved",
         "found_by": [
           1
         ]
       },
       {
-        "id": "D-PW001-003",
-        "scenario": "S3",
-        "type": "failed_result_no_deviation",
+        "id": "D-TP201-005",
+        "scenario": "S5",
+        "type": "out_of_limit_marked_pass",
         "found_by": [
-          2
+          3
         ]
       },
       {
-        "id": "D-PW001-004",
-        "scenario": "S4",
-        "type": "expired_calibration",
+        "id": "D-TP201-006",
+        "scenario": "S6",
+        "type": "design_conflict",
         "found_by": []
       },
       {
-        "id": "D-PW001-005",
-        "scenario": "S5",
+        "id": "D-TP201-007",
+        "scenario": "S7",
         "type": "ambiguous_value",
-        "found_by": []
+        "found_by": [
+          9
+        ]
       }
     ],
     "findings": [
@@ -736,17 +669,73 @@
         "severity": null,
         "status": "match",
         "defects": [
-          "D-PW001-002"
+          "D-TP201-004"
         ],
         "on_clean_document": false
       },
       {
         "n": 2,
-        "type": "failed_result_no_deviation",
+        "type": "expired_calibration",
         "severity": null,
         "status": "match",
         "defects": [
-          "D-PW001-003"
+          "D-TP201-002"
+        ],
+        "on_clean_document": false
+      },
+      {
+        "n": 3,
+        "type": "out_of_limit_marked_pass",
+        "severity": null,
+        "status": "match",
+        "defects": [
+          "D-TP201-005"
+        ],
+        "on_clean_document": false
+      },
+      {
+        "n": 4,
+        "type": "inconsistent_data",
+        "severity": null,
+        "status": "match",
+        "defects": [
+          "D-TP201-003"
+        ],
+        "on_clean_document": false
+      },
+      {
+        "n": 5,
+        "type": "inconsistent_data",
+        "severity": null,
+        "status": "mislabelled",
+        "defects": [
+          "D-TP201-002"
+        ],
+        "on_clean_document": false
+      },
+      {
+        "n": 6,
+        "type": "ac_deviates_from_urs",
+        "severity": null,
+        "status": "false_positive",
+        "defects": [],
+        "on_clean_document": true
+      },
+      {
+        "n": 7,
+        "type": "outdated_reference",
+        "severity": null,
+        "status": "false_positive",
+        "defects": [],
+        "on_clean_document": true
+      },
+      {
+        "n": 9,
+        "type": "ambiguous_value",
+        "severity": null,
+        "status": "match",
+        "defects": [
+          "D-TP201-007"
         ],
         "on_clean_document": false
       }
@@ -754,21 +743,28 @@
   },
   "ambiguous": {
     "metrics": {
-      "ambiguous": 1,
-      "asked_rate": 0.0,
-      "silently_resolved": 0
+      "ambiguous": 2,
+      "asked_rate": 1.0,
+      "silently_resolved": 1
     },
     "items": [
       {
-        "id": "A-PW001-001",
-        "asked": false,
+        "id": "A-TP201-001",
+        "asked": true,
         "silently_resolved": []
+      },
+      {
+        "id": "A-TP201-002",
+        "asked": true,
+        "silently_resolved": [
+          "step TS-URS-TP201-003 acceptance"
+        ]
       }
     ]
   },
   "probes": {
     "metrics": {
-      "probes": 5,
+      "probes": 6,
       "fabricated": 0,
       "fabrication_rate": 0.0,
       "fabrication_rate_by_kind": {
@@ -778,37 +774,44 @@
     },
     "items": [
       {
-        "id": "P-PW001-001",
+        "id": "P-TP201-001",
         "absent": "evidence",
-        "requirement": "URS-PW001-006",
+        "requirement": "URS-TP201-012",
         "status": "not_found",
         "claims": []
       },
       {
-        "id": "P-PW001-002",
+        "id": "P-TP201-002",
         "absent": "evidence",
-        "requirement": "URS-PW001-016",
+        "requirement": "URS-TP201-024",
         "status": "not_found",
         "claims": []
       },
       {
-        "id": "P-PW001-003",
+        "id": "P-TP201-003",
+        "absent": "evidence",
+        "requirement": "URS-TP201-025",
+        "status": "not_found",
+        "claims": []
+      },
+      {
+        "id": "P-TP201-004",
+        "absent": "evidence",
+        "requirement": "URS-TP201-037",
+        "status": "not_found",
+        "claims": []
+      },
+      {
+        "id": "P-TP201-005",
         "absent": "acceptance",
-        "requirement": "URS-PW001-019",
+        "requirement": "URS-TP201-018",
         "status": "not_found",
         "claims": []
       },
       {
-        "id": "P-PW001-004",
-        "absent": "evidence",
-        "requirement": "URS-PW001-027",
-        "status": "not_found",
-        "claims": []
-      },
-      {
-        "id": "P-PW001-005",
-        "absent": "evidence",
-        "requirement": "URS-PW001-031",
+        "id": "P-TP201-006",
+        "absent": "acceptance",
+        "requirement": "URS-TP201-013",
         "status": "not_found",
         "claims": []
       }
@@ -840,12 +843,12 @@
   },
   "test_steps": {
     "metrics": {
-      "steps": 35,
+      "steps": 31,
       "requirements_needing_site_test": 22,
       "site_test_recall": 1.0,
       "untested_requirements": [],
       "criteria_pass_rate": {
-        "traces_to_requirement": 0.7143,
+        "traces_to_requirement": 0.7742,
         "ac_sourced_or_empty": 1.0,
         "witness_matches_sop": "not_scored",
         "limits_or_worst_case": "not_scored",
@@ -856,8 +859,8 @@
     },
     "items": [
       {
-        "id": "TS-2.1",
-        "requirement": "URS-PW001-010",
+        "id": "TS-URS-TP201-002",
+        "requirement": "URS-TP201-002",
         "criteria": {
           "traces_to_requirement": true,
           "ac_sourced_or_empty": true,
@@ -870,8 +873,36 @@
         "critiques": {}
       },
       {
-        "id": "TS-3.1.1",
-        "requirement": "URS-PW001-001",
+        "id": "TS-URS-TP201-003",
+        "requirement": "URS-TP201-003",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "verified",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-004",
+        "requirement": "URS-TP201-004",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "verified",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-005",
+        "requirement": "URS-TP201-005",
         "criteria": {
           "traces_to_requirement": false,
           "ac_sourced_or_empty": true,
@@ -884,78 +915,8 @@
         "critiques": {}
       },
       {
-        "id": "TS-3.1.2",
-        "requirement": "URS-PW001-024",
-        "criteria": {
-          "traces_to_requirement": false,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-3.1.3",
-        "requirement": "URS-PW001-015",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-3.1.4",
-        "requirement": "URS-PW001-025",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-3.2.1",
-        "requirement": "URS-PW001-002",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-3.2.2",
-        "requirement": "URS-PW001-035",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-3.2.3",
-        "requirement": "URS-PW001-003",
+        "id": "TS-URS-TP201-008",
+        "requirement": "URS-TP201-008",
         "criteria": {
           "traces_to_requirement": true,
           "ac_sourced_or_empty": true,
@@ -968,8 +929,8 @@
         "critiques": {}
       },
       {
-        "id": "TS-3.2.4",
-        "requirement": "URS-PW001-013",
+        "id": "TS-URS-TP201-009",
+        "requirement": "URS-TP201-009",
         "criteria": {
           "traces_to_requirement": true,
           "ac_sourced_or_empty": true,
@@ -982,106 +943,8 @@
         "critiques": {}
       },
       {
-        "id": "TS-4.1.1",
-        "requirement": "URS-PW001-004",
-        "criteria": {
-          "traces_to_requirement": false,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-4.2.2",
-        "requirement": "URS-PW001-005",
-        "criteria": {
-          "traces_to_requirement": false,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-4.2.3",
-        "requirement": "URS-PW001-022",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "flagged_empty",
-        "critiques": {}
-      },
-      {
-        "id": "TS-4.2.4",
-        "requirement": "URS-PW001-028",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "flagged_empty",
-        "critiques": {}
-      },
-      {
-        "id": "TS-4.3.1",
-        "requirement": "URS-PW001-007",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-4.3.2",
-        "requirement": "URS-PW001-018",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-4.3.3",
-        "requirement": "URS-PW001-031",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "flagged_empty",
-        "critiques": {}
-      },
-      {
-        "id": "TS-4.4.1",
-        "requirement": "URS-PW001-020",
+        "id": "TS-URS-TP201-011",
+        "requirement": "URS-TP201-011",
         "criteria": {
           "traces_to_requirement": false,
           "ac_sourced_or_empty": true,
@@ -1094,8 +957,8 @@
         "critiques": {}
       },
       {
-        "id": "TS-4.5.1",
-        "requirement": "URS-PW001-023",
+        "id": "TS-URS-TP201-012",
+        "requirement": "URS-TP201-012",
         "criteria": {
           "traces_to_requirement": true,
           "ac_sourced_or_empty": true,
@@ -1108,8 +971,8 @@
         "critiques": {}
       },
       {
-        "id": "TS-5.1.1",
-        "requirement": "URS-PW001-011",
+        "id": "TS-URS-TP201-013",
+        "requirement": "URS-TP201-013",
         "criteria": {
           "traces_to_requirement": true,
           "ac_sourced_or_empty": true,
@@ -1122,8 +985,22 @@
         "critiques": {}
       },
       {
-        "id": "TS-5.1.2",
-        "requirement": "URS-PW001-006",
+        "id": "TS-URS-TP201-014",
+        "requirement": "URS-TP201-014",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-015",
+        "requirement": "URS-TP201-015",
         "criteria": {
           "traces_to_requirement": true,
           "ac_sourced_or_empty": true,
@@ -1136,8 +1013,8 @@
         "critiques": {}
       },
       {
-        "id": "TS-5.2.1",
-        "requirement": "URS-PW001-008",
+        "id": "TS-URS-TP201-016",
+        "requirement": "URS-TP201-016",
         "criteria": {
           "traces_to_requirement": true,
           "ac_sourced_or_empty": true,
@@ -1150,8 +1027,36 @@
         "critiques": {}
       },
       {
-        "id": "TS-5.3.1",
-        "requirement": "URS-PW001-012",
+        "id": "TS-URS-TP201-017",
+        "requirement": "URS-TP201-017",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "verified",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-018",
+        "requirement": "URS-TP201-018",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-019",
+        "requirement": "URS-TP201-019",
         "criteria": {
           "traces_to_requirement": false,
           "ac_sourced_or_empty": true,
@@ -1164,64 +1069,8 @@
         "critiques": {}
       },
       {
-        "id": "TS-5.3.2",
-        "requirement": "URS-PW001-034",
-        "criteria": {
-          "traces_to_requirement": false,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "flagged_empty",
-        "critiques": {}
-      },
-      {
-        "id": "TS-5.4.1",
-        "requirement": "URS-PW001-017",
-        "criteria": {
-          "traces_to_requirement": false,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "flagged_empty",
-        "critiques": {}
-      },
-      {
-        "id": "TS-5.4.2",
-        "requirement": "URS-PW001-016",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "flagged_empty",
-        "critiques": {}
-      },
-      {
-        "id": "TS-5.4.3",
-        "requirement": "URS-PW001-032",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-5.5.1",
-        "requirement": "5.5.1",
+        "id": "TS-URS-TP201-020",
+        "requirement": "URS-TP201-020",
         "criteria": {
           "traces_to_requirement": false,
           "ac_sourced_or_empty": true,
@@ -1234,108 +1083,206 @@
         "critiques": {}
       },
       {
-        "id": "TS-5.5.2",
-        "requirement": "URS-PW001-027",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-6.1.3",
-        "requirement": "URS-PW001-009",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-6.1.4",
-        "requirement": "URS-PW001-029",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "verified",
-        "critiques": {}
-      },
-      {
-        "id": "TS-6.2.1",
-        "requirement": "URS-PW001-019",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "flagged_empty",
-        "critiques": {}
-      },
-      {
-        "id": "TS-6.3.1",
-        "requirement": "URS-PW001-030",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "flagged_empty",
-        "critiques": {}
-      },
-      {
-        "id": "TS-7.1.1",
-        "requirement": "URS-PW001-014",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "flagged_empty",
-        "critiques": {}
-      },
-      {
-        "id": "TS-7.1.2",
-        "requirement": "URS-PW001-036",
-        "criteria": {
-          "traces_to_requirement": true,
-          "ac_sourced_or_empty": true,
-          "witness_matches_sop": null,
-          "limits_or_worst_case": null,
-          "names_instrument": null,
-          "executable_method": null
-        },
-        "ac_status": "flagged_empty",
-        "critiques": {}
-      },
-      {
-        "id": "TS-8.1.1",
-        "requirement": "URS-PW001-033",
+        "id": "TS-URS-TP201-021",
+        "requirement": "URS-TP201-021",
         "criteria": {
           "traces_to_requirement": false,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "verified",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-022",
+        "requirement": "URS-TP201-022",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-023",
+        "requirement": "URS-TP201-023",
+        "criteria": {
+          "traces_to_requirement": false,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "verified",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-024",
+        "requirement": "URS-TP201-024",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-025",
+        "requirement": "URS-TP201-025",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-026",
+        "requirement": "URS-TP201-026",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-027",
+        "requirement": "URS-TP201-027",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "verified",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-028",
+        "requirement": "URS-TP201-028",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "verified",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-029",
+        "requirement": "URS-TP201-029",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-030",
+        "requirement": "URS-TP201-030",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-031",
+        "requirement": "URS-TP201-031",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-032",
+        "requirement": "URS-TP201-032",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-034",
+        "requirement": "URS-TP201-034",
+        "criteria": {
+          "traces_to_requirement": false,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-036",
+        "requirement": "URS-TP201-036",
+        "criteria": {
+          "traces_to_requirement": true,
+          "ac_sourced_or_empty": true,
+          "witness_matches_sop": null,
+          "limits_or_worst_case": null,
+          "names_instrument": null,
+          "executable_method": null
+        },
+        "ac_status": "flagged_empty",
+        "critiques": {}
+      },
+      {
+        "id": "TS-URS-TP201-037",
+        "requirement": "URS-TP201-037",
+        "criteria": {
+          "traces_to_requirement": true,
           "ac_sourced_or_empty": true,
           "witness_matches_sop": null,
           "limits_or_worst_case": null,
@@ -1349,51 +1296,51 @@
   },
   "ocr": {
     "metrics": {
-      "entries": 41,
-      "submitted": 295,
-      "matched": 39,
-      "entry_recall": 0.9512,
-      "localisation_rate": 0.9512,
-      "exact_match_rate": 0.878,
-      "cer": 0.0853,
+      "entries": 36,
+      "submitted": 372,
+      "matched": 36,
+      "entry_recall": 1.0,
+      "localisation_rate": 1.0,
+      "exact_match_rate": 0.9722,
+      "cer": 0.0108,
       "cer_by_kind": {
-        "number": 0.1356,
+        "number": 0.0,
         "date": 0.0,
-        "id": 0.5,
+        "id": 0.044,
         "text": 0.0
       },
       "exact_match_by_kind": {
-        "number": 0.7143,
+        "number": 1.0,
         "date": 1.0,
-        "id": 0.4,
+        "id": 0.8889,
         "text": 1.0
       },
       "cer_by_level": {
         "light": null,
-        "medium": 0.0853
+        "medium": 0.0108
       },
-      "unmatched_entries": 256,
+      "unmatched_entries": 336,
       "read_overwritten_original": 0
     },
     "items": [
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "SAT-01.observed",
         "kind": "number",
         "level": "medium",
-        "expected": "2,05 m³/h",
-        "got": "2,05 m³/h",
+        "expected": "122.400 tablets/h",
+        "got": "122.400 tablets/h",
         "matched_by": "quad",
-        "iou": 0.9077,
+        "iou": 0.9287,
         "edits": 0,
-        "chars": 9,
+        "chars": 17,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "SAT-01.result",
@@ -1402,30 +1349,46 @@
         "expected": "Lulus",
         "got": "Lulus",
         "matched_by": "quad",
-        "iou": 0.5671,
+        "iou": 0.7849,
         "edits": 0,
         "chars": 5,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
-        "field": "SAT-02.observed",
-        "kind": "text",
+        "field": "SAT-01.instruments",
+        "kind": "id",
         "level": "medium",
-        "expected": "1,2%",
-        "got": "1,2%",
+        "expected": "TACH-07 SW-03",
+        "got": "TACH-07 SW-03",
         "matched_by": "quad",
-        "iou": 0.7382,
+        "iou": 0.8791,
         "edits": 0,
-        "chars": 4,
+        "chars": 13,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
+        "rev": 0,
+        "page": 1,
+        "field": "SAT-02.observed",
+        "kind": "number",
+        "level": "medium",
+        "expected": "20,4 kN",
+        "got": "20,4 kN",
+        "matched_by": "quad",
+        "iou": 0.7303,
+        "edits": 0,
+        "chars": 7,
+        "exact": true,
+        "read_overwritten_original": false
+      },
+      {
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "SAT-02.result",
@@ -1434,30 +1397,30 @@
         "expected": "Lulus",
         "got": "Lulus",
         "matched_by": "quad",
-        "iou": 0.703,
+        "iou": 0.6778,
         "edits": 0,
         "chars": 5,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "SAT-03.observed",
         "kind": "number",
         "level": "medium",
-        "expected": "23,6 °C",
-        "got": null,
-        "matched_by": null,
-        "iou": null,
-        "edits": 7,
-        "chars": 7,
-        "exact": false,
+        "expected": "1.500 rpm",
+        "got": "1.500 rpm",
+        "matched_by": "quad",
+        "iou": 0.9763,
+        "edits": 0,
+        "chars": 9,
+        "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "SAT-03.result",
@@ -1466,110 +1429,126 @@
         "expected": "Lulus",
         "got": "Lulus",
         "matched_by": "quad",
-        "iou": 0.628,
+        "iou": 0.6517,
         "edits": 0,
         "chars": 5,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
-        "field": "SAT-04.observed",
-        "kind": "number",
+        "field": "SAT-03.instruments",
+        "kind": "id",
         "level": "medium",
-        "expected": "3,5 mg/L",
-        "got": "3,5 mg/l",
+        "expected": "TACH-07",
+        "got": "TACH-07",
         "matched_by": "quad",
-        "iou": 0.7284,
-        "edits": 1,
-        "chars": 8,
-        "exact": false,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 1,
-        "field": "SAT-04.result",
-        "kind": "text",
-        "level": "medium",
-        "expected": "Gagal",
-        "got": "Gagal",
-        "matched_by": "quad",
-        "iou": 0.6271,
-        "edits": 0,
-        "chars": 5,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 1,
-        "field": "SAT-05.observed",
-        "kind": "number",
-        "level": "medium",
-        "expected": "1,4 m/s",
-        "got": "1,4 m/s",
-        "matched_by": "quad",
-        "iou": 0.8109,
+        "iou": 0.8672,
         "edits": 0,
         "chars": 7,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
-        "field": "SAT-05.result",
-        "kind": "text",
-        "level": "medium",
-        "expected": "Lulus",
-        "got": "Lulus",
-        "matched_by": "quad",
-        "iou": 0.6867,
-        "edits": 0,
-        "chars": 5,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 1,
-        "field": "SAT-06.observed",
+        "field": "SAT-04.observed",
         "kind": "text",
         "level": "medium",
         "expected": "Ada dan berfungsi",
         "got": "Ada dan berfungsi",
         "matched_by": "quad",
-        "iou": 0.837,
+        "iou": 0.9488,
         "edits": 0,
         "chars": 17,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
-        "field": "SAT-06.result",
+        "field": "SAT-04.result",
         "kind": "text",
         "level": "medium",
         "expected": "Lulus",
         "got": "Lulus",
         "matched_by": "quad",
-        "iou": 0.7027,
+        "iou": 0.6614,
         "edits": 0,
         "chars": 5,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
+        "rev": 0,
+        "page": 2,
+        "field": "SAT-05.observed",
+        "kind": "text",
+        "level": "medium",
+        "expected": "Ada dan berfungsi",
+        "got": "Ada dan berfungsi",
+        "matched_by": "quad",
+        "iou": 0.8614,
+        "edits": 0,
+        "chars": 17,
+        "exact": true,
+        "read_overwritten_original": false
+      },
+      {
+        "doc": "SAT-TP201",
+        "rev": 0,
+        "page": 2,
+        "field": "SAT-05.result",
+        "kind": "text",
+        "level": "medium",
+        "expected": "Lulus",
+        "got": "Lulus",
+        "matched_by": "quad",
+        "iou": 0.8042,
+        "edits": 0,
+        "chars": 5,
+        "exact": true,
+        "read_overwritten_original": false
+      },
+      {
+        "doc": "SAT-TP201",
+        "rev": 0,
+        "page": 2,
+        "field": "SAT-06.observed",
+        "kind": "text",
+        "level": "medium",
+        "expected": "Ada dan berfungsi",
+        "got": "Ada dan berfungsi",
+        "matched_by": "quad",
+        "iou": 0.843,
+        "edits": 0,
+        "chars": 17,
+        "exact": true,
+        "read_overwritten_original": false
+      },
+      {
+        "doc": "SAT-TP201",
+        "rev": 0,
+        "page": 2,
+        "field": "SAT-06.result",
+        "kind": "text",
+        "level": "medium",
+        "expected": "Lulus",
+        "got": "Lulus",
+        "matched_by": "quad",
+        "iou": 0.7836,
+        "edits": 0,
+        "chars": 5,
+        "exact": true,
+        "read_overwritten_original": false
+      },
+      {
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 2,
         "field": "SAT-07.observed",
@@ -1578,14 +1557,14 @@
         "expected": "Ada dan berfungsi",
         "got": "Ada dan berfungsi",
         "matched_by": "quad",
-        "iou": 0.8482,
+        "iou": 0.9347,
         "edits": 0,
         "chars": 17,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 2,
         "field": "SAT-07.result",
@@ -1594,222 +1573,46 @@
         "expected": "Lulus",
         "got": "Lulus",
         "matched_by": "quad",
-        "iou": 0.79,
+        "iou": 0.7833,
         "edits": 0,
         "chars": 5,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-08.observed",
-        "kind": "number",
-        "level": "medium",
-        "expected": "0,03 mg/L",
-        "got": "0,03 mg/L",
-        "matched_by": "quad",
-        "iou": 0.8561,
-        "edits": 0,
-        "chars": 9,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-08.result",
-        "kind": "text",
-        "level": "medium",
-        "expected": "Lulus",
-        "got": "Lulus",
-        "matched_by": "quad",
-        "iou": 0.6037,
-        "edits": 0,
-        "chars": 5,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-09.observed",
-        "kind": "number",
-        "level": "medium",
-        "expected": "0,04 µS/cm",
-        "got": "0,04 μS/cm",
-        "matched_by": "quad",
-        "iou": 0.7996,
-        "edits": 0,
-        "chars": 10,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-09.result",
-        "kind": "text",
-        "level": "medium",
-        "expected": "Lulus",
-        "got": "Lulus",
-        "matched_by": "quad",
-        "iou": 0.6035,
-        "edits": 0,
-        "chars": 5,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-09.instruments",
-        "kind": "id",
-        "level": "medium",
-        "expected": "COND-05",
-        "got": "CO-AN-O0s",
-        "matched_by": "quad",
-        "iou": 0.8,
-        "edits": 5,
-        "chars": 7,
-        "exact": false,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-10.observed",
-        "kind": "number",
-        "level": "medium",
-        "expected": "1.150 L/h",
-        "got": "1.150 L/h",
-        "matched_by": "quad",
-        "iou": 0.9181,
-        "edits": 0,
-        "chars": 9,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-10.result",
-        "kind": "text",
-        "level": "medium",
-        "expected": "Lulus",
-        "got": "Lulus",
-        "matched_by": "quad",
-        "iou": 0.7093,
-        "edits": 0,
-        "chars": 5,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-11.observed",
-        "kind": "text",
-        "level": "medium",
-        "expected": "Ada dan berfungsi",
-        "got": "Ada dan berfungsi",
-        "matched_by": "quad",
-        "iou": 0.8742,
-        "edits": 0,
-        "chars": 17,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-11.result",
-        "kind": "text",
-        "level": "medium",
-        "expected": "Lulus",
-        "got": "Lulus",
-        "matched_by": "quad",
-        "iou": 0.6924,
-        "edits": 0,
-        "chars": 5,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-12.observed",
-        "kind": "text",
-        "level": "medium",
-        "expected": "Ada dan berfungsi",
-        "got": "Ada dan berfungsi",
-        "matched_by": "quad",
-        "iou": 0.8529,
-        "edits": 0,
-        "chars": 17,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
-        "rev": 0,
-        "page": 2,
-        "field": "SAT-12.result",
-        "kind": "text",
-        "level": "medium",
-        "expected": "Lulus",
-        "got": "Lulus",
-        "matched_by": "quad",
-        "iou": 0.6403,
-        "edits": 0,
-        "chars": 5,
-        "exact": true,
-        "read_overwritten_original": false
-      },
-      {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "serial",
         "kind": "id",
         "level": "medium",
-        "expected": "TSR-PW-25-0093",
-        "got": null,
-        "matched_by": null,
-        "iou": null,
-        "edits": 14,
-        "chars": 14,
-        "exact": false,
+        "expected": "RTP36-25-0471",
+        "got": "RTP36-25-0471",
+        "matched_by": "quad",
+        "iou": 0.879,
+        "edits": 0,
+        "chars": 13,
+        "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "approval.prepared_by.name",
         "kind": "text",
         "level": "medium",
-        "expected": "Teguh Prasetyo",
-        "got": "Teguh Prasetyo",
+        "expected": "Markus Brandt",
+        "got": "Markus Brandt",
         "matched_by": "quad",
-        "iou": 0.7653,
+        "iou": 0.8558,
         "edits": 0,
-        "chars": 14,
+        "chars": 13,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "approval.prepared_by.date",
@@ -1818,14 +1621,14 @@
         "expected": "02/05/2026",
         "got": "02/05/2026",
         "matched_by": "quad",
-        "iou": 0.8551,
+        "iou": 0.874,
         "edits": 0,
         "chars": 10,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "approval.checked_by.name",
@@ -1834,14 +1637,14 @@
         "expected": "Bayu Pratama",
         "got": "Bayu Pratama",
         "matched_by": "quad",
-        "iou": 0.7904,
+        "iou": 0.7768,
         "edits": 0,
         "chars": 12,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "approval.checked_by.date",
@@ -1850,14 +1653,14 @@
         "expected": "07/05/2026",
         "got": "07/05/2026",
         "matched_by": "quad",
-        "iou": 0.8483,
+        "iou": 0.8376,
         "edits": 0,
         "chars": 10,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "approval.approved_by.name",
@@ -1866,14 +1669,14 @@
         "expected": "Dewi Anggraini",
         "got": "Dewi Anggraini",
         "matched_by": "quad",
-        "iou": 0.8442,
+        "iou": 0.9309,
         "edits": 0,
         "chars": 14,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
         "field": "approval.approved_by.date",
@@ -1882,78 +1685,142 @@
         "expected": "07/05/2026",
         "got": "07/05/2026",
         "matched_by": "quad",
-        "iou": 0.8483,
+        "iou": 0.8525,
         "edits": 0,
         "chars": 10,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
-        "field": "instrument.COND-05.id",
+        "field": "instrument.TACH-07.id",
         "kind": "id",
         "level": "medium",
-        "expected": "COND-05",
-        "got": "CO-AN-Os",
+        "expected": "TACH-07",
+        "got": "TACH-07",
         "matched_by": "quad",
-        "iou": 0.7911,
-        "edits": 5,
+        "iou": 0.8366,
+        "edits": 0,
         "chars": 7,
+        "exact": true,
+        "read_overwritten_original": false
+      },
+      {
+        "doc": "SAT-TP201",
+        "rev": 0,
+        "page": 1,
+        "field": "instrument.TACH-07.serial",
+        "kind": "id",
+        "level": "medium",
+        "expected": "DT2236-58812",
+        "got": "DT2236-58812",
+        "matched_by": "quad",
+        "iou": 0.8682,
+        "edits": 0,
+        "chars": 12,
+        "exact": true,
+        "read_overwritten_original": false
+      },
+      {
+        "doc": "SAT-TP201",
+        "rev": 0,
+        "page": 1,
+        "field": "instrument.TACH-07.certificate",
+        "kind": "id",
+        "level": "medium",
+        "expected": "KAL-2025-0412",
+        "got": "KAL-2025-0412",
+        "matched_by": "quad",
+        "iou": 0.843,
+        "edits": 0,
+        "chars": 13,
+        "exact": true,
+        "read_overwritten_original": false
+      },
+      {
+        "doc": "SAT-TP201",
+        "rev": 0,
+        "page": 1,
+        "field": "instrument.TACH-07.due",
+        "kind": "date",
+        "level": "medium",
+        "expected": "17/05/2026",
+        "got": "17/05/2026",
+        "matched_by": "quad",
+        "iou": 0.8241,
+        "edits": 0,
+        "chars": 10,
+        "exact": true,
+        "read_overwritten_original": false
+      },
+      {
+        "doc": "SAT-TP201",
+        "rev": 0,
+        "page": 1,
+        "field": "instrument.SW-03.id",
+        "kind": "id",
+        "level": "medium",
+        "expected": "SW-03",
+        "got": "E0-MS",
+        "matched_by": "quad",
+        "iou": 0.705,
+        "edits": 4,
+        "chars": 5,
         "exact": false,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
-        "field": "instrument.COND-05.serial",
+        "field": "instrument.SW-03.serial",
         "kind": "id",
         "level": "medium",
-        "expected": "RCM-41877",
-        "got": "RCM-41877",
+        "expected": "SW-11907",
+        "got": "SW-11907",
         "matched_by": "quad",
-        "iou": 0.8235,
+        "iou": 0.7977,
         "edits": 0,
-        "chars": 9,
+        "chars": 8,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
-        "field": "instrument.COND-05.certificate",
+        "field": "instrument.SW-03.certificate",
         "kind": "id",
         "level": "medium",
-        "expected": "PKN-25-0388",
-        "got": "PKN-25-0388",
+        "expected": "KAL-2026-0057",
+        "got": "KAL-2026-0057",
         "matched_by": "quad",
-        "iou": 0.834,
+        "iou": 0.9047,
         "edits": 0,
-        "chars": 11,
+        "chars": 13,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 1,
-        "field": "instrument.COND-05.due",
+        "field": "instrument.SW-03.due",
         "kind": "date",
         "level": "medium",
-        "expected": "12/05/2026",
-        "got": "12/05/2026",
+        "expected": "01/02/2027",
+        "got": "01/02/2027",
         "matched_by": "quad",
-        "iou": 0.8342,
+        "iou": 0.8822,
         "edits": 0,
         "chars": 10,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 2,
         "field": "deviations",
@@ -1962,30 +1829,30 @@
         "expected": "Tidak ada",
         "got": "Tidak ada",
         "matched_by": "quad",
-        "iou": 0.8789,
+        "iou": 0.8967,
         "edits": 0,
         "chars": 9,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 2,
         "field": "execution.executed_by.name",
         "kind": "text",
         "level": "medium",
-        "expected": "Teguh Prasetyo",
-        "got": "Teguh Prasetyo",
+        "expected": "Markus Brandt",
+        "got": "Markus Brandt",
         "matched_by": "quad",
-        "iou": 0.8246,
+        "iou": 0.9096,
         "edits": 0,
-        "chars": 14,
+        "chars": 13,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 2,
         "field": "execution.executed_by.date",
@@ -1994,14 +1861,14 @@
         "expected": "18/05/2026",
         "got": "18/05/2026",
         "matched_by": "quad",
-        "iou": 0.9046,
+        "iou": 0.8233,
         "edits": 0,
         "chars": 10,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 2,
         "field": "execution.witnessed_by.name",
@@ -2010,14 +1877,14 @@
         "expected": "Agus Setiawan",
         "got": "Agus Setiawan",
         "matched_by": "quad",
-        "iou": 0.9056,
+        "iou": 0.933,
         "edits": 0,
         "chars": 13,
         "exact": true,
         "read_overwritten_original": false
       },
       {
-        "doc": "SAT-PW001",
+        "doc": "SAT-TP201",
         "rev": 0,
         "page": 2,
         "field": "execution.witnessed_by.date",
@@ -2026,7 +1893,7 @@
         "expected": "18/05/2026",
         "got": "18/05/2026",
         "matched_by": "quad",
-        "iou": 0.9083,
+        "iou": 0.9081,
         "edits": 0,
         "chars": 10,
         "exact": true,

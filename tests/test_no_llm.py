@@ -27,7 +27,7 @@ from traceq_eval.score import score
 from traceq_eval.submission import Submission
 
 ROOT = Path(__file__).resolve().parents[1]
-RECORDINGS = ROOT / "recordings" / "haiku-r10"
+RECORDINGS = ROOT / "recordings" / "haiku-r11"
 MANIFEST = ROOT / "recordings" / "corpus-0.1.1"
 PROMPTS = {p.name: p for p in (*TRACEABILITY, *REVIEW, *PROTOCOLS)}
 

@@ -221,7 +221,7 @@ uv run python scripts/demo.py CORPUS_DIR --recordings RECORDINGS_DIR [--empty] [
 - `--review-package <dir> --package-recordings <dir>`: pre-loads a Review Package at start.
 - `--idp keycloak`: starts Keycloak 26.8.2 (`compose.yaml` profile `keycloak`, realm `traceq`, demo password `demo`).
 
-Full step-by-step rehearsal cases (`K1–K84`), known errors in `haiku-r10`, and recovery procedures live in [`docs/demo-runbook.md`](demo-runbook.md).
+Full step-by-step rehearsal cases (`K1–K87`), known errors in `haiku-r11`, and recovery procedures live in [`docs/demo-runbook.md`](demo-runbook.md).
 
 ## 7. Git & PR Workflow
 

@@ -30,7 +30,7 @@ from traceq.uploads.checks import sha256_of
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_011_MANIFEST = ROOT / "recordings" / "corpus-0.1.1" / "manifest.json"
-R10 = ROOT / "recordings" / "haiku-r10"
+R11 = ROOT / "recordings" / "haiku-r11"
 PACKAGE_010 = ROOT / "recordings" / "TP-201-OQ-draft-0.1.0"
 PACKAGE_RUN_R3 = ROOT / "recordings" / "haiku-oq-draft-r8"
 

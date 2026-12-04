@@ -22,7 +22,7 @@ from traceq_eval.score import GATES
 
 ROOT = Path(__file__).parents[1]
 SCRIPT = ROOT / "scripts" / "heldout_summary.py"
-TP201 = ROOT / "recordings" / "haiku-r10" / "report-TP-201.json"
+TP201 = ROOT / "recordings" / "haiku-r11" / "report-TP-201.json"
 MARKER = "zq_injected_marker"
 ID = re.compile(r"\b[A-Z]{1,5}(-[A-Z0-9]{1,8}){1,3}\b")
 

@@ -1,6 +1,6 @@
 {
-  "run_id": "20261117T211730Z-527c71",
-  "created": "2026-11-17T21:17:30.141926+00:00",
+  "run_id": "20261204T125309Z-add44c",
+  "created": "2026-12-04T12:53:09.870521+00:00",
   "system": "traceq",
   "pipeline_version": "0.3.0",
   "mode": "live",
@@ -27,37 +27,41 @@
       {
         "doc_id": "URS-TP202",
         "rev": 0,
+        "type": "urs",
         "sha256": "d94ea49192a71ca1b2fe8904f197c8cc66ed04856f4d6e6f877e1400e9f847af"
       },
       {
         "doc_id": "FAT-TP202",
         "rev": 0,
+        "type": "fat",
         "sha256": "8cbf6c1710dc97487c19e1ceb582c8139b80058a67d479013031eca5ed4853cb"
       },
       {
         "doc_id": "VA-2025-008",
         "rev": 0,
+        "type": "vendor_assessment",
         "sha256": "934b8f890bfd924c3579cb7ce415cbbaf06a1e2ea3bb2c74c51f55eda493e62a"
       },
       {
         "doc_id": "VMP-TP202",
         "rev": 0,
+        "type": "vmp",
         "sha256": "fb0d5b6f9b604100436bf691499ca35256e844cd3d52693d3499eb88cf360640"
       }
     ]
   },
   "calls": {
     "total": 62,
-    "replayed": 61,
-    "live": 1
+    "replayed": 62,
+    "live": 0
   },
   "tokens": {
     "input": 123561,
     "output": 16207
   },
   "cost_usd": 0.01023,
-  "live_cost_usd": 0.000613,
-  "max_usd": 0.01,
+  "live_cost_usd": 0.0,
+  "max_usd": 0.4,
   "price_table": {
     "batch_discount": 0.5
   },
@@ -149,8 +153,8 @@
     }
   ],
   "duration": {
-    "total_seconds": 154.984,
-    "live_seconds": 154.852
+    "total_seconds": 0.32,
+    "live_seconds": 0.0
   },
   "not_read": []
 }

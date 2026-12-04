@@ -77,17 +77,17 @@ class Target:
     """The report stays the record of its run at its scorer; only the baseline is re-stamped."""
 
 
-R10 = "recordings/haiku-r10"
+R11 = "recordings/haiku-r11"
 R8 = "recordings/haiku-oq-draft-r8"
 R3 = "recordings/haiku-oq-draft-r3"
-PW001 = "recordings/PW-001/haiku-r10"
+PW001 = "recordings/PW-001/haiku-r11"
 
 
 def _r8(report: str, run: str, baseline: str | None, draft_rev: int) -> Target:
     """r8: the 0.2.0 Review Package run over one revision of its draft."""
     return Target(
         "recordings/corpus-0.1.1",
-        R10,
+        R11,
         "TP-201",
         f"{R8}/{report}",
         f"{R8}/{run}",
@@ -100,20 +100,20 @@ def _r8(report: str, run: str, baseline: str | None, draft_rev: int) -> Target:
 
 
 TARGETS: dict[str, Target] = {
-    "r10-TP-201": Target(
+    "r11-TP-201": Target(
         "recordings/corpus-0.1.1",
-        R10,
+        R11,
         "TP-201",
-        f"{R10}/report-TP-201.json",
-        f"{R10}/run-TP-201.json",
+        f"{R11}/report-TP-201.json",
+        f"{R11}/run-TP-201.json",
         "baselines/TP-201.json",
     ),
-    "r10-TP-202": Target(
+    "r11-TP-202": Target(
         "recordings/corpus-0.1.1",
-        R10,
+        R11,
         "TP-202",
-        f"{R10}/report-TP-202.json",
-        f"{R10}/run-TP-202.json",
+        f"{R11}/report-TP-202.json",
+        f"{R11}/run-TP-202.json",
         "baselines/TP-202.json",
     ),
     "PW-001": Target(
@@ -133,7 +133,7 @@ TARGETS: dict[str, Target] = {
     "r8-rev1": _r8("report-TP-201-OQ-draft-rev1.json", "run-TP-201-OQ-draft-rev1.json", None, 1),
     "r3": Target(
         "recordings/corpus-0.1.1",
-        R10,
+        R11,
         "TP-201",
         f"{R3}/report-TP-201-OQ-draft.json",
         f"{R3}/run-TP-201-OQ-draft.json",
