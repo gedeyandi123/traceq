@@ -11,11 +11,90 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
-from traceq.app.demo import DemoSettings, run_demo
+from traceq.app.demo import DemoSettings, SeedEquipment, run_demo
 
 EQUIPMENT = "TP-201"
+
+
+def default_seed_equipment(today: date | None = None) -> tuple[SeedEquipment, ...]:
+    """Synthetic OSD plant Equipment Registry catalog (per docs/design/synthetic-dataset.md §4).
+
+    Dates are computed relative to ``today`` (demo reset day T0) so due-soon and overdue states
+    stay accurate on every reset at $0 live API spend and without held-out references.
+    """
+    t0 = today if today is not None else date.today()
+
+    def _rel(days: int) -> str:
+        return (t0 + timedelta(days=days)).isoformat()
+
+    return (
+        SeedEquipment(
+            tag="HSMG-101",
+            name="High-Shear Mixer Granulator",
+            category="Granulation",
+            notes=f"Qualified; requalification due soon ({_rel(30)}).",
+        ),
+        SeedEquipment(
+            tag="FBD-101",
+            name="Fluid Bed Dryer",
+            category="Drying",
+            notes=f"Qualified; requalification overdue ({_rel(-20)}); SAT report missing.",
+        ),
+        SeedEquipment(
+            tag="CP-301",
+            name="Coating Pan",
+            category="Coating",
+            notes=(
+                "Qualified; open Change Control (motor replacement; requalification triggered by "
+                f"change); next scheduled {_rel(180)}."
+            ),
+        ),
+        SeedEquipment(
+            tag="BAL-101",
+            name="Analytical Balance 0.1 mg",
+            category="Weighing",
+            notes=f"Qualified; requalification due {_rel(120)}.",
+        ),
+        SeedEquipment(
+            tag="BAL-102",
+            name="Floor Platform Scale 150 kg",
+            category="Weighing",
+            notes=f"Qualified; requalification due {_rel(45)}.",
+        ),
+        SeedEquipment(
+            tag="SV-101",
+            name="Vibratory Sifter",
+            category="Sieving & Milling",
+            notes=f"Qualified; requalification due {_rel(210)}.",
+        ),
+        SeedEquipment(
+            tag="CM-101",
+            name="Conical Mill",
+            category="Sieving & Milling",
+            notes=f"Qualified; requalification due {_rel(150)}.",
+        ),
+        SeedEquipment(
+            tag="MD-201",
+            name="Tablet Metal Detector",
+            category="Compression Support",
+            notes=f"Qualified; requalification due soon ({_rel(15)}).",
+        ),
+        SeedEquipment(
+            tag="DD-201",
+            name="Tablet Deduster",
+            category="Compression Support",
+            notes=f"Qualified; requalification due {_rel(270)}.",
+        ),
+        SeedEquipment(
+            tag="BL-401",
+            name="Blister Packaging Line",
+            category="Packaging",
+            notes=f"Qualified; requalification overdue ({_rel(-5)}).",
+        ),
+    )
 
 
 def main() -> int:
@@ -80,6 +159,7 @@ def main() -> int:
             equipment=EQUIPMENT,
             recordings=a.recordings,
             compose=not a.no_compose,
+            seed_equipment=() if a.empty else default_seed_equipment(),
             **{k: v for k, v in given.items() if v is not None},
         )
     )

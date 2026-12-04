@@ -271,11 +271,23 @@ Run kedua tidak perlu langkah impor terpisah: API membaca folder `runs-demo/` pa
 
 Layar **Laporan Kualifikasi** (`/runs/<id>/report`, di bilah sisi setelah Eksekusi & Deviasi) menampilkan kesimpulan teknis, hitungan per tahap (`IQ`, `OQ`, `IQ/OQ (Belum Dipisah)`, `Referensi Vendor`), silsilah uji ulang, ringkasan deviasi & Saksi, pemberitahuan "Tanda tangan (ADR 0007)" (kalimat lindung nilai sebelum ekspor, label dari backend sesudahnya), formulir penerbitan oleh penyetuju (`dewi`), serta riwayat ekspor PDF yang tidak dapat diubah (ekspor baru memakai template `v3.0.0` yang diperkaya kriteria penerimaan, nilai teramati, instrumen & tanggal kalibrasi, bukti, serta Investigasi & CAPA deviasi; template `v1.0.0` dan `v2.0.0` tetap beku untuk ekspor terdahulu). Layar **Daftar Equipment** (`/equipment`) menampilkan ringkasan siklus hidup per peralatan.
 
+**Benih katalog `/equipment` sintetis (mode normal, `#590`, `$0` panggilan AI).** Saat dijalankan tanpa `--empty`, `scripts/demo.py` mengisi 10 baris peralatan pabrik OSD sintetis melalui `POST /equipment` (per `docs/design/synthetic-dataset.md` §4) dengan tanggal relatif terhadap hari reset (`T0 = today`), tanpa menyentuh set held-out (`TP-202`, `PW-001`). `TP-201` tetap menjadi satu-satunya paket yang dianalisis end-to-end. Mode `scripts/demo.py --empty` tetap memulai dengan 0 peralatan dan 0 run.
+
+| Tag | Peralatan | Kategori | Catatan / status relatif terhadap `T0` |
+|---|---|---|---|
+| `HSMG-101` | High-Shear Mixer Granulator | Granulation | Terkualifikasi; rekualifikasi segera jatuh tempo (`T0+30d`) |
+| `FBD-101` | Fluid Bed Dryer | Drying | Terkualifikasi; rekualifikasi lewat waktu (`T0-20d`), laporan SAT belum ada |
+| `CP-301` | Coating Pan | Coating | Terkualifikasi; Change Control terbuka (penggantian motor; jadwal berikut `T0+180d`) |
+| `BAL-101`, `BAL-102` | Analytical Balance 0.1 mg, Floor Platform Scale 150 kg | Weighing | Terkualifikasi; rekualifikasi `T0+120d`, `T0+45d` |
+| `SV-101`, `CM-101` | Vibratory Sifter, Conical Mill | Sieving & Milling | Terkualifikasi; rekualifikasi `T0+210d`, `T0+150d` |
+| `MD-201`, `DD-201` | Tablet Metal Detector, Tablet Deduster | Compression Support | Terkualifikasi; rekualifikasi `T0+15d` (segera jatuh tempo), `T0+270d` |
+| `BL-401` | Blister Packaging Line | Packaging | Terkualifikasi; rekualifikasi lewat waktu (`T0-5d`) |
+
 | ID | Kasus | Langkah | Hasil yang diharapkan | Hasil |
 |---|---|---|---|---|
 | K53 | Atribut tahap (`IQ`/`OQ`) & `Wajib Saksi` pada Protokol Draft | Masuk sebagai `ayu` → buka `/runs/<id>/protocol` pada protokol Draft → buka laci baris langkah uji → pilih tahap (`IQ`/`OQ`) dan centang **Wajib konfirmasi Saksi** → **Simpan atribut** | Badge tahap dan **Wajib Saksi** muncul di tabel Protokol & Eksekusi; pada Eksekusi, baris wajib Saksi yang belum dikonfirmasi memunculkan pemblokir penyelesaian `unconfirmed_witness_rows` | |
 | K54 | Pratinjau & penerbitan Laporan Kualifikasi (PDF) | Setelah Eksekusi selesai: klik CTA **Buka Laporan Kualifikasi** → masuk sebagai `dewi` (`qualification-approver`) → isi catatan kesimpulan & tanggal rekualifikasi berikutnya → klik **Terbitkan Laporan Kualifikasi (PDF)** → klik **Unduh PDF** | Kesimpulan teknis, hitungan IQ/OQ, dan catatan ADR 0007 tampil; revisi baru (`Rev 1`) muncul di **Riwayat Ekspor** dengan `snapshot_hash`, `pdf_sha256`, dan tautan unduh `/api/executions/{executionId}/qualification-reports/{exportId}/pdf` mengembalikan `application/pdf`; bila kesimpulan `not_qualified`, tanggal rekualifikasi tidak ditampilkan | |
-| K55 | Daftar Equipment (`/equipment`) | Buka `/equipment` saat belum masuk, lalu masuk dan muat ulang `/equipment` | Saat belum masuk: tampil `Alert` masuk + tautan `/signin`. Setelah masuk: tabel menampilkan peralatan, ronde terakhir, protokol, eksekusi (+ deviasi terbuka), kesimpulan Laporan Kualifikasi dengan tautan langsung ke masing-masing `run_id`, dan tanggal rekualifikasi (atau `"Belum dijadwalkan"`) | |
+| K55 | Daftar Equipment (`/equipment`) | Buka `/equipment` saat belum masuk, lalu masuk dan muat ulang `/equipment` | Saat belum masuk: tampil `Alert` masuk + tautan `/signin`. Setelah masuk: tabel menampilkan `TP-201` (1 run) beserta 10 peralatan sintetis (`HSMG-101`, `FBD-101`, `CP-301`, `BAL-101`, `BAL-102`, `SV-101`, `CM-101`, `MD-201`, `DD-201`, `BL-401`, masing-masing 0 run; atau 0 peralatan pada mode `--empty`), ronde terakhir, protokol, eksekusi (+ deviasi terbuka), kesimpulan Laporan Kualifikasi dengan tautan langsung ke masing-masing `run_id`, dan tanggal rekualifikasi (atau `"Belum dijadwalkan"`) | |
 
 ## 15. Keycloak 26 OIDC & Tanda Tangan Elektronik (tahap 8, spec #333 / #317)
 
