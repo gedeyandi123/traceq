@@ -27,14 +27,28 @@ class Ambiguous[T]:
 
 DECIMAL_POINT = {"en": ".", "id": ","}
 _NUMBER = re.compile(r"(?<![\d.,])\d+(?:[.,]\d+)*")
+_GROUPING = {
+    ",": re.compile(r"^[1-9]\d{0,2}(?:,\d{3})+$"),
+    ".": re.compile(r"^[1-9]\d{0,2}(?:\.\d{3})+$"),
+}
 
 
-def _parse(token: str, decimal: str) -> float:
+def _parse(token: str, decimal: str) -> float | None:
     if "." in token and "," in token:
         decimal = token[max(token.rfind("."), token.rfind(","))]
-    elif token.count(decimal) > 1:
+        if token.count(decimal) > 1:
+            return None
+        grouping = "," if decimal == "." else "."
+        return float(token.replace(grouping, "").replace(decimal, "."))
+    if token.count(decimal) > 1:
         return float(token.replace(decimal, ""))
     grouping = "," if decimal == "." else "."
+    if grouping in token and decimal not in token:
+        if _GROUPING[grouping].fullmatch(token):
+            return float(token.replace(grouping, ""))
+        if token.count(grouping) == 1:
+            return float(token.replace(grouping, "."))
+        return float(token.replace(grouping, ""))
     return float(token.replace(grouping, "").replace(decimal, "."))
 
 

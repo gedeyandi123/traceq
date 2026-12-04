@@ -24,7 +24,7 @@ RECORDINGS = ROOT / "recordings"
 BASELINES = ROOT / "baselines"
 
 DEV_BASELINES = {
-    "TP-201.json": "haiku-r10/report-TP-201.json",
+    "TP-201.json": "haiku-r11/report-TP-201.json",
     "TP-201-OQ-draft.json": "haiku-oq-draft-r8/report-TP-201-OQ-draft.json",
     "TP-201-OQ-draft-0.1.0.json": "haiku-oq-draft-r3/report-TP-201-OQ-draft.json",
 }
@@ -76,7 +76,7 @@ def test_revision_1_of_r8_carries_scorer_0_9_0() -> None:
 
 def _report(version: str = "0.8.0") -> dict[str, Any]:
     """The committed TP-201 report (dev) as a stand-in, at ``version``."""
-    report = _json(RECORDINGS / "haiku-r10" / "report-TP-201.json")
+    report = _json(RECORDINGS / "haiku-r11" / "report-TP-201.json")
     return {**report, "scorer_version": version}
 
 

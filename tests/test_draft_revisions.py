@@ -26,7 +26,7 @@ from traceq_eval.report import key_sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "recordings" / "corpus-0.1.1"
-R10 = ROOT / "recordings" / "haiku-r10"
+R11 = ROOT / "recordings" / "haiku-r11"
 PACKAGE = ROOT / "recordings" / "TP-201-OQ-draft-0.1.0"
 PACKAGE_RUN = ROOT / "recordings" / "haiku-oq-draft-r3"
 MODEL = "claude-haiku-5-5"
@@ -165,7 +165,7 @@ def _run(out: Path, package: Path, store: Path = PACKAGE_RUN, **kwargs: Any) -> 
     return run(
         MANIFEST,
         out,
-        R10,
+        R11,
         MODEL,
         equipment="TP-201",
         review_package=package,

@@ -682,7 +682,7 @@ def test_the_real_runner_replays_the_recorded_revision_and_a_wrong_revision_is_f
         equipment="TP-201",
         store=tmp_path / "uploads-real",
         corpus=RECORDINGS / "corpus-0.1.1",
-        recordings=RECORDINGS / "haiku-r10",
+        recordings=RECORDINGS / "haiku-r11",
         package_recordings=RECORDINGS / "haiku-oq-draft-r8",
         model="claude-haiku-5-5",
     )

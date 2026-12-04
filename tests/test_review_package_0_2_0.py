@@ -49,7 +49,7 @@ KEY = package_key_dir(ROOT / "answer_key", "TP-201-OQ-draft", "0.2.0")
 CORPUS_MANIFEST = ROOT / "recordings" / "corpus-0.1.1" / "manifest.json"
 RELEASE_MANIFEST = ROOT / "recordings" / "TP-201-OQ-draft-0.2.0" / "manifest.json"
 MANIFEST = ROOT / "recordings" / "corpus-0.1.1"
-R10 = ROOT / "recordings" / "haiku-r10"
+R11 = ROOT / "recordings" / "haiku-r11"
 MODEL = "claude-haiku-5-5"
 CAPABILITY = "ac_outside_documented_capability"
 PLANTED = {"OQ-04": "URS-TP201-004", "OQ-11": "URS-TP201-016"}
@@ -440,7 +440,7 @@ def test_the_capability_anchors_are_on_the_datasheet_page(
 def matrix(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, Any]]:
     """The Equipment run replayed from the recordings (no live call): each requirement with the
     Datasheet rows the Coverage linked to it."""
-    out = run(MANIFEST, tmp_path_factory.mktemp("runs"), R10, MODEL, equipment="TP-201")
+    out = run(MANIFEST, tmp_path_factory.mktemp("runs"), R11, MODEL, equipment="TP-201")
     data = json.loads((out.folder / "matrix.json").read_text(encoding="utf-8"))
     return {r["id"]: r for r in data["requirements"]}
 

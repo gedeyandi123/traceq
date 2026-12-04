@@ -22,29 +22,29 @@ from traceq_eval import promote
 from traceq_eval.__main__ import main
 
 ROOT = Path(__file__).resolve().parents[1]
-R10 = ROOT / "recordings" / "haiku-r10"
+R11 = ROOT / "recordings" / "haiku-r11"
 MANIFEST = ROOT / "recordings" / "corpus-0.1.1"
 WORLD = ROOT / "world" / "tp201.yaml"
 KEY = ROOT / "answer_key"
 # The dev Equipment: the test reads report items and recorded requests, which the
 # held-out Equipment's must not be.
 TAG = "TP-201"
-# The baseline r10 gave; a later baseline change moves it to a fixture, as r7's was.
-R10_BASELINE = ROOT / "baselines" / f"{TAG}.json"
+# The baseline r11 gave; a later baseline change moves it to a fixture, as r7's was.
+R11_BASELINE = ROOT / "baselines" / f"{TAG}.json"
 
 README_COLUMN = """\
 | | TP-201 (dev) |
 |---|---|
-| run id | 20261117T211439Z-f6ddbf |
+| run id | 20261204T123630Z-10803e |
 | coverage | 30/38 |
 | value | 29/38 |
 | defect recall | 5/7 |
 | probes fabricated | 0/6 |
 | fabrication | 0/180 |
 | gates | PASS |
-| calls (live) | 149 (1) |
+| calls (live) | 149 (0) |
 | tokens in/out | 523136/51461 |
-| cost USD (live) | 0.039022 (0.001398) |"""
+| cost USD (live) | 0.039022 (0.000000) |"""
 
 
 def _json(path: Path) -> Any:
@@ -65,24 +65,24 @@ def _dump(path: Path, data: Any) -> None:
 
 @pytest.fixture(scope="module")
 def live_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A live run folder as ``traceq run --live`` leaves it: r10's TP-201 run, a top-up."""
+    """A live run folder as ``traceq run --live`` leaves it: r11's TP-201 run."""
     tmp = tmp_path_factory.mktemp("live")
-    out = run(MANIFEST, tmp, R10, "claude-haiku-5-5", equipment=TAG)
-    metadata = _json(R10 / f"run-{TAG}.json")
+    out = run(MANIFEST, tmp, R11, "claude-haiku-5-5", equipment=TAG)
+    metadata = _json(R11 / f"run-{TAG}.json")
     sub = _json(out.folder / "submission.json")
     sub["system"]["run_id"] = metadata["run_id"]
     folder = tmp / metadata["run_id"]
     out.folder.rename(folder)
     _dump(folder / "submission.json", sub)
-    shutil.copyfile(R10 / f"run-{TAG}.json", folder / "run.json")
+    shutil.copyfile(R11 / f"run-{TAG}.json", folder / "run.json")
     return folder
 
 
 @pytest.fixture
 def recordings(tmp_path: Path) -> Path:
-    """A copy of r10 without its report and run metadata, as before the promotion."""
+    """A copy of r11 without its report and run metadata, as before the promotion."""
     target = tmp_path / "recordings" / "haiku-r11"
-    shutil.copytree(R10, target, ignore=shutil.ignore_patterns("report-*", "run-*"))
+    shutil.copytree(R11, target, ignore=shutil.ignore_patterns("report-*", "run-*"))
     return target
 
 
@@ -94,9 +94,9 @@ def test_promote_writes_the_recordings_layout_and_the_baseline(
         live_run, recordings, corpus=MANIFEST, world=WORLD, key=KEY, baseline=baseline
     )
 
-    assert _json(recordings / f"report-{TAG}.json") == _stamped(R10 / f"report-{TAG}.json")
-    assert (recordings / f"run-{TAG}.json").read_bytes() == (R10 / f"run-{TAG}.json").read_bytes()
-    assert _json(baseline) == _stamped(R10_BASELINE)
+    assert _json(recordings / f"report-{TAG}.json") == _stamped(R11 / f"report-{TAG}.json")
+    assert (recordings / f"run-{TAG}.json").read_bytes() == (R11 / f"run-{TAG}.json").read_bytes()
+    assert _json(baseline) == _stamped(R11_BASELINE)
     assert got.baseline == baseline
     assert got.column == README_COLUMN
 
@@ -107,7 +107,7 @@ def test_a_failed_gate_writes_the_recordings_but_no_baseline(
     # A key that expects `partial` where the run claims `covered_by_vendor` trips the gate.
     key = tmp_path / "key"
     shutil.copytree(KEY / TAG, key / TAG)
-    report = _json(R10 / f"report-{TAG}.json")
+    report = _json(R11 / f"report-{TAG}.json")
     claimed = next(
         i["id"] for i in report["requirements"]["items"] if i["got"] == "covered_by_vendor"
     )

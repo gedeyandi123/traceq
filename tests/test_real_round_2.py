@@ -510,7 +510,7 @@ def replayed_runs(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str, 
         run(
             RECORDINGS / "corpus-0.1.1",
             out,
-            RECORDINGS / "haiku-r10",
+            RECORDINGS / "haiku-r11",
             "claude-haiku-5-5",
             equipment="TP-201",
             review_package=RECORDINGS / "TP-201-OQ-draft-0.2.0",

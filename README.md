@@ -50,7 +50,7 @@ Why use AI at all, and where is it strictly forbidden? ([ADR 0002](docs/adr/0002
 
 ## Demo
 
-Run the full end-to-end demo locally at **`$0` live LLM cost** using recorded runs (`recordings/haiku-r10`).
+Run the full end-to-end demo locally at **`$0` live LLM cost** using recorded runs (`recordings/haiku-r11`).
 
 ### Prerequisites
 - Docker Desktop (for PostgreSQL 17 and optional Keycloak 26)
@@ -62,13 +62,13 @@ Run the full end-to-end demo locally at **`$0` live LLM cost** using recorded ru
 
 ```sh
 # Standard TP-201 demo ($0 replay)
-uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r10
+uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r11
 
 # Optional: empty DB start (register Equipment -> Vault -> Jalankan Analisis)
-uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r10 --empty
+uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r11 --empty
 
 # Optional: enable Keycloak 26 OIDC + Electronic Signature re-authentication
-uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r10 --idp keycloak
+uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r11 --idp keycloak
 ```
 
 ### 2. Start the Web UI (Production Mode Recommended)
@@ -103,7 +103,7 @@ Open **`http://127.0.0.1:3000`**, sign in at `/signin`, and explore the 5 synthe
 | Document | Purpose |
 |---|---|
 | [`docs/system-walkthrough.md`](docs/system-walkthrough.md) | **Start here (Indonesian):** Complete conceptual walkthrough, AI vs. deterministic map, 5 personas, Pipeline 1–5, Human Workflow 1–5, and rehearsal cheat sheet |
-| [`docs/demo-runbook.md`](docs/demo-runbook.md) | Step-by-step demo & rehearsal runbook (`K1–K84`), known `haiku-r10` errors, Keycloak & draft upload flows |
+| [`docs/demo-runbook.md`](docs/demo-runbook.md) | Step-by-step demo & rehearsal runbook (`K1–K87`), known `haiku-r11` errors, Keycloak & draft upload flows |
 | [`docs/review/practitioner-session-pack.md`](docs/review/practitioner-session-pack.md) | 30-minute practitioner session agenda and prepared Q&A (`J1–J6`) |
 | [`docs/pilot-readiness.md`](docs/pilot-readiness.md) | Honest gap analysis of what running TraceQ at a real plant requires |
 | [`docs/development-reference.md`](docs/development-reference.md) | Complete CLI, corpus release, `traceq run` (Cloud/Pabrik/No-LLM), eval/promote, DB roles, and OIDC reference |

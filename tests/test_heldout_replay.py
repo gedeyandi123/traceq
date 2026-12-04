@@ -1,6 +1,6 @@
 """The committed held-out live run of PW-001 (#241) replays to its recorded scores, hash only.
 
-``recordings/PW-001/haiku-r10`` holds the one live run on PW-001 (A5 of #133): its LLM
+``recordings/PW-001/haiku-r11`` holds the one live run on PW-001: its LLM
 recordings, its ingest cache, the run metadata (``run.json``) and the scorer report
 (``report.json``). Replay needs only the release manifest ``recordings/corpus-0.2.0``, so CI
 downloads no corpus and runs neither Docling nor the OCR model.
@@ -31,7 +31,7 @@ from traceq_eval.submission import Submission
 
 ROOT = Path(__file__).resolve().parents[1]
 TAG = "PW-001"
-RECORDINGS = ROOT / "recordings" / TAG / "haiku-r10"
+RECORDINGS = ROOT / "recordings" / TAG / "haiku-r11"
 MANIFEST = ROOT / "recordings" / "corpus-0.2.0"
 WORLD = ROOT / "world" / "pw001.yaml"
 KEY = ROOT / "answer_key" / TAG

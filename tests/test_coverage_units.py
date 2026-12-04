@@ -53,6 +53,32 @@ def test_no_number_reads_as_none() -> None:
     assert read_number("Present and functional", "en") is None
 
 
+def test_cross_locale_decimal_and_separator_edge_cases() -> None:
+    # Cross-locale single decimal separator (#566)
+    assert read_number("20,4 kN", "en") == 20.4
+    assert read_number("20.4 kN", "id") == 20.4
+    # Leading zero must NOT match 3-digit thousands grouping
+    assert read_number("0,500 bar", "en") == 0.5
+    assert read_number("0.500 bar", "id") == 0.5
+    # Non-3-digit fractional / integer parts with single opposite separator
+    assert read_number("1,2345 mm", "en") == 1.2345
+    assert read_number("1000,5 rpm", "en") == 1000.5
+    # Valid 3-digit thousands grouping
+    assert read_number("1,234,567 tablets", "en") == 1234567.0
+    # Mixed separators
+    assert read_number("1.234,5 kN", "en") == 1234.5
+    assert read_number("1.234,5 kN", "id") == 1234.5
+    assert read_number("1,234.5 kN", "en") == 1234.5
+    assert read_number("1,234.5 kN", "id") == 1234.5
+    # Multi-separator non-grouping inputs must not raise ValueError
+    assert read_number("1,2,3", "en") == 123.0
+    # Repeated final separator in mixed-separator inputs returns None instead of ValueError
+    assert read_number("1,234.5.6", "en") is None
+    assert read_number("1,234.5.6", "id") is None
+    assert read_number("1.234,5,6", "en") is None
+    assert read_number("1.234,5,6", "id") is None
+
+
 def test_dates() -> None:
     assert parse_date("22-Jan-2026") == dt.date(2026, 1, 22)
     assert parse_date("29/10/2025") == dt.date(2025, 10, 29)

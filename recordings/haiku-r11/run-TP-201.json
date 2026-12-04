@@ -1,6 +1,6 @@
 {
-  "run_id": "20261117T211439Z-f6ddbf",
-  "created": "2026-11-17T21:14:39.098457+00:00",
+  "run_id": "20261204T123630Z-10803e",
+  "created": "2026-12-04T12:36:30.609958+00:00",
   "system": "traceq",
   "pipeline_version": "0.3.0",
   "mode": "live",
@@ -27,92 +27,107 @@
       {
         "doc_id": "URS-TP201",
         "rev": 1,
+        "type": "urs",
         "sha256": "430602892cdd48c05ccc507bba38edce0d4e3ebfa66ae47e4f5d100396f1245b"
       },
       {
         "doc_id": "FAT-TP201-M",
         "rev": 0,
+        "type": "fat",
         "sha256": "032e411a44b108a7fe7930657e80cca071cccbda081b88a1376f7de983342f23"
       },
       {
         "doc_id": "FAT-TP201-C",
         "rev": 0,
+        "type": "fat",
         "sha256": "4f1e91eb3c83f471c801f542bb48f042acc6adeb8871629fb4a987a7c43462ff"
       },
       {
         "doc_id": "SAT-TP201",
         "rev": 0,
+        "type": "sat",
         "sha256": "9ff93a5a7b2a8df4101cd9bb66fb464425d3e526472d4d5b9a04141e2221c4ae"
       },
       {
         "doc_id": "RA-TP201",
         "rev": 0,
+        "type": "risk_assessment",
         "sha256": "0154864c9d838c2c6ec8195a1e8ac02848555e2e60d8a84ccb1075a8c452f3aa"
       },
       {
         "doc_id": "DS-TP201",
         "rev": 0,
+        "type": "datasheet",
         "sha256": "29a9d9b14cba61edf5cb2bd17337ff8d7c2ecedbda2c7b6fa644c23237c9c75e"
       },
       {
         "doc_id": "DQ-TP201",
         "rev": 0,
+        "type": "dq_report",
         "sha256": "71f78f956d725ee96bc652997c97ee283af2c31eb40bb34fbb67d60ae27e73cf"
       },
       {
         "doc_id": "FDS-TP201",
         "rev": 0,
+        "type": "functional_spec",
         "sha256": "351fbc6991ea529848d88783100882e9fb1a658e71adf42abeb16bc89582fcc3"
       },
       {
         "doc_id": "MTC-TP201-01",
         "rev": 0,
+        "type": "material_certificate",
         "sha256": "de2318b082c38443213bfb68438f43856c2b5a4aaa829c5aec90293789b0836e"
       },
       {
         "doc_id": "KAL-2025-0412",
         "rev": 0,
+        "type": "calibration_certificate",
         "sha256": "bf140b2d858d5aa4370d2b4548d38c153ba1c738a5fcf828ed787b7a87bebaec"
       },
       {
         "doc_id": "KAL-2026-0057",
         "rev": 0,
+        "type": "calibration_certificate",
         "sha256": "79992728bac9806c852ce355c2dfa9389ebeb1351c9404e840ad6e5f8cd949ad"
       },
       {
         "doc_id": "CAL-TP201-01",
         "rev": 0,
+        "type": "calibration_certificate",
         "sha256": "ef264f2821435e2c67b994509575bdd2581631fed4e88e2c9c96cdc27d7098ca"
       },
       {
         "doc_id": "VMP-001",
         "rev": 3,
+        "type": "vmp",
         "sha256": "e0f99561a9201b7a1d5f91daa12d84b82a015bb7167684c72bb63f3108079609"
       },
       {
         "doc_id": "SOP-VAL-002",
         "rev": 2,
+        "type": "sop",
         "sha256": "c65e7ae0036b237f9c8332b73b5fe935e94f0efa3b9eb00701ce0e50c5b7c3ee"
       },
       {
         "doc_id": "VA-2025-011",
         "rev": 0,
+        "type": "vendor_assessment",
         "sha256": "26886be2031dc1f588002f971e94e3d963fe5fa41806ccebcf7e10fded9a793d"
       }
     ]
   },
   "calls": {
     "total": 149,
-    "replayed": 148,
-    "live": 1
+    "replayed": 149,
+    "live": 0
   },
   "tokens": {
     "input": 523136,
     "output": 51461
   },
   "cost_usd": 0.039022,
-  "live_cost_usd": 0.001398,
-  "max_usd": 0.02,
+  "live_cost_usd": 0.0,
+  "max_usd": 0.4,
   "price_table": {
     "batch_discount": 0.5
   },
@@ -417,8 +432,8 @@
     }
   ],
   "duration": {
-    "total_seconds": 155.041,
-    "live_seconds": 154.818
+    "total_seconds": 1.066,
+    "live_seconds": 0.0
   },
   "not_read": []
 }

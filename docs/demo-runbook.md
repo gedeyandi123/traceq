@@ -2,18 +2,18 @@
 
 Panduan menjalankan demo TraceQ untuk sesi praktisi: persiapan, alur end to end (Proposal Decisions, Protocol Assembly, Execution & Deviations, Ronde Tinjauan, Laporan Kualifikasi, dan login Keycloak dengan tanda tangan elektronik), kasus uji langkah demi langkah, hal yang diketahui salah, dan pemulihan. Perintah dasarnya ada di `README.md` (bagian "Demo"), dan peta ringkas keseluruhan sistem (AI vs. kode deterministik, 5 persona, navigasi 3+1, Pipeline 1–5, serta Alur Kerja Manusia 1–5) ada di `docs/system-walkthrough.md`. Dokumen ini tidak mengulanginya kecuali bila urutannya penting.
 
-**Status:** gladi penuh terakhir yang tercatat di bagian 5 dilakukan pada 17 Nov 2026 (rilis 0.1.1, rekaman `haiku-r10`, `main` e3bb58e, 17 kasus). Kasus bagian 10 sampai 15 punya kolom "Hasil" sendiri; sel yang kosong belum diverifikasi ulang pada stack demo saat ini. Bagian 16 (alur end to end dari unggah draf sampai Laporan Kualifikasi, epic #375 & #453) dijalankan ulang pada build produksi cabang `feat/general-demo-a1-a5` pada 28 Nov 2026 (lihat 16.3 dan 16.5): demo `$0` `409 pinned_behind` (`--stage stale-pin`, `K78–K80`), sitasi PDF draf `OQ-TP201` yang dapat diklik, jalur draf penuh `K83` (`calibration_due_date: 2027-03-12`) & `K84` (Laporan Kualifikasi `v3.0.0`), PDF Approved Protocol, layar `/audit` (WIB), serta cek viewport `390/1366/1440px` semuanya terverifikasi tanpa biaya API live. Pada **29 Nov 2026** (`main` `efaf24c`, pasca-PR `#491`–`#493`), gladi penuh live di browser Chrome + API + Keycloak 26 OIDC kembali lulus end-to-end dengan biaya API live `$0` (lihat §15 dan §16.5). Demo memakai rekaman r10 untuk Equipment dan `haiku-oq-draft-r8` untuk draf atas keputusan owner. Riwayat gladi sebelumnya ada di riwayat git berkas ini.
+**Status:** gladi penuh terakhir yang tercatat di bagian 5 dilakukan pada 17 Nov 2026 (rilis 0.1.1, rekaman `haiku-r10`, `main` e3bb58e, 17 kasus). Kasus bagian 10 sampai 15 punya kolom "Hasil" sendiri; sel yang kosong belum diverifikasi ulang pada stack demo saat ini. Bagian 16 (alur end to end dari unggah draf sampai Laporan Kualifikasi, epic #375 & #453) dijalankan ulang pada build produksi cabang `feat/general-demo-a1-a5` pada 28 Nov 2026 (lihat 16.3 dan 16.5): demo `$0` `409 pinned_behind` (`--stage stale-pin`, `K78–K80`), sitasi PDF draf `OQ-TP201` yang dapat diklik, jalur draf penuh `K83` (`calibration_due_date: 2027-03-12`) & `K84` (Laporan Kualifikasi `v3.0.0`), PDF Approved Protocol, layar `/audit` (WIB), serta cek viewport `390/1366/1440px` semuanya terverifikasi tanpa biaya API live. Pada **29 Nov 2026** (`main` `efaf24c`, pasca-PR `#491`–`#493`), gladi penuh live di browser Chrome + API + Keycloak 26 OIDC kembali lulus end-to-end dengan biaya API live `$0` (lihat §15 dan §16.5). Pada **4 Des 2026** (`fix/eval-reading-r11`, `#591`), gladi replay `$0` (`scripts/demo.py` dengan `recordings/haiku-r11`, `149/149` replayed) memverifikasi 5 persona (`/demo/personas`), 11 peralatan (`/equipment`: `TP-201` + 10 peralatan sintetis dari `#590`), `URS-TP201-005` (`SAT-02`) = `20,4 kN` (`#566`), serta 0 teks halaman-2 kotor. Demo memakai rekaman `r11` untuk Equipment dan `haiku-oq-draft-r8` untuk draf atas keputusan owner. Riwayat gladi sebelumnya ada di riwayat git berkas ini.
 
 ## 1. Apa yang ditunjukkan demo, dan apa yang tidak
 
 - **Ditunjukkan:** matriks ketertelusuran TP-201 (38 persyaratan) dengan bukti yang dikutip sampai halaman PDF, temuan pra-tinjauan (aturan dan AI), keputusan manusia (terima, ubah kelas, tolak) yang tercatat di Audit Trail, peran baca saja, dan skor eval dengan k/n.
-- **Bukan panggilan LLM langsung:** run diputar ulang dari rekaman `recordings/haiku-r10` dan tidak mengirim apa pun ke API. "Biaya run: 0,039 USD" di layar eval adalah biaya panggilan yang direkam saat dijalankan live (`cost_usd`), bukan biaya demo (`live_cost_usd` = 0).
+- **Bukan panggilan LLM langsung:** run diputar ulang dari rekaman `recordings/haiku-r11` dan tidak mengirim apa pun ke API. "Biaya run: 0,039 USD" di layar eval adalah biaya panggilan yang direkam saat dijalankan live (`cost_usd`), bukan biaya demo (`live_cost_usd` = 0).
 - **Unggah draf (bagian 16):** bila demo dinyalakan dengan paket 0.2.0, halaman unggah menerima PDF draf. Mode-nya **putar ulang dengan anggaran 0**: hanya berkas yang byte-nya sudah punya rekaman (draf paket 0.2.0 rev 0 dan rev 1) yang bisa diproses; berkas lain ditolak 402 dan tidak ada yang dikirim ke penyedia model. Halaman unggah hanya untuk satu Equipment (`TP-201`).
 - **Label evidence:** setiap angka tentang putaran tinjauan adalah k/n "dev only" (set pengembangan, kunci ditulis proyek sendiri). Tiga jenis temuan baru (`ac_outside_documented_capability`, `unit_error`, `outdated_reference`) tampil dengan label "Belum ditinjau praktisi" (di laporan: "not reviewed by a practitioner"). Tidak ada klaim hemat waktu, hemat putaran, atau "compliant".
 - **Data fiktif:** pabrik, vendor (Pressora Maschinenbau GmbH), mesin dan persona demo semuanya sintetis (ADR 0001).
 - **AI hanya memberi saran:** setiap Proposal menunggu keputusan manusia (ADR 0002, ADR 0009).
 - **Dua mode login:** persona demo bawaan tidak memakai kata sandi dan bukan kontrol akses sungguhan. Mode Keycloak OIDC dengan tanda tangan elektronik berotentikasi ulang tersedia di bagian 15 (ADR 0005, ADR 0007).
-- **Rekaman r10 dibuat pada rilis 0.1.1:** tanda kritis dan transport-sensitive di layar mengikuti korpus beku, termasuk label form lanjutan (#128).
+- **Rekaman r11 dibuat pada rilis 0.1.1 (lanjutan r10 dengan perbaikan desimal `#566`):** tanda kritis dan transport-sensitive di layar mengikuti korpus beku, termasuk label form lanjutan (#128).
 
 ## 2. Persiapan (H-1)
 
@@ -35,7 +35,7 @@ Pakai **mode produksi** (`npm run build` lalu `npm start`), bukan `npm run dev`.
 Jalankan dari root repo, masing-masing di terminal sendiri:
 
 1. **Demo** (Postgres, reset database, replay, issuer, API, import):
-   `uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r10`
+   `uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r11`
    (rilis 0.1.1 dengan rekaman r10, dari `main`. Rekaman lama seperti r8 tidak bisa diputar ulang dari `main` sejak prompt berubah: perintahnya berhenti dengan "… calls are not recorded"; r8 hanya jalan dari checkout a975cae. Untuk rilis lain, pakai rekaman yang dibuat di rilis itu: pasangan yang tidak cocok ditolak sebelum database disentuh). Tambahkan `--no-compose` bila Postgres sudah jalan. Perintah ini tetap di foreground. Replay butuh sekitar 0,2 detik. Tunggu baris `demo: ready. …`, lalu jalankan UI mode produksi (langkah 3).
 2. **Eval (opsional, disarankan):** tanpa langkah ini halaman "Hasil evaluasi" menulis "Run ini belum dinilai". Ambil run id dari `runs-demo/`, lalu:
    - `uv run python -m traceq_eval world/tp201.yaml runs-demo/<run id>/submission.json --out runs-demo/<run id>` (sekitar 7 detik, keluar dengan `gates PASS`)
@@ -76,7 +76,7 @@ Kolom "Hasil" berisi hasil gladi 17 Nov 2026 23.18–23.27 UTC pada rilis 0.1.1 
 | K9 | Peran baca saja | Keluar → masuk sebagai Citra → buka matriks | Keputusan Ayu terlihat; tidak ada tombol Terima, Ubah kelas atau Tolak, dan tidak ada lipatan "Ubah kelas…", "Tolak…" atau "Putuskan ulang"; muncul pemberitahuan "Hanya membaca: …" | ✅ (17 Nov, r10) |
 | K10 | Server menolak penulisan tanpa hak | `POST /runs/<id>/proposals/<n>/decisions` ke API: dengan token Citra, lalu tanpa token | 403, lalu 401. Pembatasannya ada di API, bukan hanya di UI | ✅ (17 Nov, r10) |
 | K11 | Audit Trail mencatat dan reset mengosongkan | Setelah K3–K15: buka `/audit` di browser (atau `docker exec traceq-postgres-1 psql -U postgres -d traceq -c "select id, at, name, action, record_id, reason from audit_trail order by 1"`); lalu reset | Sebelum reset: 1 "run imported" ditambah 1 baris per keputusan tampil dengan waktu WIB di `/audit` (beserta filter & detail JSON). Setelah reset: hanya 1 "run imported" | ✅ (17 Nov, r10: 1 "run imported" + 6 keputusan, setelah reset 1 baris; 28 Nov: `/audit` UI & `GET /audit` diverifikasi pada gladi epic #453) |
-| K12 | Hasil evaluasi | Jalankan langkah eval di bagian 3 → "Hasil evaluasi" | Gerbang fabrikasi lulus, nilai 29/38, kutipan 117/117, recall cacat 5/7, fabrikasi 0/180 dan 0/6, OCR 35/36 (sama dengan `recordings/haiku-r10/report-TP-201.json`); panel "Gerbang dan biaya" menulis "Gerbang fabrikasi: lulus" dan "Biaya run: 0,039 USD" | ✅ (17 Nov, r10; laporan run demo sama persis dengan laporan rekaman kecuali run id, juga sesudah reset) |
+| K12 | Hasil evaluasi | Jalankan langkah eval di bagian 3 → "Hasil evaluasi" | Gerbang fabrikasi lulus, nilai 29/38, kutipan 117/117, recall cacat 5/7, fabrikasi 0/180 dan 0/6, OCR 35/36 (sama dengan `recordings/haiku-r11/report-TP-201.json`); panel "Gerbang dan biaya" menulis "Gerbang fabrikasi: lulus" dan "Biaya run: 0,039 USD" | ✅ (17 Nov, r10; laporan run demo sama persis dengan laporan rekaman kecuali run id, juga sesudah reset) |
 | K13 | Halaman eval tanpa harness | Lewati langkah eval | Judul "Belum ada hasil evaluasi" dan teks "Run ini belum dinilai, atau API evaluasi tidak dapat dihubungi"; halaman lain tetap jalan | ✅ (17 Nov, r10; eval screen dimatikan sebentar) |
 | K14 | Mode produksi | `npm run build` lalu `npm start`, lalu satu keputusan | Halaman dan PDF terlayani, keputusan tersimpan, tidak ada ikon dev | ✅ (17 Nov, r10) |
 | K15 | Pemutus kedua | Masuk sebagai Bima, buka "Putuskan ulang" pada baris yang diputuskan Ayu dan putuskan (dengan alasan) | "Diterima oleh Bima Arya Nugraha" dengan alasan dan "Keputusan sebelumnya atas isi ini"; Audit Trail punya baris baru dengan `old_value` (keputusan Ayu), `new_value` dan `reason` | ✅ (17 Nov, r10; baris tetap terlihat, lihat di bawah tabel) |
@@ -92,15 +92,15 @@ Kolom "Hasil" berisi hasil gladi 17 Nov 2026 23.18–23.27 UTC pada rilis 0.1.1 
 
 Presenter yang memutuskan jauh di bawah halaman perlu menggulir kembali ke barisnya hanya setelah K8.
 
-## 6. Yang diketahui salah di rekaman r10 (TP-201, set pengembangan)
+## 6. Yang diketahui salah di rekaman r11 (TP-201, set pengembangan)
 
-Siapkan jawabannya sebelum praktisi menemukannya. Angka di bawah dari laporan scorer `recordings/haiku-r10/report-TP-201.json` (run 20261117T211439Z-f6ddbf, scorer 0.8.0, dinilai ulang sesudah #101 dan #204 dengan angka yang sama; laporan run demo sama persis kecuali run id).
+Siapkan jawabannya sebelum praktisi menemukannya. Angka di bawah dari laporan scorer `recordings/haiku-r11/report-TP-201.json` (run `20261204T123630Z-10803e`, scorer 0.9.0; laporan run demo sama persis kecuali run id).
 
 - **Kelas cakupan benar 30/38**, nilai benar 29/38. Ukuran pertama tidak muncul di layar eval, yang hanya menampilkan akurasi nilai. Ke-8 kelas yang salah adalah alasan setiap usulan menunggu keputusan manusia.
   - Usulan "Sebagian" dengan alasan "condition 2: date ambiguous" untuk langkah SAT yang sebenarnya *covered_by_vendor* (005, 019, 020, 021, 023).
   - Usulan "Celah" ("no FAT/SAT step addresses it", tanpa bukti) untuk 011, yang seharusnya *covered_by_vendor*, dan untuk 016, yang seharusnya "Sebagian".
   - 034 "Sebagian" ("FAT-M-11: URS value not verified") yang seharusnya *covered_by_vendor*.
-- **Sembilan nilai salah** (001, 003, 006, 007, 008, 016, 026, 030, 034). Contoh yang terlihat: URS-TP201-005 menampilkan "Teramati: 204 kN" untuk nilai yang dicatat SAT sebagai 20,4 kN (nilai yang disyaratkan tetap benar).
+- **Sembilan nilai salah** (001, 003, 006, 007, 008, 016, 026, 030, 034). (Perbaikan `#566` telah membetulkan pembacaan nilai teramati lintas-lokal pada `URS-TP201-005` / `SAT-02` menjadi `20,4 kN`.)
 - **Bukti:** presisi 0,880 dan recall 0,929 (r8: 0,875 dan 0,857). Langkah berlebih dari `link` diselidiki pada 18 Nov (#172): 038 (FAT-M-11) dan 014 (FAT-C-02) muncul hampir di setiap jawaban, 002 (SAT-01) hanya kadang-kadang. Prompt tidak diubah sebelum sesi praktisi.
 - **Recall cacat 5/7, presisi temuan 5/8.** Tiga temuan bukan cacat yang benar, semuanya temuan AI:
   - "Referensi kedaluwarsa" (DQ-TP201): rinciannya sendiri menulis tidak ada referensi usang. Ini contoh penolakan pada K6.
@@ -109,7 +109,7 @@ Siapkan jawabannya sebelum praktisi menemukannya. Angka di bawah dari laporan sc
 
   Tiga temuan aturan "Tanda tangan atau tanggal tidak ada" pada sertifikat kalibrasi sudah hilang (#101). Dua cacat yang terlewat sebagai temuan adalah koreksi GDP (S1) dan konflik desain (S6). Konflik tooling S6 tetap tampil sebagai kelas "Konflik" pada URS-TP201-008 di matriks.
 - **Nilai ambigu "122.400 tablets/h":** 2 dari 2 nilai ambigu ditanyakan, tetapi rancangan langkah uji TS-URS-TP201-003 mengutip satu tafsiran tanpa bertanya (`silently_resolved` 1, diterima owner bersama #182).
-- **Teks persyaratan URS halaman 2** (URS-TP201-024 s.d. 038): jawaban `segment` untuk halaman itu masih mengambil seluruh baris tabel (diawali ID dan isi kolom Kritis, misalnya "URS-TP201-024 Tidak Resep produk …"). Untuk run baru, matriks dan Protocol menampilkan kalimat persyaratannya saja (ID dan sel Kritis dibuang saat ditampilkan); kutipan sumber tetap baris penuh. Prompt `segment` belum diubah: itu jalur B, menunggu sesi praktisi (#145). Skor tidak membaca teks ini.
+- **Teks persyaratan URS halaman 2** (URS-TP201-024 s.d. 038): jawaban `segment` untuk halaman itu masih mengambil seluruh baris tabel (diawali ID dan isi kolom Kritis, misalnya "URS-TP201-024 Tidak Resep produk …"). Untuk run baru, matriks dan Protocol menampilkan kalimat persyaratannya saja (ID dan sel Kritis dibuang saat ditampilkan oleh jalur A `#145`); kutipan sumber tetap baris penuh. Eksperimen jalur B pada prompt `segment` (`#591`, 2 iterasi di dev `TP-201`) membersihkan teks mentah halaman 2 tetapi menurunkan `coverage_accuracy` (`30/38 → 27/38` & `28/38`) akibat variasi sampling `link`, sehingga prompt `segment` dipertahankan sesuai aturan fallback (`Part of #145`). Skor tidak membaca teks ini.
 - **OCR:** layar eval menulis 35/36 entri terbaca persis: ID instrumen SW-03 di SAT-TP201 hlm. 1 terbaca "E0-MS" (sama dengan r7).
 - **Alasan dalam bahasa Inggris:** kolom Alasan, rincian temuan dan alasan pada "Yang tidak dimasukkan sistem" berbahasa Inggris di dalam UI berbahasa Indonesia. Tanyakan ke praktisi apakah ini mengganggu (bagian 9).
 - **Waktu dalam WIB (bisa dikonfigurasi):** tampilan UI kini memakai zona waktu `Asia/Jakarta` (`WIB` secara bawaan, dapat dikonfigurasi via `NEXT_PUBLIC_TRACEQ_TIMEZONE` / `NEXT_PUBLIC_TRACEQ_TZ_LABEL`), sementara penyimpanan basis data dan input `Kedaluwarsa kalibrasi (UTC)` tetap eksplisit UTC. Tanyakan ke praktisi apakah ini sudah sesuai kebiasaan pabrik (bagian 9).
@@ -152,11 +152,11 @@ Ada dua paket, dan keduanya hanya dibaca saat dinyalakan:
 
 **Menyalakan dengan paket 0.1.0 (tanpa unggah di bagian 16 yang bermakna):** ganti perintah demo di bagian 3 langkah 1 dengan:
 
-`uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r10 --review-package recordings/TP-201-OQ-draft-0.1.0 --package-recordings recordings/haiku-oq-draft-r3`
+`uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r11 --review-package recordings/TP-201-OQ-draft-0.1.0 --package-recordings recordings/haiku-oq-draft-r3`
 
 **Menyalakan dengan paket 0.2.0 (dipakai bagian 16):** sama, dengan `--review-package recordings/TP-201-OQ-draft-0.2.0 --package-recordings recordings/haiku-oq-draft-r8`. Kode `demo.py` menyalakan API dengan `--uploads uploads-demo --upload-equipment TP-201 --upload-budget-usd 0` setiap kali paket diberikan (`serve_args` di `src/traceq/app/demo.py`), jadi halaman unggah aktif dan tidak ada panggilan langsung yang mungkin. Tanpa paket, halaman unggah menjawab "Unggahan tidak aktif" (404 dari API).
 
-Run-nya menjadi run Review Package: Pre-review peralatan diputar ulang dari r10 tanpa perubahan, draf dibaca dari rekaman paket (tanpa revisi dipilih, yang dibaca revisi terbaru paket), keduanya hanya dibaca. Tunggu baris `demo: … Review Package …` lalu `demo: ready`. Kedua opsi paket wajib bersama; satu saja ditolak sebelum database disentuh.
+Run-nya menjadi run Review Package: Pre-review peralatan diputar ulang dari r11 tanpa perubahan, draf dibaca dari rekaman paket (tanpa revisi dipilih, yang dibaca revisi terbaru paket), keduanya hanya dibaca. Tunggu baris `demo: … Review Package …` lalu `demo: ready`. Kedua opsi paket wajib bersama; satu saja ditolak sebelum database disentuh.
 
 **Batas yang harus diketahui presenter:**
 
@@ -256,7 +256,7 @@ Layar **Dokumen & Ronde** (`/runs/<id>/rounds`, di bilah sisi antara Draf Protok
 
 **Dua run harus ada di `runs-demo/` sebelum seeding.** `demo.py` hanya membuat satu run. Buat run kedua dari korpus dan rekaman yang sama (replay, tanpa panggilan API):
 
-`uv run traceq run <CORPUS_DIR>/t0-2026-06-01 --equipment TP-201 --out runs-demo --recordings recordings/haiku-r10`
+`uv run traceq run <CORPUS_DIR>/t0-2026-06-01 --equipment TP-201 --out runs-demo --recordings recordings/haiku-r11`
 
 Run kedua tidak perlu langkah impor terpisah: API membaca folder `runs-demo/` pada setiap permintaan `/runs`, dan `demo_seed.py` memanggil `POST /runs/<id>/import` untuk kedua run. Tanpa `--run-id` / `--second-run-id`, seed mengurutkan run menurut `created`: run yang lebih lama menjadi **R1** (dikembalikan untuk revisi), yang lebih baru menjadi **R2**. Bila hanya ada satu run, seed berhenti dengan pesan yang menunjuk ke perintah ini. Id eksplisit tetap dihormati (`--run-id` = R1, `--second-run-id` = R2).
 
@@ -294,7 +294,7 @@ Layar **Laporan Kualifikasi** (`/runs/<id>/report`, di bilah sisi setelah Ekseku
 Mode penyedia identitas OIDC menggunakan Keycloak 26 (`quay.io/keycloak/keycloak:26.8.2`, profil `keycloak` di `compose.yaml`) dengan realm `traceq` (`compose/keycloak/traceq-realm.json`). Untuk menyalakan demo dengan Keycloak:
 
 ```sh
-uv run python scripts/demo.py dist/t0-2026-06-01 --recordings recordings/haiku-r10 --idp keycloak
+uv run python scripts/demo.py dist/t0-2026-06-01 --recordings recordings/haiku-r11 --idp keycloak
 ```
 
 Pada terminal PowerShell terpisah untuk UI web (`web/`), gunakan mode produksi (`npm run build; npm start`) dan buka **`http://127.0.0.1:3000`** (harus sama persis dengan `TRACEQ_PUBLIC_URL`, jangan pakai `localhost:3000`, agar cookie `traceq_oidc_tx` terbaca saat callback OIDC):
@@ -325,7 +325,7 @@ Bagian ini menjalankan seluruh putaran tinjauan di browser pada data sintetis: u
 ### 16.1 Persiapan khusus bagian ini
 
 1. **PDF draf.** Halaman unggah hanya menerima byte yang sudah punya rekaman (anggaran 0). Buat kedua PDF dari paket 0.2.0: `uv run python -m traceq_dataset.review_package world/tp201-oq-draft-0.2.0.yaml --release dist`. Hasilnya `dist/TP-201-OQ-draft/OQ-TP201_rev0.pdf` dan `OQ-TP201_rev1.pdf` (nama di manifes paket; hash rev 0 yang dicatat manifes: `a127013e…`). Perintah ini memakai Typst (versi manifes: 0.15.2) dan menulis ulang `recordings/TP-201-OQ-draft-0.2.0/manifest.json`; cek `git status` sesudahnya: berkas itu harus tidak berubah. Berkas yang byte-nya berbeda ditolak 402 (K64).
-2. **Nyalakan** dengan mode unggah draf (replay, anggaran `0`, tanpa pra-impor `rev 1` saat start; issue `#449`): `uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r10 --upload-drafts --package-recordings recordings/haiku-oq-draft-r8`, UI dengan `npm run build` lalu `npm start` (bagian 3). Karena tidak ada draf yang diimpor di awal (`R1` hanya run Equipment), unggahan `OQ-TP201_rev0.pdf` mendapat `Rev 0` (`R2`) dan `OQ-TP201_rev1.pdf` mendapat `Rev 1` (`R3`). Peran: Ayu dan Bima memutuskan dan melaksanakan, Dewi menyetujui, Eko menjadi Saksi, Citra membaca (bagian 11 dan 12).
+2. **Nyalakan** dengan mode unggah draf (replay, anggaran `0`, tanpa pra-impor `rev 1` saat start; issue `#449`): `uv run python scripts/demo.py <CORPUS_DIR>/t0-2026-06-01 --recordings recordings/haiku-r11 --upload-drafts --package-recordings recordings/haiku-oq-draft-r8`, UI dengan `npm run build` lalu `npm start` (bagian 3). Karena tidak ada draf yang diimpor di awal (`R1` hanya run Equipment), unggahan `OQ-TP201_rev0.pdf` mendapat `Rev 0` (`R2`) dan `OQ-TP201_rev1.pdf` mendapat `Rev 1` (`R3`). Peran: Ayu dan Bima memutuskan dan melaksanakan, Dewi menyetujui, Eko menjadi Saksi, Citra membaca (bagian 11 dan 12).
 3. **Mulai dari database yang direset.** Protocol yang sudah Disetujui menghalangi Protocol baru untuk Equipment yang sama, dan nomor revisi unggahan berjalan dari 0 per database.
    - **Fast-forward sadar-draf (`#439`, `#456`):** pada demo `--upload-drafts` (setelah mengunggah PDF draf) atau `--review-package`, `scripts/demo_seed.py` kini otomatis mendeteksi run Review Package (atau lewat `--from-draft` / `--draft-pdf`) dan dapat memajukan jalur draf hingga `--stage approved-protocol`, `--stage completed-execution`, maupun `--stage qualification-report` (`K84`).
    - **Demo `$0` `409 pinned_behind` (`K78–K79`):** jalankan `uv run python scripts/demo_seed.py --stage stale-pin` pada demo `--upload-drafts` yang baru dinyalakan; skrip mengunggah `rev0`, memulai Protocol **Draft** yang terpaku di `Rev 0`, lalu mengunggah `rev1` sehingga `K79` (peringatan revisi baru) dan `K78` (`ayu` klik Ajukan → `409 pinned_behind`) dapat diperagakan langsung tanpa biaya API live. (Sesuai penguncian ADR 0012, unggah `rev1` diblokir bila Protocol `rev0` sudah `submitted`; untuk melanjutkan `rev1` hingga `--stage qualification-report`, tarik/*withdraw* Protocol Draft `rev0` terlebih dahulu.)
@@ -431,7 +431,7 @@ Gladi awal 27 Nov pada `feat/e2e-review-loop` diulang dan dilengkapi pada **28 N
 Mode `--empty` memulai basis data kosong tanpa run maupun Equipment pra-muat, sehingga presenter dapat memeragakan alur lengkap dari pendaftaran Equipment hingga Protokol Hibrida dengan biaya API live `$0` (replay dari rekaman):
 
 ```powershell
-uv run python scripts/demo.py dist/t0-2026-06-01 --recordings recordings/haiku-r10 --empty --upload-drafts --package-recordings recordings/haiku-oq-draft-r8
+uv run python scripts/demo.py dist/t0-2026-06-01 --recordings recordings/haiku-r11 --empty --upload-drafts --package-recordings recordings/haiku-oq-draft-r8
 ```
 
 Alur UI dari nol-data (`http://127.0.0.1:3000`):

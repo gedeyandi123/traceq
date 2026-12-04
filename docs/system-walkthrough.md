@@ -21,7 +21,7 @@ Panduan ringkas berbahasa Indonesia yang menjelaskan gambaran besar TraceQ secar
 - **Yang TIDAK boleh diklaim saat demo ([`docs/demo-runbook.md`](demo-runbook.md) §1):**
   - Jangan mengklaim *"hemat waktu / hemat putaran"* atau *"sudah GMP compliant"*.
   - Tiga jenis temuan baru draf OQ (`ac_outside_documented_capability`, `unit_error`, `outdated_reference`) wajib berlabel *"Belum ditinjau praktisi"*.
-  - Biaya live demo adalah **`$0`** (angka `0,039 USD` di layar eval adalah biaya historis saat rekaman `haiku-r10` dibuat).
+  - Biaya live demo adalah **`$0`** (angka `0,039 USD` di layar eval adalah biaya historis saat rekaman `haiku-r11` dibuat).
 
 ---
 
@@ -97,7 +97,7 @@ Prinsip inti ([ADR 0002](adr/0002-ai-advisory-only.md) & [ADR 0013](adr/0013-exe
 
 ## 7. Ringkasan Jujur: Siap Gladi vs. Siap Pabrik Sungguhan
 
-- **Siap untuk gladi / validasi konsep ke praktisi: YA.** Hal yang diketahui salah pada `haiku-r10` (misal `204 kN` vs `20,4 kN` pada `URS-TP201-005`, *false positive* `DQ-TP201`) serta daftar pertanyaan diskusi praktisi sudah terdokumentasi di [`docs/demo-runbook.md`](demo-runbook.md) §6 & §9.
+- **Siap untuk gladi / validasi konsep ke praktisi: YA.** Hal yang diketahui salah pada `haiku-r11` (misal *false positive* `DQ-TP201`; angka lintas-lokal `URS-TP201-005` `20,4 kN` sudah diperbaiki di `#566`) serta daftar pertanyaan diskusi praktisi sudah terdokumentasi di [`docs/demo-runbook.md`](demo-runbook.md) §6 & §9.
 - **Belum siap langsung dipakai produksi pabrik tanpa tahap lanjutan** (rincian lengkap di [`docs/pilot-readiness.md`](pilot-readiness.md)):
   1. Validasi akurasi pada dokumen asli pabrik, batas unggahan konfigurabel, dan tinjauan praktisi atas 3 jenis temuan draf baru.
   2. Fitur GMP lapangan: *re-versioning* protokol pasca-Disetujui, pemisahan IQ/OQ/PQ bila disyaratkan SOP, master instrumen kalibrasi, lampiran bukti file, serta **Audit Trail hash chain Fase 3**.

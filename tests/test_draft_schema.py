@@ -34,7 +34,7 @@ DOC = CorpusDocument("OQ-XY100", 0, "oq_protocol", "born_digital", "id", Path("x
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "recordings" / "corpus-0.1.1"
-R10 = ROOT / "recordings" / "haiku-r10"
+R11 = ROOT / "recordings" / "haiku-r11"
 PACKAGE = ROOT / "recordings" / "TP-201-OQ-draft-0.1.0"
 PACKAGE_RUN = ROOT / "recordings" / "haiku-oq-draft-r3"
 MODEL = "claude-haiku-5-5"
@@ -318,7 +318,7 @@ def _run(tmp_path: Path, version: str, live: _Live | None, store: Path) -> Any:
     return run(
         MANIFEST,
         tmp_path / "runs",
-        R10,
+        R11,
         MODEL,
         equipment="TP-201",
         review_package=_package_of(tmp_path, version),

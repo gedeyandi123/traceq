@@ -41,7 +41,7 @@ RECORDINGS = ROOT / "recordings"
 MANIFEST = RECORDINGS / "corpus-0.1.1"
 MODEL = "claude-haiku-5-5"
 WORLDS = {"TP-201": ROOT / "world" / "tp201.yaml", "TP-202": ROOT / "world" / "tp202.yaml"}
-RUNS = ("haiku-r10",)
+RUNS = ("haiku-r11",)
 
 
 @cache
@@ -113,7 +113,7 @@ def test_recorded_live_run_replays_to_its_live_scores(name: str, tag: str, tmp_p
 PACKAGE = RECORDINGS / "TP-201-OQ-draft-0.1.0"
 """The committed release manifest of the Review Package: the run reads the draft's pages from
 the ingest cache, so it needs no PDF."""
-R10 = RECORDINGS / "haiku-r10"
+R11 = RECORDINGS / "haiku-r11"
 PACKAGE_RUN = RECORDINGS / "haiku-oq-draft-r3"
 """The live Review Package run of the current ``protocol_draft`` prompt (r3): its draft calls,
 the draft's ingest, its run metadata and scorer report (``recordings/README.md``)."""
@@ -164,7 +164,7 @@ def test_review_package_run_replays_the_equipment_run_unchanged(
         "package": "TP-201-OQ-draft",
         "version": "0.1.0",
         "corpus": {"release": "corpus-v0.1.1", "version": "0.1.1"},
-        "equipment_recordings": "haiku-r10",
+        "equipment_recordings": "haiku-r11",
         "document": {
             "doc_id": "OQ-TP201",
             "rev": 0,
@@ -193,19 +193,19 @@ def test_review_package_run_replays_the_equipment_run_unchanged(
 def runs(tmp_path_factory: pytest.TempPathFactory) -> tuple[RunOutput, RunOutput]:
     """An Equipment run and a Review Package run, both replayed from the committed stores,
     which neither writes."""
-    before = _stamps(R10), _stamps(PACKAGE_RUN)
+    before = _stamps(R11), _stamps(PACKAGE_RUN)
     out_dir = tmp_path_factory.mktemp("package-run")
-    plain = run(MANIFEST, out_dir / "plain", R10, MODEL, equipment="TP-201")
+    plain = run(MANIFEST, out_dir / "plain", R11, MODEL, equipment="TP-201")
     out = run(
         MANIFEST,
         out_dir / "runs",
-        R10,
+        R11,
         MODEL,
         equipment="TP-201",
         review_package=PACKAGE,
         package_recordings=PACKAGE_RUN,
     )
-    assert (_stamps(R10), _stamps(PACKAGE_RUN)) == before
+    assert (_stamps(R11), _stamps(PACKAGE_RUN)) == before
     return plain, out
 
 
@@ -325,10 +325,11 @@ def test_review_package_run_reports_its_draft_findings(
     ]
 
 
-PROPOSAL_KEYS = "d687e2d086d9b056aa8624d45c49309a3d9f6e6c93856256e89c7bf1bf1a4d69"
+PROPOSAL_KEYS = "0e26f7b1cfdbd256843bd3be2e1b0fce297cc73bbe4aeb8243dc97f3ac37bfa5"
 """The digest of every (kind, subject hash, ordinal, content hash) of the Coverage, Check and AI
-Proposals of the demo run (r10 with the Review Package run r3), taken before the drafted Test
-Steps became Proposals (spec #247): decisions on them must still apply."""
+Proposals of the demo run (r11 with the Review Package run r3), after #566 changed URS-TP201-005
+from 204.0 to 20.4 kN (reopening prior decisions on that row); before the drafted Test Steps
+became Proposals (spec #247)."""
 DRAFT_PROPOSAL_KEYS = "f6ce07c7509eda958fdc3ba11d3dcacfcaf0d70fd5c52114c9ba7428a6da0690"
 """The same for the draft findings of that run. Moved on purpose by spec #375, ticket S3: a
 finding's key drops the draft revision and adds the cited locations, and its content adds the
@@ -375,15 +376,15 @@ def test_the_demo_runs_proposals_keep_their_keys_and_add_its_drafted_test_steps(
 
 
 def test_live_review_package_run_fails_on_a_missing_equipment_recording(tmp_path: Path) -> None:
-    """The Equipment stages are replay-only even in a live run: r10 holds no call for this
+    """The Equipment stages are replay-only even in a live run: r11 holds no call for this
     model, so the first Equipment call fails the run before anything is sent."""
-    before = _stamps(R10)
+    before = _stamps(R11)
     live = _NeverSends("another-model")
     with pytest.raises(MissingRecording, match="replay only"):
         run(
             MANIFEST,
             tmp_path / "runs",
-            R10,
+            R11,
             "another-model",
             equipment="TP-201",
             live=live,
@@ -391,7 +392,7 @@ def test_live_review_package_run_fails_on_a_missing_equipment_recording(tmp_path
             package_recordings=tmp_path / "package-rec",
         )
     assert live.sent == []
-    assert _stamps(R10) == before
+    assert _stamps(R11) == before
     assert not (tmp_path / "runs").exists()
 
 
@@ -422,7 +423,7 @@ def test_a_package_that_does_not_fit_the_corpus_is_refused(
         run(
             MANIFEST,
             tmp_path / "runs",
-            R10,
+            R11,
             MODEL,
             equipment="TP-201",
             review_package=_package(tmp_path, field, value),
@@ -431,7 +432,7 @@ def test_a_package_that_does_not_fit_the_corpus_is_refused(
     assert not (tmp_path / "runs").exists()
 
 
-@pytest.mark.parametrize("package_recordings", [None, R10, R10 / "."])
+@pytest.mark.parametrize("package_recordings", [None, R11, R11 / "."])
 def test_a_package_run_never_writes_into_the_equipment_store(
     tmp_path: Path, package_recordings: Path | None
 ) -> None:
@@ -439,7 +440,7 @@ def test_a_package_run_never_writes_into_the_equipment_store(
         run(
             MANIFEST,
             tmp_path / "runs",
-            R10,
+            R11,
             MODEL,
             equipment="TP-201",
             review_package=PACKAGE,
@@ -448,7 +449,7 @@ def test_a_package_run_never_writes_into_the_equipment_store(
 
 
 def test_cli_refuses_a_package_run_without_package_recordings(tmp_path: Path) -> None:
-    argv = ["run", str(MANIFEST), "--equipment", "TP-201", "--recordings", str(R10)]
+    argv = ["run", str(MANIFEST), "--equipment", "TP-201", "--recordings", str(R11)]
     assert cli.main([*argv, "--out", str(tmp_path), "--review-package", str(PACKAGE)]) == 2
     assert not list(tmp_path.iterdir())
 
@@ -466,7 +467,7 @@ def test_live_review_package_run_over_its_budget_is_refused_before_sending(
         run(
             MANIFEST,
             tmp_path / "runs",
-            R10,
+            R11,
             MODEL,
             equipment="TP-201",
             live=live,

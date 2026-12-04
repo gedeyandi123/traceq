@@ -27,7 +27,7 @@ from traceq.runs.run import run as run_pipeline
 ROOT = Path(__file__).resolve().parents[1]
 DIST_CORPUS = ROOT / "dist" / "t0-2026-06-01"
 DIST_PACKAGE = ROOT / "dist" / "TP-201-OQ-draft"
-R10 = ROOT / "recordings" / "haiku-r10"
+R11 = ROOT / "recordings" / "haiku-r11"
 PACKAGE_RUN_R3 = ROOT / "recordings" / "haiku-oq-draft-r3"
 
 

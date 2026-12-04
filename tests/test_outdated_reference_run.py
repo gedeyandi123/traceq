@@ -42,7 +42,7 @@ from traceq_eval.submission import Submission
 ROOT = Path(__file__).resolve().parents[1]
 RECORDINGS = ROOT / "recordings"
 MANIFEST = RECORDINGS / "corpus-0.1.1"
-R10 = RECORDINGS / "haiku-r10"
+R11 = RECORDINGS / "haiku-r11"
 PACKAGE = RECORDINGS / "TP-201-OQ-draft-0.2.0"
 R8 = RECORDINGS / "haiku-oq-draft-r8"
 R3 = RECORDINGS / "haiku-oq-draft-r3"
@@ -63,7 +63,7 @@ def replayed(tmp_path_factory: pytest.TempPathFactory) -> RunOutput:
     return run(
         MANIFEST,
         tmp_path_factory.mktemp("outdated-reference-run"),
-        R10,
+        R11,
         MODEL,
         equipment="TP-201",
         review_package=PACKAGE,

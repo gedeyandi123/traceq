@@ -57,7 +57,7 @@ def _token(
 
 _SECOND_RUN_HINT = (
     "Create it as in docs/demo-runbook.md section 13: uv run traceq run <corpus> "
-    "--equipment TP-201 --out runs-demo --recordings recordings/haiku-r10"
+    "--equipment TP-201 --out runs-demo --recordings recordings/haiku-r11"
 )
 
 
