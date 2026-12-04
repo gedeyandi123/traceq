@@ -26,7 +26,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,6 +47,16 @@ ADMIN_URL = "postgresql+psycopg://postgres:postgres@127.0.0.1:5432/postgres"
 
 class DemoError(Exception):
     """The demo cannot start; the message says why and what to do."""
+
+
+@dataclass(frozen=True)
+class SeedEquipment:
+    """Synthetic Equipment Registry entry seeded via ``POST /equipment`` at demo startup."""
+
+    tag: str
+    name: str
+    category: str | None = None
+    notes: str | None = None
 
 
 @dataclass(frozen=True)
@@ -75,6 +85,8 @@ class DemoSettings:
     pre-loading a Review Package draft at start."""
     empty: bool = False
     """Start with zero Equipment and zero runs; enable multi-equipment Vault & presets."""
+    seed_equipment: tuple[SeedEquipment, ...] = ()
+    """Optional synthetic Equipment Registry entries seeded at start (skipped when empty)."""
     ready_file: Path | None = None
     """Optional path written with JSON readiness metadata once the demo run is imported."""
 
@@ -328,6 +340,31 @@ def _demo_import_token(issuer_url: str, idp: Literal["demo", "keycloak"], userna
     return str(resp.json()["access_token"])
 
 
+def seed_equipment_registry(
+    api_url: str,
+    access_token: str,
+    entries: Sequence[SeedEquipment],
+) -> None:
+    """Registers synthetic Equipment Registry entries via ``POST /equipment``."""
+    headers = {"Authorization": f"Bearer {access_token}"}
+    with httpx.Client(timeout=30) as client:
+        for entry in entries:
+            resp = client.post(
+                f"{api_url}/equipment",
+                headers=headers,
+                json={
+                    "tag": entry.tag,
+                    "name": entry.name,
+                    "category": entry.category,
+                    "notes": entry.notes,
+                },
+            )
+            if resp.status_code != 201:
+                raise DemoError(
+                    f"seeding Equipment {entry.tag} answered {resp.status_code}: {resp.text}"
+                )
+
+
 def bring_up(settings: DemoSettings, log: Callable[[str], None] = lambda _msg: None) -> Demo:
     """Everything the demo command does except waiting. Raises ``DemoError``."""
     if settings.upload_drafts:
@@ -432,6 +469,7 @@ def bring_up(settings: DemoSettings, log: Callable[[str], None] = lambda _msg: N
             env=api_env,
         )
         _wait(f"{api_url}/openapi.json", "API", api)
+        access_token: str | None = None
         if run_id:
             log(f"importing {run_id} as {DEMO_PERSONA}")
             access_token = _demo_import_token(issuer_url, settings.idp, DEMO_PERSONA)
@@ -442,6 +480,11 @@ def bring_up(settings: DemoSettings, log: Callable[[str], None] = lambda _msg: N
             )
             if imported.status_code != 200:
                 raise DemoError(f"the import answered {imported.status_code}: {imported.text}")
+        if not settings.empty and settings.seed_equipment:
+            log(f"seeding {len(settings.seed_equipment)} synthetic Equipment Registry entries")
+            if access_token is None:
+                access_token = _demo_import_token(issuer_url, settings.idp, DEMO_PERSONA)
+            seed_equipment_registry(api_url, access_token, settings.seed_equipment)
         if settings.ready_file is not None:
             _write_ready_file(
                 settings.ready_file,

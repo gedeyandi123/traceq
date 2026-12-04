@@ -8,12 +8,14 @@ hashes (see ``tests/test_recorded_runs.py``).
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import shutil
 import socket
 import subprocess
 import sys
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -522,3 +524,212 @@ def test_upload_drafts_requires_package_recordings_and_forbids_review_package(
     )
     with pytest.raises(DemoError, match="--review-package"):
         bring_up(both)
+
+
+def _load_demo_script() -> Any:
+    path = ROOT / "scripts" / "demo.py"
+    spec = importlib.util.spec_from_file_location("demo_script", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_default_seed_equipment_uses_relative_dates_and_excludes_heldout() -> None:
+    from traceq.db.vault_queries import EQUIPMENT_TAG_RE
+
+    demo_script = _load_demo_script()
+    entries = demo_script.default_seed_equipment(today=date(2026, 12, 4))
+    assert len(entries) == 10
+    tags = [e.tag for e in entries]
+    assert len(set(tags)) == len(tags)
+    expected_tags = {
+        "HSMG-101",
+        "FBD-101",
+        "CP-301",
+        "BAL-101",
+        "BAL-102",
+        "SV-101",
+        "CM-101",
+        "MD-201",
+        "DD-201",
+        "BL-401",
+    }
+    assert set(tags) == expected_tags
+    for entry in entries:
+        assert EQUIPMENT_TAG_RE.match(entry.tag), entry.tag
+        combined = f"{entry.tag} {entry.name} {entry.category or ''} {entry.notes or ''}"
+        for forbidden in ("TP-201", "TP-202", "PW-001"):
+            assert forbidden not in combined
+
+    by_tag = {e.tag: e for e in entries}
+    assert "2027-01-03" in (by_tag["HSMG-101"].notes or "")
+    assert "due soon" in (by_tag["HSMG-101"].notes or "")
+    assert "2026-11-14" in (by_tag["FBD-101"].notes or "")
+    assert "overdue" in (by_tag["FBD-101"].notes or "")
+    assert "Change Control" in (by_tag["CP-301"].notes or "")
+    assert "motor replacement" in (by_tag["CP-301"].notes or "")
+
+    shifted = {e.tag: e for e in demo_script.default_seed_equipment(today=date(2027, 1, 10))}
+    assert "2027-02-09" in (shifted["HSMG-101"].notes or "")
+    assert "2026-12-21" in (shifted["FBD-101"].notes or "")
+
+
+def test_demo_script_passes_seed_equipment_unless_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    demo_script = _load_demo_script()
+    captured: list[DemoSettings] = []
+
+    def _capture(settings: DemoSettings) -> int:
+        captured.append(settings)
+        return 0
+
+    monkeypatch.setattr(demo_script, "run_demo", _capture)
+
+    monkeypatch.setattr(
+        sys, "argv", ["demo.py", str(tmp_path / "c"), "--recordings", str(tmp_path / "r")]
+    )
+    assert demo_script.main() == 0
+    assert len(captured) == 1
+    assert captured[0].empty is False
+    assert captured[0].seed_equipment == demo_script.default_seed_equipment()
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["demo.py", str(tmp_path / "c"), "--recordings", str(tmp_path / "r"), "--empty"],
+    )
+    assert demo_script.main() == 0
+    assert len(captured) == 2
+    assert captured[1].empty is True
+    assert captured[1].seed_equipment == ()
+
+
+def test_seed_equipment_registry_posts_entries_and_raises_on_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from traceq.app.demo import SeedEquipment, seed_equipment_registry
+
+    posted: list[tuple[str, dict[str, str], dict[str, object]]] = []
+    status_to_return = 201
+
+    class _FakeResp:
+        def __init__(self, status_code: int, text: str = "") -> None:
+            self.status_code = status_code
+            self.text = text
+
+    class _FakeClient:
+        def __init__(self, **_kwargs: Any) -> None:
+            pass
+
+        def __enter__(self) -> _FakeClient:
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def post(self, url: str, headers: dict[str, str], json: dict[str, object]) -> _FakeResp:
+            posted.append((url, headers, json))
+            return _FakeResp(status_to_return, "conflict" if status_to_return != 201 else "")
+
+    monkeypatch.setattr("traceq.app.demo.httpx.Client", _FakeClient)
+    entries = (
+        SeedEquipment(
+            tag="HSMG-101",
+            name="High-Shear Mixer Granulator",
+            category="Granulation",
+            notes="Qualified; requalification due soon (2027-01-03).",
+        ),
+    )
+    seed_equipment_registry("http://127.0.0.1:8000", "tok-1", entries)
+    assert posted == [
+        (
+            "http://127.0.0.1:8000/equipment",
+            {"Authorization": "Bearer tok-1"},
+            {
+                "tag": "HSMG-101",
+                "name": "High-Shear Mixer Granulator",
+                "category": "Granulation",
+                "notes": "Qualified; requalification due soon (2027-01-03).",
+            },
+        )
+    ]
+
+    status_to_return = 409
+    with pytest.raises(DemoError, match="HSMG-101"):
+        seed_equipment_registry("http://127.0.0.1:8000", "tok-1", entries)
+
+
+@pytest.mark.db
+def test_bring_up_seeds_equipment_registry_and_empty_mode_skips_seed(
+    demo_database: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from traceq.app.demo import SeedEquipment
+
+    monkeypatch.setattr("traceq.app.demo.check_corpus", lambda *_a: None)
+    seed_entries = (
+        SeedEquipment(
+            tag="HSMG-101",
+            name="High-Shear Mixer Granulator",
+            category="Granulation",
+            notes="Qualified; requalification due soon (2027-01-03).",
+        ),
+        SeedEquipment(
+            tag="FBD-101",
+            name="Fluid Bed Dryer",
+            category="Drying",
+            notes="Qualified; requalification overdue (2026-11-14).",
+        ),
+    )
+    corpus_dir = _corpus(tmp_path)
+    settings = DemoSettings(
+        corpus=corpus_dir,
+        equipment="TP-201",
+        recordings=R10,
+        runs=tmp_path / "runs",
+        database=demo_database,
+        issuer_port=_free_port(),
+        api_port=_free_port(),
+        compose=False,
+        seed_equipment=seed_entries,
+    )
+    demo = bring_up(settings)
+    try:
+        token = httpx.post(f"{demo.issuer_url}/demo/token", json={"username": "ayu"})
+        headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
+        resp = httpx.get(f"{demo.api_url}/equipment", headers=headers, timeout=10)
+        assert resp.status_code == 200
+        by_tag = {item["equipment"]: item for item in resp.json()}
+        assert {"TP-201", "HSMG-101", "FBD-101"} <= set(by_tag)
+        assert by_tag["TP-201"]["run_count"] == 1
+        assert by_tag["HSMG-101"]["name"] == "High-Shear Mixer Granulator"
+        assert by_tag["HSMG-101"]["category"] == "Granulation"
+        assert "due soon" in by_tag["HSMG-101"]["notes"]
+        assert by_tag["HSMG-101"]["run_count"] == 0
+        assert by_tag["FBD-101"]["run_count"] == 0
+    finally:
+        demo.stop()
+
+    empty_settings = DemoSettings(
+        corpus=corpus_dir,
+        equipment="TP-201",
+        recordings=R10,
+        runs=tmp_path / "runs-empty",
+        uploads=tmp_path / "uploads-empty",
+        database=demo_database,
+        issuer_port=_free_port(),
+        api_port=_free_port(),
+        compose=False,
+        empty=True,
+        seed_equipment=seed_entries,
+    )
+    empty_demo = bring_up(empty_settings)
+    try:
+        token = httpx.post(f"{empty_demo.issuer_url}/demo/token", json={"username": "ayu"})
+        headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
+        eq_resp = httpx.get(f"{empty_demo.api_url}/equipment", headers=headers, timeout=10)
+        assert eq_resp.json() == []
+        assert httpx.get(f"{empty_demo.api_url}/runs", headers=headers, timeout=10).json() == []
+    finally:
+        empty_demo.stop()

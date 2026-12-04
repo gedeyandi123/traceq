@@ -82,11 +82,26 @@ def demo_database(postgres_admin: object, tmp_path: Path) -> Iterator[str]:
 
 
 def test_no_hardcoded_tp201_in_product_package() -> None:
-    """ADR 0008: product code under src/traceq/ never hardcodes 'TP-201'."""
+    """ADR 0008: product code under src/traceq/ never hardcodes demo or held-out Equipment tags."""
+    forbidden_tags = (
+        "TP-201",
+        "HSMG-101",
+        "FBD-101",
+        "CP-301",
+        "BAL-101",
+        "BAL-102",
+        "SV-101",
+        "CM-101",
+        "MD-201",
+        "DD-201",
+        "BL-401",
+    )
     offenders: list[str] = []
     for path in (ROOT / "src" / "traceq").rglob("*.py"):
-        if "TP-201" in path.read_text(encoding="utf-8"):
-            offenders.append(str(path.relative_to(ROOT)))
+        text = path.read_text(encoding="utf-8")
+        for tag in forbidden_tags:
+            if tag in text:
+                offenders.append(f"{path.relative_to(ROOT)}:{tag}")
     assert offenders == []
 
 
