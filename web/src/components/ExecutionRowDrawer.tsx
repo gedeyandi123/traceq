@@ -5,14 +5,13 @@ import { useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
 
 import type {
-  AttemptVersionView,
   AttemptView,
   DeviationView,
   ExecutionRowView,
 } from "@/api/client";
 import type { SigningAuthState } from "@/auth/session";
 import type { ExecutionActionState } from "@/execution/actions";
-import { formatExactNumber } from "@/lib/formatNumber";
+import { formatAttemptValue } from "@/lib/formatAttemptValue";
 import { ElectronicSignatureDialog } from "./ElectronicSignatureDialog";
 import { formatWhen } from "./formatWhen";
 import { formatValue } from "./MatrixTable";
@@ -29,33 +28,7 @@ type WhenT = ReturnType<typeof useTranslations<"decisions">>;
 
 const INITIAL_STATE: ExecutionActionState = { ok: true };
 
-export function formatAttemptValue(
-  t: T,
-  row: ExecutionRowView,
-  latest: AttemptVersionView,
-): string {
-  if (latest.outcome_kind === "not_performable") {
-    return t("notPerformableDisplay", { reason: latest.not_performable_reason ?? "" });
-  }
-  const v = latest.value;
-  if (!v) return "—";
-  if (v.type === "number") {
-    const ac = row.test_step?.acceptance;
-    const unit =
-      ac &&
-      (ac.type === "number" ||
-        ac.type === "range" ||
-        ac.type === "exclusive_range" ||
-        ac.type === "tolerance")
-        ? ` ${ac.unit}`
-        : "";
-    return `${formatExactNumber(v.value)}${unit}`;
-  }
-  if (v.type === "one_of") {
-    return v.not_one_of ? `${t("oneOfNotListed")}: ${v.value}` : v.value;
-  }
-  return v.value ? t("presentTrue") : t("presentFalse");
-}
+export { formatAttemptValue };
 
 function WitnessConfirmForm({
   t,

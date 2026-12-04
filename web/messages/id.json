@@ -860,6 +860,7 @@
         "draft_step_unresolved": "Langkah draf tanpa persyaratan (petakan atau tolak): {count}"
       },
       "ready": "Tidak ada yang memblokir: protokol dapat diajukan.",
+      "blockerSummary": "{count} memblokir",
       "moreBlockers": "+{count} lainnya",
       "collapse": "Ringkas",
       "expand": "Rincian"
@@ -969,6 +970,7 @@
       "copy": {
         "title": "Sumber dan keputusan draf (salinan versi 2)",
         "source": "Draf: {doc} rev {rev}, hash {hash}, analisis {run}",
+        "rowSourcesTitle": "Sumber & tahap per baris",
         "steps": "Langkah draf yang dibuang atau dipetakan",
         "stepLine": "{step}: {requirement}",
         "stepUnmapped": "{step}: tanpa persyaratan",
@@ -1500,10 +1502,12 @@
     "retestLink": "Percobaan #{attempt} (Deviasi #{devId})",
     "deviationsTitle": "Ringkasan Deviasi",
     "deviationsCount": "{count} deviasi",
-    "witnessingTitle": "Ringkasan Saksi (Witnessing)",
+    "witnessingTitle": "Ringkasan Saksi",
     "witnessingCount": "{count} baris wajib Saksi",
-    "witnessingEmpty": "Tidak ada baris langkah uji yang mewajibkan Saksi.",
+    "witnessingEmpty": "Belum ada baris langkah uji yang mewajibkan atau dikonfirmasi Saksi.",
     "witnessUnconfirmed": "Belum dikonfirmasi Saksi",
+    "witnessOptionalTag": "Konfirmasi opsional",
+    "jumpToStepDetail": "Lihat detail",
     "errors": {
       "conflict": "Ditolak API: status eksekusi atau konflik SoD tidak mengizinkan penerbitan (409).",
       "forbidden": "Ditolak API: peran Anda tidak memiliki izin untuk menerbitkan laporan (403).",

@@ -107,25 +107,23 @@ function DrawerComparators({
     return <p className="m-0 text-xs text-ink-muted">{t("noComparators")}</p>;
   }
 
+  const docsWithFacts = vendorDocs.filter((d) =>
+    step.traced.some((tr) => tr.comparators.some((c) => same(d)(c) && c.facts.length > 0)),
+  );
+  const docsWithoutFacts = vendorDocs.filter(
+    (d) => !step.traced.some((tr) => tr.comparators.some((c) => same(d)(c) && c.facts.length > 0)),
+  );
+
   return (
     <ul className="m-0 list-none space-y-2 p-0">
-      {vendorDocs.map((d) => {
-        const has = step.traced.some((tr) =>
-          tr.comparators.some((c) => same(d)(c) && c.facts.length > 0),
-        );
-        return (
-          <li key={`${d.doc}/${d.rev}`} className="rounded-md border border-border bg-sunken p-2.5 text-xs">
-            <div className="font-semibold text-ink">
-              {formatStepLabel(t(`vendorKinds.${d.kind}`), d.doc)}:
-            </div>
-            {has ? (
-              <Facts step={step} of={same(d)} runId={runId} />
-            ) : (
-              <div className="mt-0.5 text-ink-muted">{t("noComparators")}</div>
-            )}
-          </li>
-        );
-      })}
+      {docsWithFacts.map((d) => (
+        <li key={`${d.doc}/${d.rev}`} className="rounded-md border border-border bg-sunken p-2.5 text-xs">
+          <div className="font-semibold text-ink">
+            {formatStepLabel(t(`vendorKinds.${d.kind}`), d.doc)}:
+          </div>
+          <Facts step={step} of={same(d)} runId={runId} />
+        </li>
+      ))}
       {others.map((c) => (
         <li key={`${c.doc}/${c.rev}`} className="rounded-md border border-border bg-sunken p-2.5 text-xs">
           <div className="font-semibold text-ink">
@@ -134,6 +132,14 @@ function DrawerComparators({
           <Facts step={step} of={same(c)} runId={runId} />
         </li>
       ))}
+      {docsWithoutFacts.length > 0 && (
+        <li className="rounded-md border border-border bg-sunken/50 px-2.5 py-2 text-xs text-ink-muted">
+          {docsWithoutFacts
+            .map((d) => formatStepLabel(t(`vendorKinds.${d.kind}`), d.doc))
+            .join(" · ")}
+          : {t("noComparators")}
+        </li>
+      )}
     </ul>
   );
 }

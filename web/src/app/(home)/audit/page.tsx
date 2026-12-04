@@ -86,7 +86,7 @@ export default async function AuditPage({
         : res;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-2">
       <PageHeader title={t("title")} lead={t("lead")} size="home" />
 
       <NextIntlClientProvider locale={LOCALE} messages={clientMessages}>

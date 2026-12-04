@@ -7,7 +7,7 @@ import { AuditSubNav } from "@/components/AuditSubNav";
 export default async function AuditLayout({ children }: { children: ReactNode }) {
   const t = await getTranslations("audit");
   return (
-    <div className="space-y-5">
+    <div className="space-y-2">
       <AuditSubNav
         ariaLabel={t("subNav.ariaLabel")}
         trailLabel={t("subNav.trail")}

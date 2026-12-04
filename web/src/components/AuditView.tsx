@@ -13,6 +13,7 @@ import {
 } from "@/components/auditLabels";
 import { formatWhen } from "@/components/formatWhen";
 import { Alert } from "@/components/ui/Alert";
+import { Disclosure } from "@/components/ui/Disclosure";
 import { FieldInput, FieldSelect } from "@/components/ui/FormControls";
 import { SignedOutAlert } from "@/components/ui/SignedOutAlert";
 import { Button, buttonClasses, DataTable, EmptyState } from "@/components/ui/ui";
@@ -90,10 +91,15 @@ export function AuditView({
       : null;
 
   return (
-    <div className="space-y-4">
-      <Alert tone="info" title={t("adrNoticeTitle")}>
-        <p className="m-0 text-ink">{t("adrNotice")}</p>
-      </Alert>
+    <div className="space-y-1.5">
+      <Disclosure
+        title={t("adrNoticeTitle")}
+        tone="sunken"
+        defaultOpen={false}
+        className="[&>summary]:py-1"
+      >
+        <p className="m-0 text-xs text-ink">{t("adrNotice")}</p>
+      </Disclosure>
 
       {state.kind === "ok" && <AuditIntegrityBar chainHead={state.page.chain_head} />}
 
@@ -102,7 +108,7 @@ export function AuditView({
         method="get"
         action="/audit"
         aria-label={t("filters.ariaLabel")}
-        className="rounded-lg border border-border bg-surface p-3.5 shadow-xs"
+        className="rounded-lg border border-border bg-surface p-2 shadow-xs"
       >
         <input
           type="checkbox"
@@ -122,24 +128,24 @@ export function AuditView({
           )}
         </label>
 
-        <div className="mt-3 hidden peer-checked:block sm:mt-0 sm:block">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
+        <div className="mt-2 hidden peer-checked:block sm:mt-0 sm:block">
+          <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[minmax(170px,1.3fr)_minmax(140px,1fr)_minmax(140px,1fr)_minmax(120px,0.9fr)_minmax(120px,0.9fr)_minmax(120px,0.9fr)_auto]">
+            <label className="flex min-w-0 flex-col gap-0.5 text-[11px] font-medium text-ink-muted">
               <span>{t("filters.actor")}</span>
               <FieldInput
                 type="text"
                 name="actor"
                 defaultValue={filters.actor ?? ""}
                 placeholder={t("filters.actorPlaceholder")}
-                className="w-full text-xs"
+                className="h-7 w-full py-0 text-xs"
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
+            <label className="flex min-w-0 flex-col gap-0.5 text-[11px] font-medium text-ink-muted">
               <span>{t("filters.action")}</span>
               <FieldSelect
                 name="action"
                 defaultValue={filters.action ?? ""}
-                className="w-full text-xs"
+                className="h-7 w-full py-0 text-xs"
               >
                 <option value="">{t("filters.actionAll")}</option>
                 {customAction && <option value={customAction}>{customAction}</option>}
@@ -150,12 +156,12 @@ export function AuditView({
                 ))}
               </FieldSelect>
             </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
+            <label className="flex min-w-0 flex-col gap-0.5 text-[11px] font-medium text-ink-muted">
               <span>{t("filters.recordType")}</span>
               <FieldSelect
                 name="record_type"
                 defaultValue={filters.record_type ?? ""}
-                className="w-full text-xs"
+                className="h-7 w-full py-0 text-xs"
               >
                 <option value="">{t("filters.recordTypeAll")}</option>
                 {customRecordType && <option value={customRecordType}>{customRecordType}</option>}
@@ -166,42 +172,42 @@ export function AuditView({
                 ))}
               </FieldSelect>
             </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
+            <label className="flex min-w-0 flex-col gap-0.5 text-[11px] font-medium text-ink-muted">
               <span>{t("filters.recordId")}</span>
               <FieldInput
                 type="text"
                 name="record_id"
                 defaultValue={filters.record_id ?? ""}
                 placeholder={t("filters.recordIdPlaceholder")}
-                className="w-full text-xs"
+                className="h-7 w-full py-0 text-xs"
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
+            <label className="flex min-w-0 flex-col gap-0.5 text-[11px] font-medium text-ink-muted">
               <span>{t("filters.fromAt")}</span>
               <FieldInput
                 type="date"
                 name="from_at"
                 defaultValue={filters.from_at ?? ""}
-                className="w-full text-xs"
+                className="h-7 w-full py-0 text-xs"
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
+            <label className="flex min-w-0 flex-col gap-0.5 text-[11px] font-medium text-ink-muted">
               <span>{t("filters.toAt")}</span>
               <FieldInput
                 type="date"
                 name="to_at"
                 defaultValue={filters.to_at ?? ""}
-                className="w-full text-xs"
+                className="h-7 w-full py-0 text-xs"
               />
             </label>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button type="submit" variant="primary" size="sm">
-              {t("filters.apply")}
-            </Button>
-            <Link href="/audit" className={buttonClasses("secondary", "sm", "no-underline")}>
-              {t("filters.reset")}
-            </Link>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button type="submit" variant="primary" size="sm">
+                {t("filters.apply")}
+              </Button>
+              <Link href="/audit" className={buttonClasses("secondary", "sm", "no-underline")}>
+                {t("filters.reset")}
+              </Link>
+            </div>
           </div>
         </div>
       </form>

@@ -17,6 +17,7 @@ import {
 import { useTranslations } from "next-intl";
 
 import type { CoverageClass, RoundStatus, Stage, TechnicalConclusion } from "@/api/client";
+import { SubtleTag } from "./StatusPill";
 
 export type CoverageBadgeKey = CoverageClass | "none";
 
@@ -50,6 +51,17 @@ const COVERAGE_STYLE: Record<
   },
 };
 
+export function CoverageStatusIcon({
+  coverage,
+  className = "h-3.5 w-3.5 shrink-0",
+}: {
+  coverage: CoverageBadgeKey;
+  className?: string;
+}) {
+  const Icon = COVERAGE_STYLE[coverage].icon;
+  return <Icon className={className} aria-hidden="true" />;
+}
+
 export function CoverageStatusBadge({
   coverage,
   size = "sm",
@@ -59,13 +71,12 @@ export function CoverageStatusBadge({
 }) {
   const t = useTranslations("ui.coverage");
   const cfg = COVERAGE_STYLE[coverage];
-  const Icon = cfg.icon;
   const sizing = size === "xs" ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-0.5 text-xs";
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border font-semibold whitespace-nowrap ${sizing} ${cfg.badgeClass}`}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <CoverageStatusIcon coverage={coverage} />
       <span>{t(coverage)}</span>
     </span>
   );
@@ -111,6 +122,13 @@ const DECISION_STYLE: Record<
 
 export function DecisionStateBadge({ state }: { state: DecisionStateBadgeKey }) {
   const t = useTranslations("ui.decisionStates");
+  if (state === "undecided") {
+    return (
+      <SubtleTag tone="neutral" icon={<CircleDashed className="h-3 w-3 shrink-0" aria-hidden="true" />}>
+        {t("undecided")}
+      </SubtleTag>
+    );
+  }
   const cfg = DECISION_STYLE[state];
   const Icon = cfg.icon;
   return (
@@ -337,15 +355,6 @@ export function TechnicalConclusionBadge({
 export function StageBadge({ stage }: { stage?: Stage | null }) {
   const t = useTranslations("ui.stages");
   const label = stage === "IQ" ? t("IQ") : stage === "OQ" ? t("OQ") : t("unsplit");
-  const cls =
-    stage === "IQ" || stage === "OQ"
-      ? "border-info-edge bg-info-soft text-info"
-      : "border-border-strong bg-sunken text-ink-muted";
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${cls}`}
-    >
-      {label}
-    </span>
-  );
+  const tone = stage === "IQ" || stage === "OQ" ? "info" : "neutral";
+  return <SubtleTag tone={tone}>{label}</SubtleTag>;
 }

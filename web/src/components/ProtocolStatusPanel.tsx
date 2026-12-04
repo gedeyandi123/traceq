@@ -320,28 +320,26 @@ export function ProtocolStatusPanel({
   return (
     <section
       aria-labelledby="protocol-status"
-      className="space-y-3 rounded-lg border border-border bg-surface p-4 shadow-xs"
+      className="space-y-1 rounded-lg border border-border bg-surface px-3.5 py-1.5 shadow-xs"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 id="protocol-status" className="m-0 text-base font-bold text-ink tabular-nums">
-              {t("status", { id: protocol.id })}
-            </h2>
-            <ProtocolStatusBadge status={protocol.status} full />
-            <span
-              data-testid="protocol-source-badge"
-              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap tabular-nums ${
-                protocol.source
-                  ? "border-info-edge bg-info-soft text-info"
-                  : "border-border-strong bg-sunken text-ink-muted"
-              }`}
-            >
-              {protocol.source
-                ? t("sourceBadgeHybrid", { rev: protocol.source.rev })
-                : t("sourceBadgeMatrix")}
-            </span>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <h2 id="protocol-status" className="m-0 text-base font-bold text-ink tabular-nums">
+            {t("status", { id: protocol.id })}
+          </h2>
+          <ProtocolStatusBadge status={protocol.status} full />
+          <span
+            data-testid="protocol-source-badge"
+            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap tabular-nums ${
+              protocol.source
+                ? "border-info-edge bg-info-soft text-info"
+                : "border-border-strong bg-sunken text-ink-muted"
+            }`}
+          >
+            {protocol.source
+              ? t("sourceBadgeHybrid", { rev: protocol.source.rev })
+              : t("sourceBadgeMatrix")}
+          </span>
           <p className="m-0 text-xs text-ink-muted tabular-nums">
             {t("startedFrom", { run: protocol.run_id })}
           </p>
@@ -387,8 +385,8 @@ export function ProtocolStatusPanel({
       </div>
 
       {protocol.status === "approved" && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-info-edge bg-info-soft px-3 py-2 text-xs text-info">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-info-edge bg-info-soft px-3 py-1 text-xs text-info">
             <div className="flex items-start gap-2">
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t("limits.noNewVersion")}</span>
@@ -410,12 +408,12 @@ export function ProtocolStatusPanel({
               </Link>
             </div>
           </div>
-          <SignatureBadge signature={latestApprovedEvent?.electronic_signature} />
+          <SignatureBadge signature={latestApprovedEvent?.electronic_signature} compact />
         </div>
       )}
 
       {protocol.status === "submitted" && (
-        <SignatureBadge signature={latestSubmittedEvent?.electronic_signature} />
+        <SignatureBadge signature={latestSubmittedEvent?.electronic_signature} compact />
       )}
 
       {protocol.status === "submitted" && controls !== null && approval === null && (

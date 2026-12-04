@@ -121,7 +121,7 @@ export default async function ProtocolPage({
   }
   return (
     <ClientMessagesScope namespaces={RUN_ROUTE_CLIENT_NAMESPACES.protocol}>
-      <div className="space-y-4">
+      <div className="space-y-1.5">
         {heading}
         <AssembledProtocolView
           protocol={protocolRes.kind === "ok" ? protocolRes.data : null}

@@ -40,15 +40,16 @@ function coverage(id: number, requirement: string, over: Partial<Proposal>): Pro
 test("the Coverage summary counts the rows per class, riskiest first, and toggles legend", () => {
   renderMatrix();
 
-  const summary = within(screen.getByRole("list", { name: "Ringkasan cakupan" }));
-  const items = summary.getAllByRole("listitem").map((li) => li.textContent);
+  const summary = within(screen.getByRole("group", { name: "Ringkasan cakupan" }));
+  const items = summary.getAllByRole("button").map((btn) => btn.textContent);
   expect(items).toEqual([
-    "0Konflik",
-    "0Celah",
-    "1Sebagian",
-    "1Hanya di lokasi",
-    "0Dicakup vendor",
-    "1Belum dinilai",
+    "Semua3",
+    "Konflik0",
+    "Celah0",
+    "Sebagian1",
+    "Hanya di lokasi1",
+    "Dicakup vendor0",
+    "Belum dinilai1",
   ]);
 
   const legendBtn = screen.getByRole("button", { name: "Arti setiap kelas" });

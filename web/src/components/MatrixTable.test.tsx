@@ -342,9 +342,9 @@ test("renders site_only and transport_sensitive GMP flags in MatrixTable and Mat
   );
 
   // UX-12: 0-count summary chip must not use opacity-55
-  const summaryList = screen.getByRole("list", { name: messages.matrix.summaryTitle });
+  const summaryList = screen.getByRole("group", { name: messages.matrix.summaryTitle });
   const summaryButtons = within(summaryList).getAllByRole("button");
-  const zeroButtons = summaryButtons.filter((b) => b.textContent?.startsWith("0"));
+  const zeroButtons = summaryButtons.filter((b) => b.textContent?.endsWith("0"));
   expect(zeroButtons.length).toBeGreaterThan(0);
   for (const btn of zeroButtons) {
     expect(btn.className).not.toContain("opacity-55");
@@ -442,7 +442,7 @@ test("Matrix shows visible Status keputusan label, client-side search, fail > am
   fireEvent.change(textarea, { target: { value: "Perubahan belum disimpan" } });
 
   // Clicking a coverage filter that excludes URS-TP201-026 must trigger the dirty guard
-  const summaryList = screen.getByRole("list", {
+  const summaryList = screen.getByRole("group", {
     name: messages.matrix.summaryTitle,
     hidden: true,
   });
@@ -453,4 +453,26 @@ test("Matrix shows visible Status keputusan label, client-side search, fail > am
   fireEvent.click(coveredBtn);
   const dirtyAlert = await within(dialog026).findByRole("alertdialog");
   expect(within(dirtyAlert).getByText(/Alasan perubahan yang diketik belum disimpan/)).toBeDefined();
+});
+
+test("Matrix PageHeader renders matrix.intro, widened search input, and mobile-safe status select", () => {
+  render(
+    <NextIntlClientProvider locale="id" messages={messages} timeZone="UTC">
+      <RunShellProvider>
+        <MatrixTable
+          matrix={fixture as Matrix}
+          runId={RUN_ID}
+          decisions={{ proposals, counts, access: { mode: "decide", action } }}
+          title={messages.matrix.title}
+        />
+      </RunShellProvider>
+    </NextIntlClientProvider>,
+  );
+
+  expect(screen.getByRole("heading", { level: 1, name: messages.matrix.title })).toBeDefined();
+  expect(screen.getByText(messages.matrix.intro)).toBeDefined();
+  expect(screen.getByRole("searchbox").className).toContain("sm:w-64");
+  const statusSelect = screen.getByRole("combobox", { name: messages.matrix.filterStatus });
+  expect(statusSelect.className).toContain("min-w-0");
+  expect(statusSelect.className).toContain("max-w-full");
 });

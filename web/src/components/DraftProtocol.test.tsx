@@ -127,9 +127,11 @@ test("a Protocol assembled the old way shows no draft source and no draft labels
   expect(screen.queryByRole("tab", { name: /Langkah draf/ })).toBeNull();
 });
 
-test("the checklist lists the four checks the draft adds", () => {
+test("the checklist lists the four checks the draft adds", async () => {
+  const u = user();
   render(page(fromDraft, { decisions: decider }));
   const list = within(screen.getByRole("region", { name: /Yang memblokir pengajuan/ }));
+  await u.click(list.getByRole("button", { name: "Rincian" }));
   expect(list.getByTestId("check-finding_undecided").textContent).toContain(
     "Temuan draf belum diputuskan: 1",
   );
@@ -355,6 +357,16 @@ test("the version 2 frozen copy shows its source, mapped steps, findings with de
   expect(copy.getByText("Hanya pengembangan (dev only)")).toBeDefined();
   expect(copy.getByText("Menunggu jawaban praktisi")).toBeDefined();
   expect(screen.getByTestId("copy-hash").textContent).toBe("d".repeat(64));
+
+  // DraftSection disclosures default to collapsed and FrozenCopy table precedes copy-draft
+  const detailsList = Array.from(screen.getByTestId("copy-draft").querySelectorAll("details"));
+  expect(detailsList.length).toBeGreaterThanOrEqual(2);
+  for (const d of detailsList) {
+    expect(d.open).toBe(false);
+  }
+  const tableEl = screen.getByRole("table");
+  const draftSectionEl = screen.getByTestId("copy-draft");
+  expect(tableEl.compareDocumentPosition(draftSectionEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test("a version 1 frozen copy shows no draft section", () => {

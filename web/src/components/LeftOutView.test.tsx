@@ -78,3 +78,12 @@ test("uses muted surface tokens instead of opacity-65 on zero-count summary card
     expect(card.className).toContain("bg-sunken");
   }
 });
+
+test("uses table-fixed on dropped claim tables so stacked tables align column widths", () => {
+  show(completeness as Completeness);
+  const tables = screen.getAllByRole("table");
+  expect(tables.length).toBeGreaterThan(0);
+  for (const tbl of tables) {
+    expect(tbl.className).toContain("table-fixed");
+  }
+});
