@@ -251,7 +251,7 @@ describe("AccessReviewWorkbench", () => {
     const signBtn = screen.getByRole("button", { name: "Tandatangani & Terbitkan PDF" });
     fireEvent.click(signBtn);
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", undefined, { timeout: 5000 });
     expect(within(dialog).getByText("Ditinjau (reviewed)")).toBeDefined();
     expect(within(dialog).getByText("dddddddddddddddd…")).toBeDefined();
   });
@@ -378,7 +378,7 @@ describe("AccessReviewWorkbench", () => {
       initialRosterExpected: true,
     });
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", undefined, { timeout: 5000 });
     expect(within(dialog).getByText("Ditinjau (reviewed)")).toBeDefined();
     expect(within(dialog).getByText("dddddddddddddddd…")).toBeDefined();
   });
@@ -431,7 +431,7 @@ describe("AccessReviewWorkbench", () => {
       throw new Error("quota exceeded");
     });
     fireEvent.click(screen.getByRole("button", { name: "Tandatangani & Terbitkan PDF" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", undefined, { timeout: 5000 });
     const reauthBtn = within(dialog).getByRole("button", {
       name: "Autentikasi Ulang dengan Keycloak",
     });

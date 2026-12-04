@@ -11,7 +11,7 @@ export function TabsList({
 }: ComponentPropsWithoutRef<typeof RadixTabs.List>) {
   return (
     <RadixTabs.List
-      className={`inline-flex max-w-full items-center gap-1 overflow-x-auto border-b border-border bg-transparent ${className ?? ""}`.trim()}
+      className={`tq-tabs-scroll flex w-full max-w-full items-center gap-1 overflow-x-auto border-b border-border bg-transparent ${className ?? ""}`.trim()}
       {...props}
     />
   );

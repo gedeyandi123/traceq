@@ -56,12 +56,12 @@ export function CopyHashButton({
       <button
         type="button"
         onClick={() => void handleCopy()}
-        className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded border border-border bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:bg-sunken ${className ?? ""}`.trim()}
+        className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-border bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-ink transition-colors hover:bg-sunken ${className ?? ""}`.trim()}
       >
         {status === "copied" ? (
-          <Check className="h-3.5 w-3.5 text-pass" aria-hidden="true" />
+          <Check className="h-3.5 w-3.5 shrink-0 text-pass" aria-hidden="true" />
         ) : (
-          <Copy className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+          <Copy className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
         )}
         <span>{label}</span>
       </button>

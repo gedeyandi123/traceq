@@ -5,9 +5,9 @@ Single source of truth for the visual system, information architecture, and regu
 ## Quick Reference (Read First, Jump to Section as Needed)
 - **Theme & CSP:** Light-only *Precision Clinical Slate-Teal*; 100% self-hosted/offline (`@fontsource-variable/inter`), zero external CDNs.
 - **Tokens & Guards:** `@theme` + `--color-*: initial` in `web/src/app/globals.css`; enforced by `web/src/colour-literals.test.ts` and `web/src/boundaries.test.ts`.
-- **Typography & Data:** Min `11px` (`text-[10px]` forbidden); `tabular-nums` on IDs/values/counts/timestamps; UI timestamps in WIB (`formatWhen.ts`), DB/calibration inputs UTC; match backend `Decimal` precision; never swallow `401`/`5xx` into `404`.
-- **Status & Evidence:** Never colour-only (pair icon/shape + Indonesian label); `fail` always overrides `ambiguous`; signature `"Hash cocok"` stays neutral (never green); never use raw `"Draft"` (use `Sedang Disusun`).
-- **Primitives & A11y:** Always reuse `components/ui/` (`Button`, `DataTable`, `FormControls`, `Drawer`, `Alert`, `EmptyState`, `ElectronicSignatureDialog`); real `<button>`/`<Link>` row triggers; Radix native `Esc`; `J`/`K` shortcuts via `useTriageKeyboardNav`.
+- **Typography & Data:** Min `11px` (`13–14px` body, `12px` metadata/controls, `11px` strict floor; `< 11px` including `text-[10px]` forbidden mechanically via `web/src/boundaries.test.ts`); `tabular-nums` on IDs/values/counts/timestamps; UI timestamps in WIB (`formatWhen.ts`), DB/calibration inputs UTC; match backend `Decimal` precision; never swallow `401`/`5xx` into `404`.
+- **Status, Pill-Noise & Evidence:** Never colour-only (pair icon/shape + Indonesian label); reserve `StatusPill` / bordered status badges for high-signal actionable statuses and use `SubtleTag` / muted text for passive metadata; `fail` always overrides `ambiguous`; signature `"Hash cocok"` stays neutral (never green); never use raw `"Draft"` (use `Sedang Disusun`).
+- **Primitives & IA:** 3-group sidebar IA (`Alur Kualifikasi`, `Diagnostik Analisis`, `Tautan Global ↗`); always reuse `components/ui/` (`Button`, `SurfaceCard`, `StatusPill`, `SubtleTag`, `Disclosure`, `FormField`, `FileInput`, `DataTable`, `FormControls`, `Drawer`, `Alert`, `EmptyState`, `ElectronicSignatureDialog`); real `<button>`/`<Link>` row triggers; Radix native `Esc`; `J`/`K` shortcuts via `useTriageKeyboardNav`.
 - **Section Index:** §1 Philosophy (`#1`) · §2 Tokens & Typography (`#2`) · §3 IA, Sidebar & Primitives (`#3`) · §4 Screen Anatomy (`#4`) · §4a Evidence Labels (`#4a`) · §5 Data & Mutations (`#5`) · §6 A11y & Verification (`#6`).
 
 ---
@@ -30,11 +30,12 @@ Declared in `web/src/app/globals.css` inside `@theme` with `--color-*: initial` 
 ### 2.1. Three-Tier Surface Layering
 | Token | Value | Usage |
 | :--- | :--- | :--- |
-| `--color-canvas` | `#f4f6f8` | App background, sidebar rail, page backdrop |
-| `--color-surface` | `#ffffff` | Primary cards, data tables, drawers, modals (`1px solid #d8e0e8`) |
-| `--color-sunken` | `#edf1f5` | Evidence blocks, verbatim PDF quotes, audit metadata |
-| `--color-border` | `#d8e0e8` | Hairline dividers and card/table borders |
-| `--color-input-border` | `#7a899c` | WCAG 1.4.11 (≥ 3:1) borders on form inputs, selects, and textareas (`FormControls.tsx`) |
+| `--color-canvas` | `#f1f4f8` | App background, sidebar rail, page backdrop |
+| `--color-surface` | `#ffffff` | Primary cards, data tables, drawers, modals (`1px solid #cfd8e3`) |
+| `--color-sunken` | `#e9eff5` | Evidence blocks, verbatim PDF quotes, audit metadata |
+| `--color-border` | `#cfd8e3` | Hairline dividers and card/table borders |
+| `--color-border-strong` | `#adbac9` | Emphasized dividers, secondary button & dashed empty-state borders |
+| `--color-input-border` | `#6f7f94` | WCAG 1.4.11 (≥ 3:1) borders on form inputs, selects, textareas, and `FileInput` (`FormControls.tsx`) |
 | `--color-ink` | `#0f172a` | Primary text and headings |
 | `--color-ink-muted` | `#475569` | Secondary labels, timestamps, metadata |
 
@@ -45,9 +46,13 @@ Declared in `web/src/app/globals.css` inside `@theme` with `--color-*: initial` 
   - Execution Result: `Pass` (emerald), `Fail` (crimson), `Ambiguous / Needs Confirmation` (amber, only when not `Fail`).
   - Deviation Status: `Open` (crimson `fail` consistently across `DeviationStatusBadge`, `RunSidebar`, `ExecutionView` tab count, and `EquipmentRegistryView`), `Submitted` (sky `info`), `Closed` (emerald `pass`).
 
-### 2.3. Typography
+### 2.3. Typography & Pill-Noise Rules
 - **Font family:** `--font-inter` (`@fontsource-variable/inter`) with system fallback `"Segoe UI", system-ui, sans-serif`.
-- **Minimum readable scale:** Micro metadata/table headers/compact chips stay at `11px`–`12px` (`text-[11px]`/`text-xs`); **`text-[10px]` is forbidden** across `web/src/`.
+- **Three-tier readable scale (strict `11px` floor):**
+  - **Body & primary table data (`13–14px`):** `text-[13px]` / `text-sm` for narrative copy, requirement text, and primary table cells.
+  - **Secondary metadata, labels & controls (`12px`):** `text-xs` for form labels, buttons, compact dense table cells, filter chips, and helper descriptions.
+  - **Micro badges & table headers (`11px` floor):** `text-[11px]` for `StatusPill`, `SubtleTag`, `WitnessBadge`, `EvidenceLabelPill`, and uppercase table headers; **any `< 11px` text class (`text-[10px]` and smaller) is forbidden across `web/src/`** and enforced mechanically by `web/src/boundaries.test.ts`.
+- **Pill-noise discipline:** Reserve bordered/filled `StatusPill` and semantic status badges for actionable or high-signal states (`Konflik`, `Celah`, `Terbuka`, `Gagal`, `Ambigu`, `Disetujui`, `Wajib Saksi`). Use calm `SubtleTag` or plain `text-ink-muted` for passive metadata, GMP/stage attributes, and un-started/undecided rows so critical blockers stand out on scan.
 - **Numeric discipline:** `font-variant-numeric: tabular-nums` is mandatory on all URS/step IDs (`URS-…`), measured values, tolerances, `k/n` counts, and timestamps.
 - **Display timestamps vs UTC storage:** Every UI timestamp (`formatWhen.ts`) defaults to **WIB (`Asia/Jakarta`)**, configurable via `NEXT_PUBLIC_TRACEQ_TIMEZONE` and `NEXT_PUBLIC_TRACEQ_TZ_LABEL` (automatically mapping `Asia/Jakarta` → `WIB`, `Asia/Makassar` → `WITA`, `Asia/Jayapura` → `WIT`, `UTC` → `UTC`, or `timeZoneName: "short"`). Database timestamps remain UTC.
 - **Heading hierarchy:** Strict `h1` → `h2` → `h3` per screen (no skipped levels, no headings inside `<summary>`).
@@ -62,18 +67,18 @@ Declared in `web/src/app/globals.css` inside `@theme` with `--color-*: initial` 
 - **Deduplicated Server Fetching:** Per-endpoint `React.cache` fetchers (`fetchRun`, `fetchDecisionCounts`, `fetchRounds`, `fetchProtocol`, `fetchExecution`, `fetchQualificationReport`, `fetchEquipmentList`, `fetchEquipmentVault`, `fetchDemoPresets`, `fetchAuditTrailServer`, `fetchAccessReviewExports`) shared between layout and pages. All mutations call `revalidatePath(\`/runs/\${runId}\`, "layout")` so sidebar counts update immediately.
 - **Persistent Collapsible Left Sidebar (`bg-canvas`):**
   - `256px` (`w-64`) expanded on desktop (`motion-reduce:transition-none`); auto-collapses to a `56px` icon-rail when a right drawer opens at `1366px`; becomes a slide-over drawer at `<1024px` (`390px`). Compact status pills (`Opsional`, `R1`, `Disusun`/`Disetujui`, `Berjalan`/`Selesai`) carry full `title`/`aria-label` (e.g. `Sedang Disusun`) so workflow labels never truncate at `1366px`/`1440px`.
-  - **Alur Kualifikasi** (unnumbered; `Pra-Tinjauan Draf` stays visible with an `Opsional` pill when `run.review_package == null`):
-    - `Dokumen Acuan` (`/equipment/[equipment]/documents`) — direct link to the Equipment's Reference Document Vault
-    - `Matriks & Triage` (`/runs/[runId]`) — undecided/changed coverage badge (`fetchDecisionCounts`)
+  - **Alur Kualifikasi** (unnumbered core workflow; `Pra-Tinjauan Draf` stays visible with calm optional styling when `run.review_package == null`):
+    - `Matriks & Triase` (`/runs/[runId]`) — undecided/changed coverage badge (`fetchDecisionCounts`)
     - `Temuan Pra-Tinjauan` (`/runs/[runId]/findings`) — undecided badge
     - `Pra-Tinjauan Draf` (`/runs/[runId]/draft`) — always visible (`Opsional` pill when `run.review_package == null` with inline PDF upload; undecided findings badge when attached)
     - `Dokumen & Ronde` (`/runs/[runId]/rounds`) — compact current round badge (`R1`/`R2`, tinted by status)
     - `Protokol Kualifikasi` (`/runs/[runId]/protocol`) — compact status badge (`Disusun` / `Diajukan` / `Disetujui` / `Ditarik`)
     - `Eksekusi & Deviasi` (`/runs/[runId]/execution`) — compact status badge (`Berjalan` / `Selesai`) & crimson open Deviation count ([ADR 0013](adr/0013-execution-results-judged-by-code-deviations-opened-by-code.md))
     - `Laporan Kualifikasi` (`/runs/[runId]/report`) — Qualification Report preview, approver issue form & immutable PDF exports (Step 7)
-  - **Audit & Diagnostik:** `Yang Tidak Dimasukkan` (`/left-out`) · `Hasil Evaluasi` (`/eval`) · `Audit Trail` (`/audit`).
-- **Compact Sticky Context Bar (`48px`):** Non-wrapping breadcrumb (`Daftar Equipment / TP-201`, expanding `Semua run /` and review-package pill at `2xl:` so `TP-201` never clips at `1366px`), signed-in persona `SessionMenu` (`lib/persona.ts`, supporting `EXECUTING_ROLE` alongside deciding/approving/witnessing/read-only and hiding the redundant sign-in CTA on `/signin`), and one blocker-aware `nextAction` CTA (`Ke Temuan`, `Ke Draf`, `Ke Ronde`, `Ke Protokol`, `Ke Eksekusi`, `Ke Laporan` — `soft` while open blockers remain on the current screen, `primary` when clear or stage-ready).
-- **Shared Primitives & A11y:** `Button` & `buttonClasses` (`primary`/`secondary`/`soft`/`quiet`/`danger`, `sm`/`md`, `rounded-md`), `PageHeader` (`home`/`run`), `DataTable` (`dense`/`comfortable`), `FormControls` (`FieldInput`/`FieldTextarea`/`FieldSelect` with `--color-input-border` 3.57:1 and no `focus:outline-none`, used across all forms including `ExecutionResultDrawer`), `DrawerNavHeader`, `WitnessBadge`, `EvidenceLabelPill`, `SignedOutAlert` (OIDC-aware), `CopyHashButton` (`aria-live="polite"`), `Alert` (optional `children`), `RouteErrorView`, `Drawer` (`size="md" | "wide"` up to `760px` with `onCloseAutoFocus` focus restoration across Matrix, Draft, Protocol, and Execution drawers), `useTriageKeyboardNav` (`J`/`K`), lazy-mounted `PdfCitationModal`, `ElectronicSignatureDialog` (owned Radix `Dialog` for Step 8 signing with honest Indonesian ADR 0007 notes), `SignatureBadge`, and `@media (prefers-reduced-motion: reduce)` support.
+  - **Diagnostik Analisis:** `Yang Tidak Dimasukkan` (`/left-out`) · `Hasil Evaluasi` (`/eval`).
+  - **Tautan Global ↗:** `Dokumen Acuan ↗` (`/equipment/[equipment]/documents`) · `Riwayat Analisis ↗` (`/runs`) · `Audit Trail ↗` (`/audit`), visibly marking routes that leave the active run workspace.
+- **Compact Sticky Context Bar (`48px`):** Non-wrapping breadcrumb (`Daftar Equipment / TP-201`) plus compact run identity / switcher (dropping stale `?selected=` on switch), signed-in persona `SessionMenu` (`lib/persona.ts`, supporting `EXECUTING_ROLE` alongside deciding/approving/witnessing/read-only and hiding the redundant sign-in CTA on `/signin`), and one blocker-aware `nextAction` CTA (`Ke Temuan`, `Ke Draf`, `Ke Ronde`, `Ke Protokol`, `Ke Eksekusi`, `Ke Laporan` — `soft` while open blockers remain on the current screen, `primary` when clear or stage-ready).
+- **Shared Primitives & A11y:** `Button` & `buttonClasses` (`primary`/`secondary`/`soft`/`quiet`/`danger`, `sm`/`md`, `rounded-md`), `SurfaceCard` (`default`/`sunken`/`accent`), `StatusPill` & `SubtleTag` (`>= 11px`), `Disclosure` (native `<details>`/`<summary>` without headings inside `<summary>`), `FormField` (label + hint + error), `FileInput` (styled `file:*` replacing raw native `<input type="file">`), `PageHeader` (`home`/`run`, `min-w-0` safe on mobile), `DataTable` (`dense`/`comfortable`), `FormControls` (`FieldInput`/`FieldTextarea`/`FieldSelect` with `--color-input-border` and no `focus:outline-none`, used across all forms including `ExecutionResultDrawer`), `DrawerNavHeader`, `WitnessBadge`, `EvidenceLabelPill` (`pill` short tag vs `notice` multi-line strip), `SignedOutAlert` (OIDC-aware), `CopyHashButton` (`whitespace-nowrap shrink-0`, `aria-live="polite"`), `PdfCitationButton` (compact non-wrapping table chip), `TabsList` & `AuditSubNav` (aligned underline-tab family with clean horizontal scroll via `.tq-tabs-scroll`), `Alert` (optional `children`), `RouteErrorView`, `Drawer` (`size="md" | "wide"` up to `760px` with `onCloseAutoFocus` focus restoration across Matrix, Draft, Protocol, and Execution drawers), `useTriageKeyboardNav` (`J`/`K`), lazy-mounted `PdfCitationModal`, `ElectronicSignatureDialog` (owned Radix `Dialog` for Step 8 signing with honest Indonesian ADR 0007 notes), `SignatureBadge`, and `@media (prefers-reduced-motion: reduce)` support.
 
 ---
 
@@ -107,7 +112,7 @@ Declared in `web/src/app/globals.css` inside `@theme` with `--color-*: initial` 
 - **"dev only" (*"Hanya pengembangan"*):** `warn` pill (`border-warn-edge bg-warn-soft text-warn`) on the draft-to-Protocol surfaces and in the Pre-review report; every figure about the loop is k/n on synthetic data.
 - **"not reviewed by a practitioner" (*"Belum ditinjau praktisi"*):** `warn` pill beside every finding of `ac_outside_documented_capability`, `unit_error` and `outdated_reference` (draft table, drawer, Protocol row findings); the report carries it in English.
 - **"Awaiting the practitioner's answer (#245)" (*"Menunggu jawaban praktisi (#245)"*):** `info` pill on the Protocol-from-draft start panel.
-- Labels are text pills, never colour alone, use only the semantic tokens of section 2 (no literals, `web/src/colour-literals.test.ts`), and stay light-only, self-hosted and offline (ADR 0014): no CDN, no dark mode. They never claim time or review rounds saved, and never the word "compliant".
+- Labels use `EvidenceLabelPill`: short inline badges use `variant="pill"`, while multi-sentence compliance notices use `variant="notice"` (`whitespace-normal` full-width strip) so `390px` mobile layouts never overflow horizontally. They are never colour alone, use only the semantic tokens of section 2 (no literals, `web/src/colour-literals.test.ts`), and stay light-only, self-hosted and offline (ADR 0014): no CDN, no dark mode. They never claim time or review rounds saved, and never the word "compliant".
 - **Signature & hash-chain checks:** `SignatureBadge` writes *"Hash cocok"* and `AuditIntegrityBar` writes *"Rantai hash cocok"* with a `ShieldCheck` icon in a neutral tone (`text-ink-muted`), never green and never "Terverifikasi": a matching hash says the stored data is unchanged, not that anyone approved it or verified off-DB checkpoints. A failed check keeps `fail` red; "not checked" stays neutral text.
 
 ## 5. Data Presentation & Mutation Ergonomics

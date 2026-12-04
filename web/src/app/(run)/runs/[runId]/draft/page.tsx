@@ -59,12 +59,12 @@ export default async function DraftPage({
   if (runRes.kind === "not_found") notFound();
   const selected = typeof query.selected === "string" && query.selected.trim() !== "" ? query.selected : null;
   const heading = (
-    <PageHeader
-      size="run"
-      title={t("title")}
-      lead={t("intro")}
-      trailing={<EvidenceLabelPill kind="devOnly">{t("devOnly")}</EvidenceLabelPill>}
-    />
+    <div className="space-y-2">
+      <PageHeader size="run" title={t("title")} lead={t("intro")} />
+      <EvidenceLabelPill kind="devOnly" variant="notice">
+        {t("devOnly")}
+      </EvidenceLabelPill>
+    </div>
   );
   if (runRes.kind !== "ok") {
     return (

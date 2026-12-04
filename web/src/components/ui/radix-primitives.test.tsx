@@ -129,10 +129,15 @@ describe("Owned Radix UI primitives", () => {
       <PdfCitationButton
         runId="run-1"
         cite={{ doc: "SAT-TP201", rev: 0, page: 3, quote: "20.4 kN" }}
+        compact
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "SAT-TP201 rev 0, hlm. 3" }));
+    const trigger = screen.getByRole("button", { name: "SAT-TP201 rev 0, hlm. 3" });
+    expect(trigger.className).toContain("whitespace-nowrap");
+    expect(trigger.className).toContain("shrink-0");
+    expect(trigger.className).toContain("text-[11px]");
+    await user.click(trigger);
     const iframe = await screen.findByTitle("SAT-TP201 rev 0, hlm. 3");
     expect(iframe.getAttribute("src")).toContain("/api/runs/run-1/documents/SAT-TP201/0#page=3");
     expect(screen.getAllByText(/20.4 kN/).length).toBeGreaterThan(0);

@@ -37,7 +37,7 @@ export function AuditSubNav({
   return (
     <nav
       aria-label={ariaLabel}
-      className="flex flex-wrap items-center gap-1.5 border-b border-border pb-2.5"
+      className="tq-tabs-scroll flex w-full max-w-full items-center gap-1 overflow-x-auto border-b border-border"
     >
       {tabs.map((tab) => {
         const active = tab.isActive(pathname);
@@ -46,10 +46,10 @@ export function AuditSubNav({
             key={tab.href}
             href={tab.href}
             aria-current={active ? "page" : undefined}
-            className={`inline-flex min-h-8 items-center rounded-md border px-3 py-1 text-xs whitespace-nowrap no-underline transition-colors ${
+            className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs whitespace-nowrap no-underline transition-colors ${
               active
-                ? "border-accent/30 bg-accent-soft font-semibold text-accent"
-                : "border-transparent font-medium text-ink-muted hover:bg-sunken hover:text-ink"
+                ? "border-accent bg-accent-soft/50 font-semibold text-accent"
+                : "border-transparent font-medium text-ink-muted hover:text-ink"
             }`}
           >
             {tab.label}

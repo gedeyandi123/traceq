@@ -23,6 +23,7 @@ import { AccessReviewHistoryTable } from "@/components/AccessReviewHistoryTable"
 import { AccessReviewPreviewPanels } from "@/components/AccessReviewPreviewPanels";
 import { dayBoundary, formatDateInputInDisplayTz } from "@/components/formatWhen";
 import { Alert } from "@/components/ui/Alert";
+import { FileInput } from "@/components/ui/FileInput";
 import { FieldInput, FieldTextarea } from "@/components/ui/FormControls";
 import { Button, SectionHeading } from "@/components/ui/ui";
 
@@ -432,13 +433,11 @@ export function AccessReviewWorkbench({
               <Upload className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
               <span>{t("accessReview.rosterFile")}</span>
             </label>
-            <input
+            <FileInput
               key={fileInputKey}
               id="idp-roster-file"
-              type="file"
               accept=".json,application/json"
               onChange={(e) => void handleRosterFileChange(e)}
-              className="block w-full text-xs text-ink-muted file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-border-strong file:bg-surface file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-ink hover:file:bg-sunken"
             />
             <p className="m-0 text-[11px] text-ink-muted">{t("accessReview.rosterHint")}</p>
 

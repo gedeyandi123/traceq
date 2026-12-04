@@ -65,13 +65,13 @@ export function PageHeader({
       : "m-0 text-lg font-bold text-ink";
   return (
     <div className={trailing !== undefined ? "flex flex-wrap items-start justify-between gap-3" : undefined}>
-      <div>
+      <div className="min-w-0 flex-1">
         <h1 className={titleClass}>{title}</h1>
         {lead !== undefined && (
           <p className="mt-1 mb-0 max-w-3xl text-sm text-ink-muted">{lead}</p>
         )}
       </div>
-      {trailing !== undefined && <div className="shrink-0">{trailing}</div>}
+      {trailing !== undefined && <div className="max-w-full min-w-0 shrink-0">{trailing}</div>}
     </div>
   );
 }

@@ -9,12 +9,12 @@
   --color-current: currentColor;
 
   /* Three-tier surface layering */
-  --color-canvas: #f4f6f8;
+  --color-canvas: #f1f4f8;
   --color-surface: #ffffff;
-  --color-sunken: #edf1f5;
-  --color-border: #d8e0e8;
-  --color-border-strong: #bcc7d4;
-  --color-input-border: #7a899c;
+  --color-sunken: #e9eff5;
+  --color-border: #cfd8e3;
+  --color-border-strong: #adbac9;
+  --color-input-border: #6f7f94;
   --color-ink: #0f172a;
   --color-ink-muted: #475569;
 
@@ -143,4 +143,12 @@
   .tq-modal-in {
     animation: none;
   }
+}
+
+.tq-tabs-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.tq-tabs-scroll::-webkit-scrollbar {
+  display: none;
 }

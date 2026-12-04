@@ -542,12 +542,12 @@ export function RoundsWorkbench({
             )}
             {data.diff && data.diff.findings.some((f) => f.change !== "persisted") && (
               <div className="mt-3 rounded-lg border border-border bg-surface p-3.5 shadow-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="m-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
-                    {t("reviewRounds.diffFindingsListTitle")}
-                  </h3>
-                  <EvidenceLabelPill kind="devOnly">{t("reviewRounds.devOnly")}</EvidenceLabelPill>
-                </div>
+                <h3 className="m-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                  {t("reviewRounds.diffFindingsListTitle")}
+                </h3>
+                <EvidenceLabelPill kind="devOnly" variant="notice" className="mt-2">
+                  {t("reviewRounds.devOnly")}
+                </EvidenceLabelPill>
                 <ul className="mt-2.5 mb-0 list-none space-y-1.5 p-0 text-xs">
                   {data.diff.findings
                     .filter((f) => f.change !== "persisted")

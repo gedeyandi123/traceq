@@ -11,6 +11,7 @@ import { MatrixDrawer } from "@/components/MatrixDrawer";
 import { formatValue, RequiredObservedUnit } from "@/components/RequiredObservedUnit";
 import { useRunShell } from "@/components/RunShellContext";
 import { FIELD_BASE_CLASS } from "@/components/ui/FormControls";
+import { SubtleTag } from "@/components/ui/StatusPill";
 import { DataTable } from "@/components/ui/ui";
 import { useTriageKeyboardNav } from "@/lib/keyboard";
 
@@ -497,22 +498,22 @@ export function MatrixTable({
                         {(row.site_only === true || row.transport_sensitive === true) && (
                           <div className="flex flex-wrap items-center gap-1 pt-0.5">
                             {row.site_only === true && (
-                              <span
+                              <SubtleTag
+                                tone="info"
                                 title={t("gmpFlags.siteOnlyNote")}
-                                className="inline-flex items-center gap-1 rounded border border-info-edge bg-info-soft px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-info"
+                                icon={<MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />}
                               >
-                                <MapPin className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                                <span>{t("gmpFlags.siteOnlyShort")}</span>
-                              </span>
+                                {t("gmpFlags.siteOnlyShort")}
+                              </SubtleTag>
                             )}
                             {row.transport_sensitive === true && (
-                              <span
+                              <SubtleTag
+                                tone="warn"
                                 title={t("gmpFlags.transportSensitiveNote")}
-                                className="inline-flex items-center gap-1 rounded border border-warn-edge bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-warn"
+                                icon={<Truck className="h-3 w-3 shrink-0" aria-hidden="true" />}
                               >
-                                <Truck className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                                <span>{t("gmpFlags.transportSensitiveShort")}</span>
-                              </span>
+                                {t("gmpFlags.transportSensitiveShort")}
+                              </SubtleTag>
                             )}
                           </div>
                         )}
