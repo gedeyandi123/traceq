@@ -793,3 +793,53 @@ def test_the_help_names_the_key_variable_and_the_deadlines_worst_case(
     out = " ".join(capsys.readouterr().out.split())
     assert API_KEY_ENV in out
     assert "overruns it by at most one HTTP request" in out
+
+
+def test_max_tokens_param_and_reasoning_effort_in_body_and_describe() -> None:
+    endpoint = Endpoint(_completion())
+    llm = _llm(
+        endpoint,
+        thinking_param="none",
+        max_tokens_param="max_completion_tokens",
+        reasoning_effort="none",
+    )
+    llm.complete([REQUEST])
+    body = endpoint.bodies[0]
+    assert "max_tokens" not in body
+    assert body["max_completion_tokens"] == REQUEST.prompt.max_tokens
+    assert body["reasoning_effort"] == "none"
+    assert llm.describe()["parameters"] == {
+        "temperature": 0,
+        "thinking_param": "none",
+        "chat_template_kwargs": None,
+        "max_tokens_param": "max_completion_tokens",
+        "reasoning_effort": "none",
+    }
+
+
+def test_cli_wires_max_tokens_param_and_reasoning_effort_and_rejects_non_pabrik(
+    ran: _Ran, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main([*ARGV, "--max-tokens-param", "max_completion_tokens"]) == 2
+    assert "--llm pabrik" in capsys.readouterr().err
+    assert cli.main([*ARGV, "--reasoning-effort", "none"]) == 2
+    assert "--llm pabrik" in capsys.readouterr().err
+
+    monkeypatch.setenv(API_KEY_ENV, KEY)
+    argv = [
+        *ARGV,
+        "--llm",
+        "pabrik",
+        "--live",
+        "--model",
+        "gpt-6-luna",
+        "--max-tokens-param",
+        "max_completion_tokens",
+        "--reasoning-effort",
+        "none",
+    ]
+    assert cli.main(argv) == 0
+    live = ran.kwargs["live"]
+    assert isinstance(live, PabrikLLM)
+    assert live.max_tokens_param == "max_completion_tokens"
+    assert live.reasoning_effort == "none"

@@ -71,13 +71,31 @@ PRICES = PriceTable(batch_discount=0.5, models={"m": Price(2.0, 10.0)})
 def test_price_table_ships_with_the_default_model() -> None:
     table = PriceTable.load()
     assert "claude-haiku-5-5" in table.models
+    assert "gpt-6-luna" in table.models
+    assert table.models["gpt-6-luna"].batch_discount == 1.0
     assert table.batch_discount == 0.5
 
 
 def test_cost_applies_the_batch_discount() -> None:
     assert PRICES.cost_usd("m", 1_000_000, 100_000) == pytest.approx((2.0 + 1.0) * 0.5)
+    assert PRICES.cost_usd("m", 1_000_000, 100_000, batch=False) == pytest.approx(2.0 + 1.0)
+    per_model = PriceTable(
+        batch_discount=0.5,
+        models={"m": Price(2.0, 10.0), "full": Price(2.0, 10.0, batch_discount=1.0)},
+    )
+    assert per_model.cost_usd("full", 1_000_000, 100_000) == pytest.approx(3.0)
     with pytest.raises(KeyError):
         PRICES.cost_usd("other", 1, 1)
+
+
+def test_budget_respects_batch_flag() -> None:
+    reqs = [Request(PROMPT, "u", "doc")]
+    list_est = PRICES.estimate_usd("m", reqs, batch=False)
+    batch_est = PRICES.estimate_usd("m", reqs, batch=True)
+    assert list_est == pytest.approx(batch_est * 2.0)
+    b = Budget(batch_est, PRICES, batch=False)
+    with pytest.raises(BudgetExceeded):
+        b.authorise("m", reqs)
 
 
 def test_estimate_is_an_upper_bound_on_tokens() -> None:

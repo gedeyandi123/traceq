@@ -14,6 +14,12 @@ output_per_mtok = 10.00
 input_per_mtok = 4.00
 output_per_mtok = 20.00
 
+# Secondary Mode Cloud candidate (Spec 2): OpenAI gpt-6-luna (live chat completions, non-batch).
+[models."gpt-6-luna"]
+input_per_mtok = 0.10
+output_per_mtok = 0.50
+batch_discount = 1.0
+
 # Mode Pabrik (spec #442): trial key, price not published (28 Nov 2026). Reports write the
 # cost as "unknown (trial)"; --max-live-calls and --deadline-minutes brake a live run instead.
 [models."aisingapore/Qwen-SEA-LION-v4.5-27B-IT"]

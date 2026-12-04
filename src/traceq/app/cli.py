@@ -111,9 +111,11 @@ if TYPE_CHECKING:
 from traceq.ai import LLM, BudgetExceeded, LLMError, MissingRecording
 from traceq.ai.pabrik_settings import API_KEY_ENV as PABRIK_KEY_ENV
 from traceq.ai.pabrik_settings import (
+    MAX_TOKENS_PARAMS,
     PABRIK_BASE_URL,
     PABRIK_MIN_INTERVAL_S,
     PABRIK_MODEL,
+    REASONING_EFFORTS,
     STRUCTURED_OUTPUTS,
     THINKING_PARAMS,
 )
@@ -535,6 +537,17 @@ def main(argv: list[str] | None = None) -> int:
         " none for an endpoint that refuses them)",
     )
     p.add_argument(
+        "--max-tokens-param",
+        choices=MAX_TOKENS_PARAMS,
+        help="Mode Pabrik: request token limit field name (default max_tokens;"
+        " max_completion_tokens for OpenAI reasoning-capable models)",
+    )
+    p.add_argument(
+        "--reasoning-effort",
+        choices=REASONING_EFFORTS,
+        help="Mode Pabrik: optional reasoning_effort parameter sent to OpenAI-compatible endpoints",
+    )
+    p.add_argument(
         "--min-interval-s",
         type=float,
         default=None,
@@ -909,12 +922,20 @@ def main(argv: list[str] | None = None) -> int:
         or args.min_interval_s is not None
     )
     pabrik_only = brakes or any(
-        v is not None for v in (args.base_url, args.structured_output, args.thinking_param)
+        v is not None
+        for v in (
+            args.base_url,
+            args.structured_output,
+            args.thinking_param,
+            args.max_tokens_param,
+            args.reasoning_effort,
+        )
     )
     if pabrik_only and args.llm != "pabrik":
         return refuse(
-            "--base-url, --structured-output, --thinking-param, --max-live-calls,"
-            " --deadline-minutes and --min-interval-s need --llm pabrik"
+            "--base-url, --structured-output, --thinking-param, --max-tokens-param,"
+            " --reasoning-effort, --max-live-calls, --deadline-minutes and --min-interval-s"
+            " need --llm pabrik"
         )
     if brakes and not args.live:
         return refuse(
@@ -956,6 +977,8 @@ def main(argv: list[str] | None = None) -> int:
             base_url=args.base_url or PABRIK_BASE_URL,
             structured_output=args.structured_output or "json_schema",
             thinking_param=args.thinking_param or "both",
+            max_tokens_param=args.max_tokens_param or "max_tokens",
+            reasoning_effort=args.reasoning_effort,
             deadline_seconds=deadline_seconds,
             min_interval_s=(
                 PABRIK_MIN_INTERVAL_S if args.min_interval_s is None else args.min_interval_s
