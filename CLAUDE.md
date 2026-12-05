@@ -20,8 +20,8 @@ The session's own effort changes only by the owner typing `/effort`. Say "switch
 
 - **Exploration subagent (step 2):** `explorer` for codebase lookups (save notes in session scratchpad, never in the repo). External docs go through `research` in the main session.
 - **Implementer subagents (step 4):** `implementer`, **one at a time sequentially** (one fresh subagent per slice; respect 16 GB RAM limit in `AGENTS.md`). Delegation message holds only pointers: ticket number, spec issue, integration branch, and commit co-author line.
-- **Merger subagent (step 5):** none. Main session merges ticket PRs into the integration branch (`gh pr merge <n> --squash`) without prematurely closing tickets; the final integration PR into `main` closes the spec and all child tickets via `Closes #<n>` one per line.
-- **Integration PR (steps 3 and 8):** draft PR into `main` closing the spec issue, listing every ticket; owner merges it.
+- **Merger subagent (step 5):** none. Main session merges ticket PRs (bodies start with `Part of #<spec>, ticket #<n>`) into the integration branch (`gh pr merge <n> --squash`), then verifies `gh issue view <n>` and closes the child ticket if still `OPEN` (`gh issue comment <n> --body "..."` then `gh issue close <n>`, per `docs/agents/issue-tracker.md`) so downstream `blocked_by` tickets unblock.
+- **Integration PR (steps 3 and 8):** draft PR into `main` closing the parent spec via `Closes #<spec>` (listing every child ticket for traceability); owner merges it.
 - **Standalone / ticket chain:** standalone uses `<prefix>/<n>-<slug>` into `main`; dependent tickets share `feat/<topic>` or `fix/<topic>`.
 - **Cleanup (step 9):** `git worktree prune` and delete leftover `worktree-agent-*` and ticket branches.
 
